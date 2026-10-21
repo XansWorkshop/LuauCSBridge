@@ -1,0 +1,6 @@
+[gd_scene format=3 uid="uid://cvtxburq6opof"]
+
+[ext_resource type="Script" uid="uid://dkqcu68y1r2jf" path="res://Luau/LuauNodeTest.cs" id="1_jotil"]
+
+[node name="Node" type="Node" unique_id=1780998931]
+script = ExtResource("1_jotil")

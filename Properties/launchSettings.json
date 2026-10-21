@@ -1,0 +1,10 @@
+{
+  "profiles": {
+    "Run with Godot": {
+      "commandName": "Executable",
+      "executablePath": "F:\\Users\\Xan\\Desktop\\Software\\Godot\\Godot_v4.7-stable_mono_conservatory_edition_win64\\godot.windows.editor.x86_64.llvm.conservatory_edition.mono.exe",
+      "commandLineArgs": "--path F:\\Users\\Xan\\source\\godot\\luau_cs_bridge --debug",
+      "debugEngines": "managed-dotnet,native"
+    }
+  }
+}
