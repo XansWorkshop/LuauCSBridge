@@ -7,6 +7,7 @@ using System.Text;
 using Godot;
 
 using Luau;
+using Luau.API;
 using Luau.Delegates;
 using Luau.Interop.Attributes;
 using Luau.Interop.Wrapper;
@@ -14,69 +15,67 @@ using Luau.Native;
 
 namespace Luau {
 
-	[ExposeToLua]
+	[ExposeToLuau]
 	public partial class LuauNodeTest : Node {
 
 		public LuauNodeTest() {
-			LuaumasterInitializer.Initialize();
+			LuauMasterInitializer.Initialize();
 		}
 
 		public override unsafe void _Ready() {
 
-			using LuauState state = new LuauState();
-			state.SetupForCSharpInterop();
-
-			//state.PushCSFunction(TestVoidInt);
-			//state.SetGlobal("TestVoidInt");
-
-			//state.PushCSFunction(TestVoidClass);
-			//state.SetGlobal("TestVoidClass");
-
-			ManagedClass instance = new ManagedClass();
-			state.PushManaged(instance);
-			state.SetGlobal("TestInstance");
-
-			state.CompileAndLoad(
-				programName: "Tester",
-				sourceCode: @"
-TestInstance.SetMyProperty(""Some value set by Luau"")
-TestInstance:SomeInstanceMethod(69)
-TestInstance:SomeOtherInstanceMethod(tostring(TestInstance))"
+			LuauScript script = new LuauScript(
+			"=LuauScript",
+			@"
+local godotNode = Node.new()
+godotNode:SetName('Node Name!')
+return godotNode
+			"
 			);
+
+			LuauState state = script.State;
+
 			state.Resume();
+			Node node = state.ReadManaged<Node>(-1)!;
+			GD.Print(node.Name);
+		}
+
+		[LuauMethod]
+		public override string ToString() {
+			return "Yeah this can just return anything.";
 		}
 
 
-		/*
-		[ExposeToLua]
+		[ExposeToLuau]
 		struct UnmanagedStruct {
 			public int a;
 			public int b;
 		}
-		*/
 
-		[ExposeToLua]
+		[ExposeToLuau]
 		public class ManagedClass {
 
-			[LuaProperty]
+			[LuauProperty]
 			public string MyProperty { get; set; } = "Some Default Value";
 
-			[LuaMethod]
+			[LuauMethod]
 			public void SomeInstanceMethod(int value) {
 				GD.Print($"SomeInstanceMethod was called with {value}");
 			}
 
 
-			[LuaMethod]
+			[LuauMethod]
 			public void SomeOtherInstanceMethod(string value) {
 				GD.Print($"SomeOtherInstanceMethod was called with {value}");
 			}
 
-			[LuaMethod]
+			[LuauMethod]
 			public override string ToString() {
-				return $"ManagedClass[field={MyProperty}]";
+				return $"ManagedClass[{nameof(MyProperty)}={MyProperty}]";
 			}
 
+			[LuauConstructor]
+			public ManagedClass() { }
 
 		}
 

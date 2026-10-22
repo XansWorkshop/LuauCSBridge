@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.Intrinsics;
 using System.Text;
 
 namespace Luau {
@@ -44,8 +45,9 @@ namespace Luau {
 		Integer = 4,
 
 		/// <summary>
-		/// An array of data.
+		/// A four-component numeric value, like <see cref="Vector128"/>.
 		/// </summary>
+		// Xan: In stock Luau, it's 3. You edited luaconf.h to make it 4.
 		Vector = 5,
 
 		/// <summary>

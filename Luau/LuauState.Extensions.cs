@@ -21,8 +21,6 @@ namespace Luau {
 	/// </summary>
 	public static class LuauStateExtensions {
 
-		private const string TCON_METATABLE_STORAGE = "TCON_METATABLE_STORAGE";
-
 		#region Methods
 
 		/// <summary>
@@ -49,7 +47,7 @@ namespace Luau {
 		/// <inheritdoc cref="PushCSFunction(LuauState, Delegate)"/>
 		public static LuauFunction PushCSFunction(this LuauState @this, ConstructorInfo method) {
 			LuauFunction cfunc = MethodCallAdapter.GetLuaCallable(method);
-			@this.PushCFunction(cfunc, (method.DeclaringType?.Name ?? "<?>") + method.Name, 0);
+			@this.PushCFunction(cfunc, cfunc.Method.Name, 0);
 			return cfunc;
 		}
 
@@ -102,7 +100,7 @@ namespace Luau {
 		/// <param name="this">The state to read the value from.</param>
 		/// <param name="index">The location on the stack to read the value from.</param>
 		/// <returns></returns>
-		public static T? ReadObject<T>(this LuauState @this, int index) {
+		public static T? ReadManaged<T>(this LuauState @this, int index) {
 			int tag = LuauTypeToIDBinding.GetTagByType(typeof(T));
 			LuauType type = @this.TypeOf(index);
 			if (type != LuauType.Userdata) {
@@ -168,126 +166,18 @@ namespace Luau {
 		public static unsafe void PushManaged<T>(this LuauState @this, T instance) {
 			int tag = LuauTypeToIDBinding.GetTagByType(typeof(T));
 			void* userdata = @this.NewUserdataTagged(sizeof(UserdataHandle), tag);
-			@this.GetRef(tag);
+
+			// Now we need to grab the metatable from the registry.
+			_ = @this.RawGetField(LuauState.LUA_REGISTRYINDEX, LuauState.REGISTRY_TYPE_CACHE_NAME);
+			_ = @this.RawGetI(-1, tag);
+			@this.Replace(-2); 
+			// ^ The stack before this is (registry thing, metatable) and I just want it to be (metatable), so we replace the registry thing with this.
+			// Replace pops the top off of the stack, but that's fine, it's still the metatable here now because I replaced registry thing with metatable.
 			@this.SetMetatable(-2);
+
+			// Now the userdata is the last thing on the stack. Cool and good.
 			UserdataHandle handle = new UserdataHandle(GCHandle.Alloc(instance));
 			Unsafe.WriteUnaligned(userdata, handle);
-		}
-
-		#endregion
-
-		/// <summary>
-		/// A helper method for the Godot API which pushes a <see cref="Variant"/> into Lua.
-		/// <para/>
-		/// Not all variant types are supported. Currently, the following types are supported:
-		/// <list type="bullet">
-		/// <item><see cref="Variant.Type.Nil"/></item>
-		/// <item><see cref="Variant.Type.Int"/></item>
-		/// <item><see cref="Variant.Type.Float"/></item>
-		/// <item><see cref="Variant.Type.String"/></item>
-		/// <item><see cref="Variant.Type.StringName"/></item>
-		/// <item><see cref="Variant.Type.Bool"/></item>
-		/// <item><see cref="Variant.Type.PackedByteArray"/></item>
-		/// </list>
-		/// </summary>
-		/// <param name="this">The state to push the value to.</param>
-		/// <param name="value">The value to push.</param>
-		/// <exception cref="NotSupportedException">The type of variant is not supported.</exception>
-		[Obsolete("Not yet complete!")]
-		public static void PushVariant(this LuauState @this, Variant value) {
-#warning TODO: The rest of the variant types.
-
-			switch (value.VariantType) {
-				case Variant.Type.Nil:
-					@this.PushNil();
-					return;
-				case Variant.Type.Int:
-					@this.PushInteger((long)value);
-					return;
-				case Variant.Type.Float:
-					@this.PushNumber((double)value);
-					return;
-				case Variant.Type.String or Variant.Type.StringName:
-					@this.PushString((string)value);
-					return;
-				case Variant.Type.Bool:
-					@this.PushBoolean((bool)value);
-					return;
-				case Variant.Type.PackedByteArray:
-					@this.PushBuffer((byte[])value);
-					return;
-				default:
-					throw new NotSupportedException($"The variant type '{value.VariantType}' is not supported by Lua.");
-			}
-		}
-
-		#region Table Interaction
-
-		/// <summary>
-		/// A utility method that reads from the table at the provided <paramref name="index"/> in the stack, by doing the equivalent
-		/// of <c>someTable[<paramref name="key"/>]</c>. The value that is read is pushed onto the stack.
-		/// <para/>
-		/// Unlike the native methods, you <em>should not</em> push the key onto the stack ahead of time.
-		/// </summary>
-		/// <param name="this">The state that has the table.</param>
-		/// <param name="index">The index of the table to modify on the stack.</param>
-		/// <param name="key">The key to set. Must be a Lua-compatible variant type.</param>
-		/// <param name="raw">If <see langword="true"/>, the table access is raw (it does not invoke or use <c>__index</c>).</param>
-		[Obsolete("Not yet complete!")]
-		public static void GetValueInTable(this LuauState @this, int index, Variant key, bool raw) {
-			index = @this.ToAbsStackIndex(index);
-			if (key.VariantType is Variant.Type.String or Variant.Type.StringName) {
-				@this.PushVariant(key);
-				if (raw) {
-					@this.RawGetField(index, (string)key);
-				} else {
-					@this.GetField(index, (string)key);
-				}
-			} else if (raw && key.VariantType is Variant.Type.Int) {
-				@this.RawGetI(index, (int)key);
-			} else {
-				@this.PushVariant(key);
-				if (raw) {
-					@this.RawGet(index);
-				} else {
-					@this.GetTable(index);
-				}
-			}
-		}
-
-		/// <summary>
-		/// A utility method that modifies the table at the provided <paramref name="index"/> in the stack by doing the equivalent of
-		/// <c>someTable[<paramref name="key"/>] = <paramref name="value"/></c>, selecting the most optimized method for the operation.
-		/// <para/>
-		/// Unlike the native methods, you <em>should not</em> push the key/value onto the stack ahead of time.
-		/// </summary>
-		/// <param name="state">The state that has the table.</param>
-		/// <param name="index">The index of the table to modify on the stack.</param>
-		/// <param name="key">The key to set. Must be a Lua-compatible variant type.</param>
-		/// <param name="value">The value to set to. Must be a Lua-compatible variant type (see <see cref="LuauState.PushVariant(Variant)"/></param>
-		/// <param name="raw">If <see langword="true"/>, the table access is raw (it does not invoke or use <c>__newindex</c>).</param>
-		[Obsolete("Not yet complete!")]
-		public static void SetValueInTable(this LuauState state, int index, Variant key, Variant value, bool raw = false) {
-			index = state.ToAbsStackIndex(index);
-			if (key.VariantType is Variant.Type.String or Variant.Type.StringName) {
-				state.PushVariant(value);
-				if (raw) {
-					state.RawSetField(index, (string)key);
-				} else {
-					state.SetField(index, (string)key);
-				}
-			} else if (raw && key.VariantType is Variant.Type.Int) {
-				state.PushVariant(value);
-				state.RawSetI(index, (int)key);
-			} else {
-				state.PushVariant(key);
-				state.PushVariant(value);
-				if (raw) {
-					state.RawSet(index);
-				} else {
-					state.SetTable(index);
-				}
-			}
 		}
 
 		#endregion

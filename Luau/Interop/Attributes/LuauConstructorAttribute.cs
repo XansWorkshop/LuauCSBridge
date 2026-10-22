@@ -5,6 +5,11 @@ using System.Text;
 namespace Luau.Interop.Attributes {
 
 	/// <summary>
+	/// <admonition type="danger">
+	/// <strong>Do NOT use this attribute to determine if a method is exposed!</strong>
+	/// This attribute does expose methods, yes, but it is possible for methods to be manually registered as well. Use <see cref="LuauTypeToIDBinding"/>.
+	/// </admonition>
+	/// <para/>
 	/// Exposes the decorated constructor as a Lua constructor, which adds it as a static function called <c>.new()</c>.
 	/// Its parameter types must be supported (i.e. themselves must be Lua types, or a compatible Variant type, or a supported delegate type).
 	/// <para/>
@@ -12,5 +17,5 @@ namespace Luau.Interop.Attributes {
 	/// constructor is what gets selected for use.
 	/// </summary>
 	[AttributeUsage(AttributeTargets.Constructor, AllowMultiple = false, Inherited = false)]
-	public sealed class LuaConstructorAttribute : Attribute { }
+	public sealed class LuauConstructorAttribute : Attribute { }
 }

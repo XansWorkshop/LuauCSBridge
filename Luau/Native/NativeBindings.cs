@@ -397,6 +397,14 @@ namespace Luau.Native {
 		[LibraryImport(LUAU_COMBINED)]
 		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
 		internal static partial void lua_setreadonly(void* L, int index, int isReadOnly);
+
+		[LibraryImport(LUAU_COMBINED)]
+		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+		internal static partial void luaL_where(void* L, int index);
+
+		[LibraryImport(LUAU_COMBINED)]
+		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+		internal static partial void xan_setOutputHandler(delegate* unmanaged<void*, byte*, nuint, void> callback);
 	}
 
 }

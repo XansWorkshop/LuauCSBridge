@@ -3,6 +3,7 @@ using System.Collections.Frozen;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
+using System.Linq;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Text;
@@ -35,12 +36,13 @@ namespace Luau.Interop.Wrapper {
 		public static FrozenDictionary<Type, int> Expose() => TYPE_TO_ID;
 
 		/// <summary>
-		/// Inspects every single type in every provided assembly to find those decorated with <see cref="ExposeToLuaAttribute"/>.
+		/// Inspects every single type in every provided assembly to determine what should be exposed to Luau, with the help of the <paramref name="testers"/>.
 		/// <para/>
-		/// Called by <see cref="LuaumasterInitializer.Initialize"/>, do not use elsewhere.
+		/// Called by <see cref="LuauMasterInitializer.Initialize"/>, do not use elsewhere.
 		/// </summary>
 		/// <param name="assemblies">The assemblies to inspect.</param>
-		internal static void InitializeReferencedTypes(IEnumerable<Assembly> assemblies) {
+		/// <param name="testers">One or more <see cref="LuauMemberCandidacyTester"/> instances, which collectively decide if a type is allowed.</param>
+		internal static void InitializeReferencedTypes(IEnumerable<Assembly> assemblies, IEnumerable<LuauMemberCandidacyTester> testers) {
 			Dictionary<Type, int> typeToId = [];
 			List<Type> idToType = [];
 			List<int> unmanagedTags = [];
@@ -52,28 +54,35 @@ namespace Luau.Interop.Wrapper {
 			typeToId[typeof(object)] = 1;
 			idToType.Add(typeof(object));
 
-			/*
-			// Then load all of the Godot types:
-			foreach (Type type in typeof(GodotObject).Assembly.GetTypes()) {
-				if (type.IsClass && type.IsAssignableTo(typeof(GodotObject))) {
-					typeToId[type] = idToType.Count; // Yes, before adding. We want 0.
-					idToType.Add(type);
-				}
-			}
-			*/
-
+			List<LuauMemberCandidacyTester> allTesters = testers.Distinct().ToList();
+			List<LuauMemberCandidacyTester> testersToUse;
 			foreach (Assembly assembly in assemblies) {
-				foreach (Type type in assembly.GetTypes()) {
-					ExposeToLuaAttribute? attr = type.GetCustomAttribute<ExposeToLuaAttribute>();
-					if (attr != null) {
-						int id = idToType.Count;
-						typeToId[type] = id;
-						idToType.Add(type);
+				testersToUse = new List<LuauMemberCandidacyTester>(allTesters);
+				for (int i = testersToUse.Count - 1; i >= 0; i--) {
+					if (!testersToUse[i].ShouldParseTypesInAssembly(assembly)) {
+						testersToUse.RemoveAt(i);
+					}
+				}
 
-						if (type.IsValueType && !IsReferenceOrContainsReferences(type)) {
-							unmanagedTags.Add(id);
-						} else {
-							managedTags.Add(id);
+				if (testersToUse.Count > 0) {
+					foreach (Type type in assembly.GetTypes()) {
+						bool canUse = false;
+						for (int i = 0; i < testersToUse.Count; i++) {
+							if (testersToUse[i].ShouldUseType(type)) {
+								canUse = true;
+								break;
+							}
+						}
+						if (canUse) {
+							int id = idToType.Count;
+							typeToId[type] = id;
+							idToType.Add(type);
+
+							if (type.IsValueType && !IsReferenceOrContainsReferences(type)) {
+								unmanagedTags.Add(id);
+							} else {
+								managedTags.Add(id);
+							}
 						}
 					}
 				}
@@ -183,83 +192,6 @@ namespace Luau.Interop.Wrapper {
 			return (bool)IS_REFERENCE_OR_CONTAINS_REFERENCES.MakeGenericMethod(type).Invoke(null, null)!;
 		}
 
-#if false
-
-		/// <summary>
-		/// The byte used as a module ID, for when multiple modules are loaded.
-		/// </summary>
-		private static FrozenDictionary<Module, byte>? MODULE_IDS;
-
-		/// <summary>
-		/// The same as <see cref="MODULE_IDS"/> but with swapped key/value pairs. This is stored as an array for performance.
-		/// </summary>
-		private static ImmutableArray<Module> MODULE_IDS_INV;
-
-		/// <summary>
-		/// The value used by the CLR to indicate a type in a metadata token.
-		/// </summary>
-		private const int MD_INDICATOR_TYPE = 0x02000000;
-
-		/// <summary>
-		/// The mask used to get the part of the metadata token that this leaves untouched.
-		/// </summary>
-		private const int MD_MASK_TYPE_ID = 0x00FFFFFF;
-
-		/// <summary>
-		/// Inspects every single type in every provided assembly to find those decorated with <see cref="LuaTypeAttribute"/>.
-		/// </summary>
-		/// <param name="assemblies">The assemblies to inspect.</param>
-		internal static void CollectAndInitAll(IEnumerable<Assembly> assemblies) {
-			int nextID = 0;
-			Dictionary<Module, byte> moduleIds = [];
-			Module[] moduleIdsInv = new Module[256];
-			foreach (Assembly assembly in assemblies) {
-				foreach (Type type in assembly.GetTypes()) {
-					LuaTypeAttribute? attr = type.GetCustomAttribute<LuaTypeAttribute>();
-					if (attr != null) {
-						Module owner = type.Module;
-						if (!moduleIds.TryGetValue(owner, out byte existingID)) {
-							if (nextID == 256) {
-								throw new InvalidOperationException("More than 256 unique CLR Modules were present, which has overflowed the ID system.");
-							}
-							existingID = (byte)nextID++;
-							moduleIds[owner] = existingID;
-							moduleIdsInv[existingID] = owner;
-						}
-					}
-				}
-			}
-
-			MODULE_IDS = moduleIds.ToFrozenDictionary();
-			MODULE_IDS_INV = moduleIdsInv.AsSpan(0, nextID).ToImmutableArray();
-		}
-
-		/// <summary>
-		/// Provided with a tag number generated by <see cref="LuauTypeToIDBinding"/>, this returns the type.
-		/// </summary>
-		/// <param name="tag">The tag number, as used in (light) userdata.</param>
-		/// <exception cref="KeyNotFoundException">The provided <paramref name="tag"/> is not valid.</exception>
-		/// <exception cref="ArgumentException">The provided value was never assigned to this program (internal error).</exception>
-		public static Type GetTypeByTag(int tag) {
-			int module = tag >>> 24;
-			if (module < MODULE_IDS_INV.Length) {
-				Module owner = MODULE_IDS_INV[module];
-				return owner.ResolveType(MD_INDICATOR_TYPE | (tag & MD_MASK_TYPE_ID));
-			}
-			throw new KeyNotFoundException($"The tag {tag:X8} is not valid.");
-		}
-
-		/// <summary>
-		/// Provided with a valid Luau type, this returns its corresponding tag number, for Lua userdata.
-		/// </summary>
-		/// <param name="type">The registered type to get the tag ID for.</param>
-		/// <returns></returns>
-		/// <exception cref="KeyNotFoundException">The provided <paramref name="type"/> is not valid.</exception>
-		public static int GetTagByType(Type type) {
-			int moduleID = MODULE_IDS![type.Module]; // Raises KeyNotFound
-			return (moduleID << 24) | (type.MetadataToken & MD_MASK_TYPE_ID);
-		}
-#endif
 	}
 
 }

@@ -2,8 +2,11 @@ using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
+using System.Linq;
 using System.Reflection;
 using System.Text;
+
+using Godot;
 
 using Luau.Delegates;
 using Luau.Interop.Attributes;
@@ -90,19 +93,70 @@ namespace Luau.Interop {
 		/// <param name="owner"></param>
 		/// <exception cref="InvalidOperationException"></exception>
 		/// <exception cref="NotSupportedException"></exception>
-		internal static void PrepareMembers() {
+		internal static void PrepareMembers(IEnumerable<LuauMemberCandidacyTester> testers) {
 			int tagCount = LuauTypeToIDBinding.GetTagCount();
 			LOOKUP = new WrappedMembersCache[tagCount];
 			LOOKUP[0] = new WrappedMembersCache { Constructor = null, Methods = [] };
+			LOOKUP[1] = new WrappedMembersCache { 
+				Constructor = typeof(object).GetConstructor([]), 
+				Methods = [
+					new WrappedMembersCache.MethodBinding { 
+						Method = typeof(object).GetMethod(nameof(ToString))!, 
+						Name = "__tostring" 
+					}
+				] 
+			};
+			// I have to do the registration for object manually:
+			MethodCallAdapter.MakeLuaCallable(LOOKUP[1].Constructor!, false);
+			MethodCallAdapter.MakeLuaCallable(LOOKUP[1].Methods[0].Method, false);
 
-			for (int typeTag = 1; typeTag < tagCount; typeTag++) {
+			List<LuauMemberCandidacyTester> allTesters = testers.Distinct().ToList();
+			List<LuauMemberCandidacyTester> testersToUse;
+			for (int typeTag = 2; typeTag < tagCount; typeTag++) {
+			// Start at 2. 0 is void, 1 is object
 				Type owner = LuauTypeToIDBinding.GetTypeByTag(typeTag);
+				testersToUse = new List<LuauMemberCandidacyTester>(allTesters);
+				for (int i = testersToUse.Count - 1; i >= 0; i--) {
+					if (!testersToUse[i].ShouldUseType(owner)) {
+						testersToUse.RemoveAt(i);
+					}
+				}
+				if (testersToUse.Count == 0) continue;
+
 				List<WrappedMembersCache.MethodBinding> methods = [];
 				ConstructorInfo? storedConstructor = null;
-				foreach (MemberInfo member in owner.GetMembers(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance)) {
+
+				MemberInfo[] members = owner.GetMembers(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance | BindingFlags.DeclaredOnly);
+
+				// First find all properties and events, we want to exclude their getters/setters
+				HashSet<MethodInfo> excludedGetterSetterAdderRemover = [];
+				foreach (MemberInfo member in members.Where(mbr => mbr is PropertyInfo or EventInfo)) {
+					if (member is PropertyInfo property) {
+						if (property.GetMethod != null) {
+							excludedGetterSetterAdderRemover.Add(property.GetMethod);
+						}
+						if (property.SetMethod != null) {
+							excludedGetterSetterAdderRemover.Add(property.SetMethod);
+						}
+					} else if (member is EventInfo @event) {
+						if (@event.AddMethod != null) {
+							excludedGetterSetterAdderRemover.Add(@event.AddMethod);
+						}
+						if (@event.RemoveMethod != null) {
+							excludedGetterSetterAdderRemover.Add(@event.RemoveMethod);
+						}
+						if (@event.RaiseMethod != null) {
+							excludedGetterSetterAdderRemover.Add(@event.RaiseMethod);
+						}
+					}
+				}
+
+
+				foreach (MemberInfo member in members) {
 					if (member is MethodInfo method) {
-						LuaMethodAttribute? attribute = method.GetCustomAttribute<LuaMethodAttribute>();
-						if (attribute != null) {
+						if (excludedGetterSetterAdderRemover.Contains(method)) continue;
+
+						if (testersToUse.Any(tester => tester.ShouldUseMethod(method))) {
 							MethodCallAdapter.ValidateDecoratedMethod(method);
 							if (method.Name.StartsWith("__")) {
 								throw new InvalidOperationException("The double-underscore prefix is reserved for metamethods.");
@@ -124,8 +178,8 @@ namespace Luau.Interop {
 							}
 						}
 					} else if (member is ConstructorInfo ctor) {
-						LuaConstructorAttribute? attribute = ctor.GetCustomAttribute<LuaConstructorAttribute>();
-						if (attribute != null) {
+						// Godot handles this after.
+						if (testersToUse.Any(tester => tester.ShouldUseConstructor(ctor))) {
 							if (storedConstructor != null) {
 								throw new NotSupportedException("Only one constructor can be exposed. Parameters can be made optional, but overloads are not supported.");
 							}
@@ -133,28 +187,41 @@ namespace Luau.Interop {
 						}
 
 					} else if (member is PropertyInfo property) {
-						LuaPropertyAttribute? attribute = property.GetCustomAttribute<LuaPropertyAttribute>();
-						if (attribute != null) {
-							if (attribute.AllowGet && property.GetMethod != null) {
-								MethodCallAdapter.ValidateDecoratedMethod(property.GetMethod);
+						bool canGet = false;
+						bool canSet = false;
+						foreach (LuauMemberCandidacyTester tester in testersToUse) {
+							tester.ShouldUseProperty(property, out bool shouldUseGetter, out bool shouldUseSetter);
+							canGet |= shouldUseGetter;
+							canSet |= shouldUseSetter;
+							if (canGet && canSet) break;
+						}
+						canGet &= property.GetMethod != null;
+						canSet &= property.SetMethod != null;
 
-								MethodCallAdapter.MakeLuaCallable(property.GetMethod, true);
+						
+						if (canGet || canSet) {
+							if (canGet) {
+								MethodCallAdapter.ValidateDecoratedMethod(property.GetMethod!);
+								MethodCallAdapter.MakeLuaCallable(property.GetMethod!, true);
 								methods.Add(new WrappedMembersCache.MethodBinding {
-									Method = property.GetMethod,
+									Method = property.GetMethod!,
 									Name = "Get" + property.Name
 								});
 							}
-							if (attribute.AllowSet && property.SetMethod != null) {
-								MethodCallAdapter.ValidateDecoratedMethod(property.SetMethod);
-
-								MethodCallAdapter.MakeLuaCallable(property.SetMethod, true);
+							if (canSet) {
+								MethodCallAdapter.ValidateDecoratedMethod(property.SetMethod!);
+								MethodCallAdapter.MakeLuaCallable(property.SetMethod!, true);
 								methods.Add(new WrappedMembersCache.MethodBinding {
-									Method = property.SetMethod,
+									Method = property.SetMethod!,
 									Name = "Set" + property.Name
 								});
 							}
 						}
 					}
+				}
+
+				if (storedConstructor != null) {
+					MethodCallAdapter.MakeLuaCallable(storedConstructor, false);
 				}
 
 				LOOKUP[typeTag] = new WrappedMembersCache {
@@ -165,8 +232,8 @@ namespace Luau.Interop {
 		}
 
 		/// <summary>
-		/// Wraps the entire type and all of its (decorated) members (see <see cref="ExposeToLuaAttribute"/>, <see cref="LuaConstructorAttribute"/>, 
-		/// <see cref="LuaMethodAttribute"/>, and <see cref="LuaPropertyAttribute"/>) into a table/metatable pair.
+		/// Wraps the entire type and all of its (decorated) members (see <see cref="ExposeToLuauAttribute"/>, <see cref="LuauConstructorAttribute"/>, 
+		/// <see cref="LuauMethodAttribute"/>, and <see cref="LuauPropertyAttribute"/>) into a table/metatable pair.
 		/// <para/>
 		/// <strong>Stack effects:</strong> The completed table is on the top of the stack when this method completes execution.
 		/// </summary>
@@ -181,7 +248,7 @@ namespace Luau.Interop {
 			state.NewTable();
 			int self = state.GetTop();
 
-			state.Dup();
+			state.Dup(self);
 			state.RawSetField(self, "__index");
 
 			state.PushString(owner.Name);
@@ -199,11 +266,11 @@ namespace Luau.Interop {
 				state.RawSetField(self, "new");
 			}
 
-			state.Dup();
-			state.SetMetatable(self);
+			//state.Dup();
+			//state.SetMetatable(self);
 			state.SetReadOnly(self, true);
 			// NO POP!
-			// We want the metatable on the stack.
+			// We want the table on the stack.
 		}
 
 

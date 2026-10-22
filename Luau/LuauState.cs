@@ -32,6 +32,12 @@ namespace Luau {
 	public unsafe partial class LuauState : IDisposable {
 
 		/// <summary>
+		/// Used as part of the custom type registry in <see cref="SetupForCSharpInterop"/>. This is in <see cref="LUA_REGISTRYINDEX"/>
+		/// and stores every metatable.
+		/// </summary>
+		public const string REGISTRY_TYPE_CACHE_NAME = "LUAU_CS_BRIDGE_METATABLE_CACHE";
+
+		/// <summary>
 		/// The pointer to the C++ Lua state that this represents.
 		/// </summary>
 		private void* _state;
@@ -88,11 +94,6 @@ namespace Luau {
 		public LuauState? Owner { get; private set; }
 
 		/// <summary>
-		/// Stores reference numbers to the root metatables for C# types.
-		/// </summary>
-		private int[]? _mtRefs;
-
-		/// <summary>
 		/// Determines if this state is valid, that is, not disposed, and either running or yielding.
 		/// </summary>
 		public bool IsLive {
@@ -119,6 +120,10 @@ namespace Luau {
 			if (_state == null) throw new InvalidOperationException("Failed to create a new Lua state.");
 
 			NativeBindings.luaL_openlibs(_state);
+
+			LuauCustomThreadData data = new LuauCustomThreadData();
+			GCHandle handle = GCHandle.Alloc(data);
+			NativeBindings.lua_setthreaddata(_state, (void*)GCHandle.ToIntPtr(handle));
 		}
 
 		/// <summary>
@@ -151,19 +156,29 @@ namespace Luau {
 		/// <param name="this"></param>
 		public void SetupForCSharpInterop() {
 			int tagCount = LuauTypeToIDBinding.GetTagCount();
-			_mtRefs = new int[tagCount];
-			_mtRefs[0] = LUA_NOREF;
+			LuauType readType = RawGetField(LUA_REGISTRYINDEX, REGISTRY_TYPE_CACHE_NAME);
+			if (readType == LuauType.Nil) {
+				NewTable();
+				int storageTable = GetTop();
 
-			for (int tag = 1; tag < tagCount; tag++) {
-				// Start at 1; 0 is void
-				MetatableBuilder.CreateMetatable(this, tag);
+				for (int tag = 1; tag < tagCount; tag++) {
+					// Start at 1; 0 is void
+					string name = LuauTypeToIDBinding.GetTypeByTag(tag).Name;
+					MetatableBuilder.CreateMetatable(this, tag);
 
-				// Now most vitally, we need to store this metatable now so it doesn't get GCed.
-				Dup();
-				_mtRefs[tag] = MakeRef();
+					// Now most vitally, we need to store this metatable now so it doesn't get GCed.
+					Dup();
+					RawSetI(storageTable, tag);
 
-				SetSharedUserdataMetatable(tag);
-				SetGlobalSharedUserdataDtor(tag, &SharedUserdataDestructor);
+					Dup();
+					SetGlobal(name);
+
+					SetGlobalSharedUserdataMetatable(tag);
+					SetGlobalSharedUserdataDtor(tag, &SharedUserdataDestructor);
+				}
+
+				// And now that table we created:
+				RawSetField(LUA_REGISTRYINDEX, REGISTRY_TYPE_CACHE_NAME);
 			}
 		}
 
@@ -234,6 +249,24 @@ namespace Luau {
 
 		/// <summary>
 		/// Loads the provided <paramref name="bytecode"/> into this state. Can only be called once.
+		/// <para/>
+		/// The <paramref name="programName"/> can have a number of prefixes to its string:
+		/// <list type="table">
+		/// <item>
+		/// <term>=</term>
+		/// <description>Intended for custom chunk names. If this string is too long and gets truncated, the beginning of the string is kept, to more easily see the name of the chunk.</description>
+		/// </item>
+		/// 
+		/// <item>
+		/// <term>@</term>
+		/// <description>Intended for chunk names derived from file paths. If this string is too long and gets truncated, the end of the string is kept, to more easily see the name of the file.</description>
+		/// </item>
+		/// 
+		/// <item>
+		/// <term>(nothing)</term>
+		/// <description>Intended for scenarios where code is loaded from string, this displays as "string <paramref name="programName"/>".</description>
+		/// </item>
+		/// </list>
 		/// </summary>
 		/// <param name="programName">The name of this program, typically the source file.</param>
 		/// <param name="bytecode">The bytecode of this program.</param>
@@ -257,8 +290,26 @@ namespace Luau {
 
 		/// <summary>
 		/// A combination of <see cref="Compile(string)"/> and <see cref="Load(string, ReadOnlySpan{byte})"/>.
+		/// <para/>
+		/// The <paramref name="programName"/> can have a number of prefixes to its string:
+		/// <list type="table">
+		/// <item>
+		/// <term>=</term>
+		/// <description>Intended for custom chunk names. If this string is too long and gets truncated, the beginning of the string is kept, to more easily see the name of the chunk.</description>
+		/// </item>
+		/// 
+		/// <item>
+		/// <term>@</term>
+		/// <description>Intended for chunk names derived from file paths. If this string is too long and gets truncated, the end of the string is kept, to more easily see the name of the file.</description>
+		/// </item>
+		/// 
+		/// <item>
+		/// <term>(nothing)</term>
+		/// <description>Intended for scenarios where code is loaded from string, this displays as "string <paramref name="programName"/>".</description>
+		/// </item>
+		/// </list>
 		/// </summary>
-		/// <param name="programName">The name of the program, typically the source file.</param>
+		/// <param name="programName">The name of the program, typically the source file. This can have a number of prefixes, see the method documentation.</param>
 		/// <param name="sourceCode">The plain text Luau source code.</param>
 		/// <returns></returns>
 		/// <exception cref="InvalidProgramException">Compilation fails due to the internal engine failing.</exception>
@@ -296,19 +347,6 @@ namespace Luau {
 		public void SetSafeEnv(int index, bool enabled) {
 			lock (STATE_LOCK) {
 				NativeBindings.lua_setsafeenv(_state, index, enabled ? 0 : 1);
-			}
-		}
-
-		/// <summary>
-		/// Enables the Luau sandbox. This is called by <see cref="SandboxGlobals"/>
-		/// </summary>
-		public void EnableSandbox() {
-			lock (STATE_LOCK) {
-				if (Owner != null) {
-					NativeBindings.luaL_sandboxthread(_state);
-				} else {
-					NativeBindings.luaL_sandbox(_state);
-				}
 			}
 		}
 
@@ -415,7 +453,7 @@ namespace Luau {
 
 		/// <summary>
 		/// The same as <see cref="NewUserdataTagged(nint, int)"/>, but this also creates a metatable automatically.
-		/// The metatable is chosen from <see cref="SetSharedUserdataMetatable(int)"/>, which makes it global across the provided <paramref name="typeTag"/>.
+		/// The metatable is chosen from <see cref="SetGlobalSharedUserdataMetatable(int)"/>, which makes it global across the provided <paramref name="typeTag"/>.
 		/// </summary>
 		/// <param name="size">The amount of memory to allocate in this userdata.</param>
 		/// <param name="typeTag">The tag associated with this userdata.</param>
@@ -427,13 +465,13 @@ namespace Luau {
 		}
 
 		/// <summary>
-		/// See <see cref="SetSharedUserdataMetatable(int)"/>.
+		/// See <see cref="SetGlobalSharedUserdataMetatable(int)"/>.
 		/// <para/>
 		/// This pushes the metatable associated with the provided <paramref name="typeTag"/> onto the stack,
 		/// or <see langword="nil"/> if no such metatable is associated.
 		/// </summary>
 		/// <param name="typeTag">The tag associated with this userdata.</param>
-		public void GetSharedUserdataMetatable(int typeTag) {
+		public void GetGlobalSharedUserdataMetatable(int typeTag) {
 			lock (STATE_LOCK) {
 				NativeBindings.lua_getuserdatametatable(_state, typeTag);
 			}
@@ -441,12 +479,14 @@ namespace Luau {
 
 		/// <summary>
 		/// Associates, but does <em>not</em> assign, a metatable to all userdatas that are tagged with 
-		/// the provided <paramref name="typeTag"/>. You can use <see cref="GetSharedUserdataMetatable(int)"/>
+		/// the provided <paramref name="typeTag"/>. You can use <see cref="GetGlobalSharedUserdataMetatable(int)"/>
 		/// to push the corresponding metatable onto the stack and use <see cref="SetMetatable(int)"/> on a newly
 		/// created userdata.
+		/// <para/>
+		/// This assigns the metatable to the global state, which means all states use it.
 		/// </summary>
 		/// <param name="typeTag">The tag associated with this userdata.</param>
-		public void SetSharedUserdataMetatable(int typeTag) {
+		public void SetGlobalSharedUserdataMetatable(int typeTag) {
 			lock (STATE_LOCK) {
 				NativeBindings.lua_setuserdatametatable(_state, typeTag);
 			}
@@ -454,6 +494,8 @@ namespace Luau {
 
 		/// <summary>
 		/// Assigns a shared, common destructor for all userdatas created with the provided <paramref name="typeTag"/>.
+		/// <para/>
+		/// This assigns the destructor to the global state, which means all states use it.
 		/// </summary>
 		/// <param name="typeTag">Intended to further identify a userdata's "type".</param>
 		/// <param name="destructor">The destructor to call for all userdatas with this type. It receives memory</param>
@@ -683,7 +725,7 @@ namespace Luau {
 		/// Pins and returns a reference number for the object at the top of the stack, and pops it off of the stack. This is the Luau equivalent to <see cref="GCHandle.Alloc"/> 
 		/// with its type set to <see cref="GCHandleType.Pinned"/>. Instead of returning a <see cref="GCHandle"/>, this returns the reference number, which functions similarly.
 		/// <para/>
-		/// You can retrieve an object by its reference number by calling <see cref="GetRef(int)"/>. The reference can be unpinned via <see cref="Unpin"/>. 
+		/// You can retrieve an object by its reference number by calling <see cref="GetRef(int)"/>. The reference can be unpinned via <see cref="UnRef"/>. 
 		/// If the object at the top of the stack is <see langword="nil"/>, this returns the constant <see cref="LUA_REFNIL"/>.
 		/// </summary>
 		/// <returns></returns>
@@ -710,7 +752,7 @@ namespace Luau {
 		/// Unpins the value associated with the provided <paramref name="reference"/> (which was created by <see cref="MakeRef"/>). Comparable to calling <see cref="GCHandle.Free"/>.
 		/// </summary>
 		/// <param name="reference"></param>
-		public void Unpin(int reference) {
+		public void UnRef(int reference) {
 			lock (STATE_LOCK) {
 				NativeBindings.lua_unref(_state, reference);
 			}
@@ -1440,7 +1482,7 @@ namespace Luau {
 		/// <summary>
 		/// The value at the top of the stack is expected to be a metatable. Using this value, the table
 		/// or userdata that exists at the provided <paramref name="index"/> on the stack will be assigned
-		/// this metatable.
+		/// this metatable. This pops the top object off of the stack.
 		/// </summary>
 		/// <param name="index">The index of the table to set the metatable on.</param>
 		public void SetMetatable(int index) {
@@ -1513,7 +1555,11 @@ namespace Luau {
 				SetReadOnly(-1, true);
 				SetMetatable(-2);
 				Replace(LUA_GLOBALSINDEX);
-				EnableSandbox();
+				if (Owner != null) {
+					NativeBindings.luaL_sandboxthread(_state);
+				} else {
+					NativeBindings.luaL_sandbox(_state);
+				}
 			}
 		}
 
@@ -1600,6 +1646,8 @@ namespace Luau {
 			}
 		}
 
+		/*
+
 		/// <summary>
 		/// Stores an arbitrary pointer of data with the current thread.
 		/// </summary>
@@ -1617,6 +1665,42 @@ namespace Luau {
 		public void* GetThreadData() {
 			lock (STATE_LOCK) {
 				return NativeBindings.lua_getthreaddata(_state);
+			}
+		}
+
+		*/
+
+		/// <summary>
+		/// Returns the <see cref="LuauCustomThreadData"/> that was made for this <see cref="LuauState"/>.
+		/// </summary>
+		/// <returns></returns>
+		public LuauCustomThreadData GetThreadData() {
+			lock (STATE_LOCK) {
+				void* existing = NativeBindings.lua_getthreaddata(_state);
+				if (existing != null) {
+					GCHandle existingHandle = GCHandle.FromIntPtr((nint)existing);
+					if (existingHandle.IsAllocated) {
+						if (existingHandle.Target is LuauCustomThreadData customData) {
+							return customData;
+						} else {
+							existingHandle.Free();
+						}
+					}
+				}
+				LuauCustomThreadData data = new LuauCustomThreadData();
+				GCHandle handle = GCHandle.Alloc(data);
+				NativeBindings.lua_setthreaddata(_state, (void*)GCHandle.ToIntPtr(handle));
+				return data;
+			}
+		}
+
+		private void EraseThreadData() {
+			void* existing = NativeBindings.lua_getthreaddata(_state);
+			if (existing != null) {
+				GCHandle existingHandle = GCHandle.FromIntPtr((nint)existing);
+				if (existingHandle.IsAllocated) {
+					existingHandle.Free();
+				}
 			}
 		}
 
@@ -1677,6 +1761,16 @@ namespace Luau {
 			}
 		}
 
+		/// <summary>
+		/// Pushes a trace string for the line of code in a file at the given stack depth, onto the top of the Luau stack.
+		/// </summary>
+		/// <param name="index"></param>
+		public void Where(int index) {
+			lock (STATE_LOCK) {
+				NativeBindings.luaL_where(_state, index);
+			}
+		}
+
 		~LuauState() {
 			// TODO: Crash the program when this happens.
 		}
@@ -1684,6 +1778,7 @@ namespace Luau {
 		public void Dispose() {
 			lock (STATE_LOCK) {
 				if (_state != null) {
+					EraseThreadData();
 					NativeBindings.lua_close(_state);
 					_state = null;
 				}

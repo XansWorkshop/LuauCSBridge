@@ -31,11 +31,8 @@ namespace Luau.Interop.Wrapper {
 		public const bool GENERATED_ASSEMBLY_DEBUGGING = true;
 		public const bool LIGHT_USERDATA_IN_USE_FOR_OBJECTS = false;
 
-		private static readonly Dictionary<MethodInfo, LuauFunction> CACHE = [];
-		private static readonly Dictionary<ConstructorInfo, LuauFunction> CTOR_CACHE = [];
-
-		private static readonly Dictionary<MethodInfo, (MethodBuilder?, DynamicMethod)> PENDING_CACHE = [];
-		private static readonly Dictionary<ConstructorInfo, (MethodBuilder?, DynamicMethod)> PENDING_CTOR_CACHE = [];
+		private static readonly Dictionary<int, LuauFunction> CACHE = [];
+		private static readonly Dictionary<int, (MethodBuilder?, DynamicMethod)> PENDING_CACHE = [];
 
 		private static bool _hasInitialized;
 
@@ -416,14 +413,14 @@ namespace Luau.Interop.Wrapper {
 		/// <summary>
 		/// This function generates all adapter methods.
 		/// <para/>
-		/// Called by <see cref="LuaumasterInitializer.Initialize"/>, do not use elsewhere.
+		/// Called by <see cref="LuauMasterInitializer.Initialize"/>, do not use elsewhere.
 		/// </summary>
-		internal static void InitializeAdapters() {
+		internal static void InitializeAdapters(IEnumerable<LuauMemberCandidacyTester> testers) {
 			if (_hasInitialized) throw new InvalidOperationException("Wrappers have already initialized.");
 			_hasInitialized = true;
 
 			// Use all type tags to assemble the member cache.
-			MetatableBuilder.PrepareMembers();
+			MetatableBuilder.PrepareMembers(testers);
 
 			// Now assemble the cache
 			if (GENERATED_ASSEMBLY_DEBUGGING) {
@@ -431,69 +428,30 @@ namespace Luau.Interop.Wrapper {
 				using MemoryStream fakeAssembly = SaveAssembly(GENERATED_ASSEMBLY_DEBUGGING);
 			}
 
-			foreach (KeyValuePair<MethodInfo, (MethodBuilder?, DynamicMethod)> pending in PENDING_CACHE) {
+			foreach (KeyValuePair<int, (MethodBuilder?, DynamicMethod)> pending in PENDING_CACHE) {
 				DynamicMethod realMethod = pending.Value.Item2;
 				CACHE[pending.Key] = realMethod.CreateDelegate<LuauFunction>();
-			}
-			foreach (KeyValuePair<ConstructorInfo, (MethodBuilder?, DynamicMethod)> pending in PENDING_CTOR_CACHE) {
-				DynamicMethod realMethod = pending.Value.Item2;
-				CTOR_CACHE[pending.Key] = realMethod.CreateDelegate<LuauFunction>();
 			}
 
 			// Clear these since their data is no longer useful.
 			PENDING_CACHE.Clear();
-			PENDING_CTOR_CACHE.Clear();
 		}
 
 		/// <summary>
-		/// Wraps the provided constructor in a method which uses it and returns the result. This method is what gets turned into a
-		/// <see cref="LuauFunction"/>, rather than the constructor itself.
+		/// Instructs the adapter layer that this method should be callable by Luau, and so an adapter should be prepped for it.
 		/// </summary>
-		/// <remarks>
-		/// This generates the IL twice because we can't load the MethodBuilder code as a runnable function. We use the MethodBuilder for debugging.
-		/// </remarks>
-		/// <param name="ctor"></param>
-		/// <returns></returns>
-		internal static (MethodBuilder?, DynamicMethod) MakeLuaCallable(ConstructorInfo ctor) {
-			if (PENDING_CTOR_CACHE.TryGetValue(ctor, out (MethodBuilder?, DynamicMethod) existing)) {
-				return existing;
-			}
-
-			Type[] parameters = ctor.GetParameters().Select(static parameter => parameter.ParameterType).ToArray();
-			string name = "<LUAU_BRIDGE>_" + ctor.DeclaringType!.FullName + "::.ctor";
-			DynamicMethod ctorDynamic = new DynamicMethod(
-				name,
-				ctor.DeclaringType!,
-				parameters,
-				true
-			);
-
-			ILGenerator il = ctorDynamic.GetILGenerator();
-			for (int i = 0; i < parameters.Length; i++) {
-				il.Emit(OpCodes.Ldarg, i);
-			}
-			il.Emit(OpCodes.Newobj, ctor);
-			il.Emit(OpCodes.Ret);
-
-			return PENDING_CTOR_CACHE[ctor] = MakeLuaCallable(ctorDynamic, false);
-		}
-
-		/// <summary>
-		/// Provided with a C# method, this will create and return a function which can be used by Lua.
-		/// </summary>
-		/// <param name="method">A specific <see cref="MethodInfo"/> for a method.</param>
-		/// <param name="isProperty">Used for correct error message output, since Luau does not use <c>get_Property</c>, but rather <c>GetProperty</c> (and same for set).</param>
-		internal static (MethodBuilder?, DynamicMethod) MakeLuaCallable(MethodInfo method, bool isProperty) {
-			if (PENDING_CACHE.TryGetValue(method, out (MethodBuilder?, DynamicMethod) existing)) {
+		/// <param name="method">A specific <see cref="MethodInfo"/> for a method, or a <see cref="ConstructorInfo"/>.</param>
+		/// <param name="isProperty">If <see langword="true"/>, the static invocation error message is tweaked to properly display the name of the property rather than the internal C# getter/setter method name.</param>
+		internal static (MethodBuilder?, DynamicMethod) MakeLuaCallable(MethodBase method, bool isProperty) {
+			if (PENDING_CACHE.TryGetValue(method.MetadataToken, out (MethodBuilder?, DynamicMethod) existing)) {
 				return existing;
 			}
 			// For optimization, I'll build an expression for the call ahead of time. This will increase memory usage, however.
 			// Small price to pay. I'd rather not have the wrapper be a bottleneck though.
-
 			ValidateDecoratedMethod(method);
 
 			MethodBuilder? methodAdapter = null;
-			string name = "<LUAU_BRIDGE>_" + method.DeclaringType!.FullName + "::" + method.Name;
+			string name = "<LUAU_BRIDGE>_" + (method.DeclaringType!?.FullName ?? "") + "::" + method.Name;
 			if (GENERATED_ASSEMBLY_DEBUGGING) {
 				methodAdapter = DYNAMIC_TYPE.DefineMethod(
 					name,
@@ -515,11 +473,19 @@ namespace Luau.Interop.Wrapper {
 			}
 			WriteILToILGenerator(method, new ILGeneratorWithString(dynamicMethod.GetILGenerator()), isProperty);
 
-			PENDING_CACHE[method] = (methodAdapter, dynamicMethod);
+			PENDING_CACHE[method.MetadataToken] = (methodAdapter, dynamicMethod);
 			return (methodAdapter, dynamicMethod);
 		}
 
-		private static void WriteILToILGenerator(MethodInfo method, ILGeneratorWithString il, bool isProperty) {
+		/// <summary>
+		/// The actual routine that writes IL code to the method. The <paramref name="method"/> can be a <see cref="MethodInfo"/> or <see cref="ConstructorInfo"/>.
+		/// </summary>
+		/// <param name="method">The <see cref="MethodInfo"/> or <see cref="ConstructorInfo"/> to wrap.</param>
+		/// <param name="il">The <see cref="ILGenerator"/> to write to.</param>
+		/// <param name="isProperty">If <see langword="true"/>, the static invocation error message is tweaked to properly display the name of the property rather than the internal C# getter/setter method name.</param>
+		/// <exception cref="NotSupportedException"></exception>
+		/// <exception cref="NotImplementedException"></exception>
+		private static void WriteILToILGenerator(MethodBase method, ILGeneratorWithString il, bool isProperty) {
 			LocalBuilder stateLocal = il.DeclareLocal(typeof(LuauState), false);
 			LocalBuilder luauTypeLocal = il.DeclareLocal(typeof(LuauType), false);
 			LocalBuilder userdataTagLocal = il.DeclareLocal(typeof(int), false);
@@ -549,7 +515,7 @@ namespace Luau.Interop.Wrapper {
 			// To extract them, we will store them in an object array.
 			List<ParameterInfo> methodParams = method.GetParameters().ToList();
 
-			if (!method.IsStatic) {
+			if (!method.IsStatic && method is not ConstructorInfo) {
 				Label parameterCountOK = il.DefineLabel();
 				// If it's an instance method, throw a fake ParameterInfo for "this" at the start.
 				methodParams.Insert(0, new ThisParameterInfo(method.DeclaringType!));
@@ -578,7 +544,7 @@ namespace Luau.Interop.Wrapper {
 
 			LocalBuilder[] localsForParameters = new LocalBuilder[methodParams.Count];
 			Type[]? genericMethodArguments = method.IsConstructedGenericMethod ? method.GetGenericArguments() : null;
-			Type[]? genericTypeArguments = method.DeclaringType!.IsConstructedGenericType ? method.DeclaringType!.GetGenericArguments() : null;
+			Type[]? genericTypeArguments = (method.DeclaringType?.IsConstructedGenericType ?? false) ? method.DeclaringType!.GetGenericArguments() : null;
 
 			for (int i = 0; i < methodParams.Count; i++) {
 				ParameterInfo parameterInfo = methodParams[i];
@@ -597,6 +563,9 @@ namespace Luau.Interop.Wrapper {
 					}
 					parameterType = genericTypeArguments[parameterType.GenericParameterPosition];
 				}
+				// ^ YES, THIS TECHNICALLY LETS GENERIC METHODS THAT DON'T USE THEIR TYPE BYPASS THE LIMIT.
+				// However this is not a problem; ValidateMethod does that check.
+
 				bool isNullable = false;
 				if (parameterType.IsConstructedGenericType && parameterType.GetGenericTypeDefinition() == typeof(Nullable<>)) {
 					isNullable = true;
@@ -688,7 +657,7 @@ namespace Luau.Interop.Wrapper {
 					il.Emit(OpCodes.Ldloc, stateLocal);
 					il.Emit(OpCodes.Ldc_I4, luauStackIndex);
 					il.Emit(OpCodes.Call, LUAU_STATE_OBJLEN);    // As a note, ObjLen is an odd one out in that it actually returns the value
-																	// It doesn't push it onto the Luau stack.
+																 // It doesn't push it onto the Luau stack.
 					il.Emit(OpCodes.Ldc_I4, Unsafe.SizeOf<UserdataHandle>());
 					il.Emit(OpCodes.Beq, sizeIsOK);
 
@@ -795,18 +764,26 @@ namespace Luau.Interop.Wrapper {
 				il.Emit(OpCodes.Ldloc, localsForParameters[i]);
 			}
 			// If it's an instance method, use callvirt.
-			il.Emit((method.IsStatic || !method.IsVirtual) ? OpCodes.Call : OpCodes.Callvirt, method);
-			if (method.ReturnType != typeof(void)) {
-				Type[] returnTypes = GetTupleTypes(method.ReturnType).ToArray();
+			if (method is MethodInfo methodInfo) { 
+				il.Emit((method.IsStatic || !method.IsVirtual) ? OpCodes.Call : OpCodes.Callvirt, methodInfo);
+				if (methodInfo.ReturnType != typeof(void)) {
+					Type[] returnTypes = GetTupleTypes(methodInfo.ReturnType).ToArray();
 
-				LocalBuilder returnTypeLocal = il.DeclareLocal(method.ReturnType);
-				il.Emit(OpCodes.Stloc, returnTypeLocal);
-				for (int index = 0; index < returnTypes.Length; index++) {
-					EmitPushToLuauStack(il, genericTypeArguments, genericMethodArguments, stateLocal, returnTypeLocal, index);
+					LocalBuilder returnTypeLocal = il.DeclareLocal(methodInfo.ReturnType);
+					il.Emit(OpCodes.Stloc, returnTypeLocal);
+					for (int index = 0; index < returnTypes.Length; index++) {
+						EmitPushToLuauStack(il, genericTypeArguments, genericMethodArguments, stateLocal, returnTypeLocal, index);
+					}
+					il.Emit(OpCodes.Ldc_I4, returnTypes.Length);
+				} else {
+					il.Emit(OpCodes.Ldc_I4_0);
 				}
-				il.Emit(OpCodes.Ldc_I4, returnTypes.Length);
-			} else {
-				il.Emit(OpCodes.Ldc_I4_0);
+			} else if (method is ConstructorInfo ctorInfo) {
+				LocalBuilder returnTypeLocal = il.DeclareLocal(ctorInfo.DeclaringType!);
+				il.Emit(OpCodes.Newobj, ctorInfo);
+				il.Emit(OpCodes.Stloc, returnTypeLocal);
+				EmitPushToLuauStack(il, genericTypeArguments, genericMethodArguments, stateLocal, returnTypeLocal, 0);
+				il.Emit(OpCodes.Ldc_I4_1);
 			}
 			il.Emit(OpCodes.Ret);
 		}
@@ -828,32 +805,22 @@ namespace Luau.Interop.Wrapper {
 		#region Acquisition
 
 		/// <summary>
-		/// Returns the wrapper for the provided constructor. This wrapper can be passed to Luau via <see cref="LuauState.PushCFunction(LuauFunction, string, int)"/>
+		/// Returns the wrapper for the provided constructor or method. This wrapper can be passed to Luau via <see cref="LuauState.PushCFunction(LuauFunction, string, int)"/>
 		/// and will create and return an instance of its type when called.
 		/// </summary>
-		/// <param name="ctor"></param>
+		/// <param name="method"></param>
 		/// <returns></returns>
-		/// <exception cref="KeyNotFoundException">The provided constructor was never wrapped.</exception>
-		public static LuauFunction GetLuaCallable(ConstructorInfo ctor) {
+		/// <exception cref="KeyNotFoundException">The provided constructor or method was never given an adapter.</exception>
+		public static LuauFunction GetLuaCallable(MethodBase method) {
 			if (!_hasInitialized) throw new InvalidOperationException("The method call adapter was not initialized. Did you forget to call WrapperInitializer.Initialize()?");
-			if (CTOR_CACHE.TryGetValue(ctor, out LuauFunction? existing)) {
+			if (CACHE.TryGetValue(method.MetadataToken, out LuauFunction? existing)) {
 				return existing;
 			}
-			throw new KeyNotFoundException($"The constructor for {ctor.DeclaringType!} has no adapter. It was either not part of a class decorated with [{nameof(ExposeToLuaAttribute)}], or was not decorated with [{nameof(LuaConstructorAttribute)}].");
-		}
-
-		/// <summary>
-		/// Returns the wrapper for the provided method. This wrapper can be passed to Luau using <see cref="LuauState.PushCFunction(LuauFunction, string, int)"/>
-		/// and will call the C# method when invoked from Luau.
-		/// </summary>
-		/// <param name="method">A specific <see cref="MethodInfo"/> for a method.</param>
-		/// <exception cref="KeyNotFoundException">The provided method was never wrapped.</exception>
-		public static LuauFunction GetLuaCallable(MethodInfo method) {
-			if (!_hasInitialized) throw new InvalidOperationException("The method call adapter was not initialized. Did you forget to call WrapperInitializer.Initialize()?");
-			if (CACHE.TryGetValue(method, out LuauFunction? existing)) {
-				return existing;
+			if (method is ConstructorInfo) {
+				throw new KeyNotFoundException($"The constructor for {method.DeclaringType!} has no adapter. It was either not part of a class decorated with [{nameof(ExposeToLuauAttribute)}], or was not decorated with [{nameof(LuauConstructorAttribute)}].");
+			} else {
+				throw new KeyNotFoundException($"The method {method} has no adapter. It was either not part of a class decorated with [{nameof(ExposeToLuauAttribute)}], or was not decorated with [{nameof(LuauMethodAttribute)}].");
 			}
-			throw new KeyNotFoundException($"The method {method} has no adapter. It was either not part of a class decorated with [{nameof(ExposeToLuaAttribute)}], or was not decorated with [{nameof(LuaMethodAttribute)}].");
 		}
 
 		/// <inheritdoc cref="GetLuaCallable(MethodInfo)"/>
@@ -1067,7 +1034,7 @@ namespace Luau.Interop.Wrapper {
 		/// <param name="tupleIndex">The index of the value within the tuple. This can be greater than or equal to 8 for convenience.</param>
 		private static void EmitPushToLuauStack(ILGeneratorWithString il, Type[]? genericTypeArguments, Type[]? genericMethodArguments, LocalBuilder stateLocal, LocalBuilder returnParameterLocal, int tupleIndex) {
 			il.Emit(OpCodes.Ldloc, stateLocal);
-			Type currentReturnValueType = EmitLoadTupleField(il, returnParameterLocal, tupleIndex, true); 
+			Type currentReturnValueType = EmitLoadTupleField(il, returnParameterLocal, tupleIndex, false); 
 			if (currentReturnValueType.IsGenericMethodParameter) {
 				if (genericMethodArguments == null) {
 					throw new InvalidOperationException("Return parameter was a generic method argument, but the generic method was not constructed. This error should be unreachable.");
@@ -1476,18 +1443,57 @@ namespace Luau.Interop.Wrapper {
 			return false;
 		}
 
-		/// <summary>
-		/// Provided with a method that is assumed to have <see cref="LuaMethodAttribute"/>, this ensures it is actually usable by Lua,
-		/// and raises an exception otherwise.
-		/// </summary>
-		/// <param name="method"></param>
-		public static void ValidateDecoratedMethod(MethodInfo method) {
-			if (method.ReturnType != typeof(void) && !IsLuaCompatibleType(method.ReturnType, true)) throw new NotSupportedException($"The type '{method.ReturnType}' is not able to be represented in Lua.");
+		public static bool IsValidMethod(MethodInfo method) {
+			if (method.ReturnType != typeof(void) && !IsLuaCompatibleType(method.ReturnType, true)) return false;
 			ParameterInfo[] parameters = method.GetParameters();
 			for (int i = 0; i < parameters.Length; i++) {
 				ParameterInfo parameter = parameters[i];
 				if (!IsLuaCompatibleType(parameter.ParameterType, true)) {
-					throw new NotSupportedException($"Parameter '{parameter.Name}' (index {i}) is not a type that is able to be represented in Lua, or is not allowed to be used as a parameter type.");
+					return false;
+				}
+			}
+
+			if (method.IsGenericMethod && !method.IsConstructedGenericMethod && method.GetGenericArguments().Any(static type => type.IsGenericMethodParameter)) {
+				return false;
+			}
+			if (method.DeclaringType != null) {
+				if (method.DeclaringType.IsGenericType && !method.DeclaringType.IsConstructedGenericType && method.GetGenericArguments().Any(static type => type.IsGenericTypeParameter)) {
+					return false;
+				}
+			}
+
+			return true;
+		}
+
+		/// <summary>
+		/// Provided with a method that is assumed to have <see cref="LuauMethodAttribute"/>, this ensures it is actually usable by Lua,
+		/// and raises an exception otherwise.
+		/// </summary>
+		/// <param name="method"></param>
+		public static void ValidateDecoratedMethod(MethodBase method) {
+			Type? returnType = null;
+			if (method is MethodInfo methodInfo) {
+				returnType = methodInfo.ReturnType;
+			} else if (method is ConstructorInfo constructor) {
+				returnType = constructor.DeclaringType!;
+			}
+			if (returnType == null) {
+				throw new InvalidOperationException("Return type or constructor class type is null?");
+			}
+			if (returnType != typeof(void) && !IsLuaCompatibleType(returnType, true)) throw new NotSupportedException($"The type '{returnType}' is not able to be represented in Lua.");
+			ParameterInfo[] parameters = method.GetParameters();
+			for (int i = 0; i < parameters.Length; i++) {
+				ParameterInfo parameter = parameters[i];
+				if (!IsLuaCompatibleType(parameter.ParameterType, true)) {
+					throw new NotSupportedException($"Parameter '{parameter.Name}' (index {i}, type {parameter.ParameterType}) is not a type that is able to be represented in Lua, or is not allowed to be used as a parameter type.");
+				}
+			}
+			if (method.IsGenericMethod && !method.IsConstructedGenericMethod && method.GetGenericArguments().Any(static type => type.IsGenericMethodParameter)) {
+				throw new NotSupportedException("Generic methods must be constructed (have their types defined). It is not possible to bind to an open generic.");
+			}
+			if (method.DeclaringType != null) {
+				if (method.DeclaringType.IsGenericType && !method.DeclaringType.IsConstructedGenericType && method.GetGenericArguments().Any(static type => type.IsGenericTypeParameter)) {
+					throw new NotSupportedException("Methods using generic parameters from their declaring type must be acquired from a constructed generic type. It is not possible to bind to an open generic.");
 				}
 			}
 		}
@@ -1502,7 +1508,11 @@ namespace Luau.Interop.Wrapper {
 			if (type.IsByRef || type.IsByRefLike) return false;
 
 			if (type.IsAssignableTo(typeof(Delegate))) {
-				throw new NotImplementedException("Delegate recognition not yet recognized.");
+				// Can't do this, we need an instance of a delegate.
+				// Basically this is asking "is every method that does or could exist that conforms with this delegate compatible".
+				// You can see why this is not really applicable.
+				return false;
+
 			} else if (type.IsConstructedGenericType) {
 				Type genericDef = type.GetGenericTypeDefinition();
 				if (genericDef == typeof(Nullable<>)) {
