@@ -1,9 +1,12 @@
 using System;
+using System.Collections.Frozen;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using System.Text;
 
 using Godot;
@@ -11,15 +14,37 @@ using Godot;
 using Luau.Delegates;
 using Luau.Interop.Attributes;
 using Luau.Interop.Wrapper;
+using Luau.Native;
 
 namespace Luau.Interop {
 
+#if USE_SAFE_ALTERNATIVES_FOR_ILVERIFY
+	using lua_State = size_t;
+#else
+	using unsafe lua_State = void*;
+#endif
 	/// <summary>
 	/// A helper class which can be used to assemble a metatable for a specific type.
 	/// </summary>
-	public static class MetatableBuilder {
+	public static partial class MetatableBuilder {
 
 		private static WrappedMembersCache[] LOOKUP = [];
+
+		/// <summary>
+		/// This set contains the name of every C# operator method that is supported by Luau.
+		/// Note that for comparisons, only one direction is supported (i.e. <c>==</c> is <c>__eq</c>, but <c>!=</c> has no analogue).
+		/// </summary>
+		public static readonly FrozenSet<string> SUPPORTED_OPERATORS = [
+			"op_Equality",
+			"op_LessThan",
+			"op_LessThanOrEqual",
+			"op_Addition",
+			"op_Subtraction",
+			"op_Multiply",
+			"op_Division",
+			"op_UnaryNegation",
+			"op_Modulus"
+		];
 
 		/// <summary>
 		/// Attempts to remap a C# method into a metamethod name, used for operator overloads.
@@ -96,11 +121,13 @@ namespace Luau.Interop {
 		internal static void PrepareMembers(IEnumerable<LuauMemberCandidacyTester> testers) {
 			int tagCount = LuauTypeToIDBinding.GetTagCount();
 			LOOKUP = new WrappedMembersCache[tagCount];
-			LOOKUP[0] = new WrappedMembersCache { Constructor = null, Methods = [] };
+			LOOKUP[0] = new WrappedMembersCache { Constructor = null, Properties = [], Methods = [] };
 			LOOKUP[1] = new WrappedMembersCache { 
 				Constructor = typeof(object).GetConstructor([]), 
+				Properties = [],
 				Methods = [
-					new WrappedMembersCache.MethodBinding { 
+					new MethodBinding { 
+						IsPropertyAccessor = false,
 						Method = typeof(object).GetMethod(nameof(ToString))!, 
 						Name = "__tostring" 
 					}
@@ -109,6 +136,7 @@ namespace Luau.Interop {
 			// I have to do the registration for object manually:
 			MethodCallAdapter.MakeLuaCallable(LOOKUP[1].Constructor!, false);
 			MethodCallAdapter.MakeLuaCallable(LOOKUP[1].Methods[0].Method, false);
+			MethodCallAdapter.MakeMetamethods(typeof(object), LOOKUP[1].Properties); // lol
 
 			List<LuauMemberCandidacyTester> allTesters = testers.Distinct().ToList();
 			List<LuauMemberCandidacyTester> testersToUse;
@@ -123,7 +151,8 @@ namespace Luau.Interop {
 				}
 				if (testersToUse.Count == 0) continue;
 
-				List<WrappedMembersCache.MethodBinding> methods = [];
+				List<MethodBinding> methods = [];
+				List<PropertyBinding> properties = [];
 				ConstructorInfo? storedConstructor = null;
 
 				MemberInfo[] members = owner.GetMembers(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance | BindingFlags.DeclaredOnly);
@@ -157,7 +186,7 @@ namespace Luau.Interop {
 						if (excludedGetterSetterAdderRemover.Contains(method)) continue;
 
 						if (testersToUse.Any(tester => tester.ShouldUseMethod(method))) {
-							MethodCallAdapter.ValidateDecoratedMethod(method);
+							MethodCallAdapter.ValidateDecoratedMethod(method, true);
 							if (method.Name.StartsWith("__")) {
 								throw new InvalidOperationException("The double-underscore prefix is reserved for metamethods.");
 							} else if (method.Name == "new") {
@@ -166,12 +195,14 @@ namespace Luau.Interop {
 
 							MethodCallAdapter.MakeLuaCallable(method, false);
 							if (TryRemapToMetamethod(method, out string? metamethod)) {
-								methods.Add(new WrappedMembersCache.MethodBinding {
+								methods.Add(new MethodBinding {
+									IsPropertyAccessor = false,
 									Method = method,
 									Name = metamethod
 								});
 							} else {
-								methods.Add(new WrappedMembersCache.MethodBinding {
+								methods.Add(new MethodBinding {
+									IsPropertyAccessor = false,
 									Method = method,
 									Name = method.Name
 								});
@@ -198,24 +229,32 @@ namespace Luau.Interop {
 						canGet &= property.GetMethod != null;
 						canSet &= property.SetMethod != null;
 
-						
 						if (canGet || canSet) {
 							if (canGet) {
-								MethodCallAdapter.ValidateDecoratedMethod(property.GetMethod!);
+								MethodCallAdapter.ValidateDecoratedMethod(property.GetMethod!, false);
 								MethodCallAdapter.MakeLuaCallable(property.GetMethod!, true);
-								methods.Add(new WrappedMembersCache.MethodBinding {
+								methods.Add(new MethodBinding {
+									IsPropertyAccessor = true,
 									Method = property.GetMethod!,
 									Name = "Get" + property.Name
 								});
 							}
 							if (canSet) {
-								MethodCallAdapter.ValidateDecoratedMethod(property.SetMethod!);
+								MethodCallAdapter.ValidateDecoratedMethod(property.SetMethod!, false);
 								MethodCallAdapter.MakeLuaCallable(property.SetMethod!, true);
-								methods.Add(new WrappedMembersCache.MethodBinding {
+								methods.Add(new MethodBinding {
+									IsPropertyAccessor = true,
 									Method = property.SetMethod!,
 									Name = "Set" + property.Name
 								});
 							}
+
+							properties.Add(new PropertyBinding {
+								Name = property.Name,
+								Type = property.PropertyType,
+								Getter = canGet ? property.GetMethod : null,
+								Setter = canSet ? property.SetMethod : null
+							});
 						}
 					}
 				}
@@ -224,10 +263,14 @@ namespace Luau.Interop {
 					MethodCallAdapter.MakeLuaCallable(storedConstructor, false);
 				}
 
-				LOOKUP[typeTag] = new WrappedMembersCache {
+				WrappedMembersCache cache = LOOKUP[typeTag] = new WrappedMembersCache {
 					Methods = methods.ToImmutableArray(),
+					Properties = properties.ToImmutableArray(),
 					Constructor = storedConstructor
 				};
+
+				// And lastly:
+				MethodCallAdapter.MakeMetamethods(owner, cache.Properties);
 			}
 		}
 
@@ -235,44 +278,57 @@ namespace Luau.Interop {
 		/// Wraps the entire type and all of its (decorated) members (see <see cref="ExposeToLuauAttribute"/>, <see cref="LuauConstructorAttribute"/>, 
 		/// <see cref="LuauMethodAttribute"/>, and <see cref="LuauPropertyAttribute"/>) into a table/metatable pair.
 		/// <para/>
-		/// <strong>Stack effects:</strong> The completed table is on the top of the stack when this method completes execution.
+		/// <strong>Stack effects:</strong> The completed class declaration table is on the top of the stack when this method completes execution.
 		/// </summary>
 		/// <param name="state">The <see cref="LuauState"/> to push to.</param>
 		/// <param name="owner">The type that we are representing.</param>
 		/// <exception cref="NotSupportedException"></exception>
-		internal static void CreateMetatable(LuauState state, int typeTag) {
+		internal static unsafe void CreateMetatable(LuauState state, int typeTag) {
 			Type owner = LuauTypeToIDBinding.GetTypeByTag(typeTag);
 			WrappedMembersCache cache = LOOKUP[typeTag];
 
-			// Both:
 			state.NewTable();
-			int self = state.GetTop();
+			int classDecl = state.GetTop();
 
-			state.Dup(self);
-			state.RawSetField(self, "__index");
+			// Set up base table, used by instances:
+			(LUAU_C_FUNCTION __index, LUAU_C_FUNCTION __newindex) = MethodCallAdapter.GetMetamethods(owner);
+
+			state.PushCFunction(__index, $"{owner.FullName}::__index", 0);
+			state.RawSetField(classDecl, "__index");
+
+			state.PushCFunction(__newindex, $"{owner.FullName}::__newindex", 0);
+			state.RawSetField(classDecl, "__newindex");
 
 			state.PushString(owner.Name);
-			state.RawSetField(self, "__type");
+			state.RawSetField(classDecl, "__type");
 
 			state.PushBoolean(false);
-			state.RawSetField(self, "__metatable");
+			state.RawSetField(classDecl, "__metatable");
 
-			foreach (WrappedMembersCache.MethodBinding methodBinding in cache.Methods) {
+			// Custom, used in the MethodCallAdapter to show an error message for static invocations.
+			state.PushInteger(typeTag);
+			state.RawSetField(classDecl, "__typetag");
+
+			foreach (MethodBinding methodBinding in cache.Methods) {
+				if (methodBinding.IsPropertyAccessor) continue;
 				state.PushCSFunction(methodBinding.Method);
-				state.RawSetField(self, methodBinding.Name);
+				state.RawSetField(classDecl, methodBinding.Name);
 			}
 			if (cache.Constructor != null) {
 				state.PushCSFunction(cache.Constructor);
-				state.RawSetField(self, "new");
+				state.RawSetField(classDecl, "new");
 			}
 
-			//state.Dup();
-			//state.SetMetatable(self);
-			state.SetReadOnly(self, true);
+			//metatable is on the stack right now.
+			//state.SetReadOnly(metatable, true);
+
+			state.Dup();
+			state.SetMetatable(classDecl); 
+			// ^ Pops the metatable off of the stack, now the class declaration table is on the top.
+			state.SetReadOnly(classDecl, true);
 			// NO POP!
 			// We want the table on the stack.
 		}
-
 
 		/// <summary>
 		/// Stores cached references to all known members that can be wrapped in a metatable.
@@ -285,27 +341,75 @@ namespace Luau.Interop {
 			public required ImmutableArray<MethodBinding> Methods { get; init; }
 
 			/// <summary>
+			/// The properties that this type has which are exposed to Luau.
+			/// </summary>
+			public required ImmutableArray<PropertyBinding> Properties { get; init; }
+
+			/// <summary>
 			/// The constructor of this method as exposed to Luau via .new()
 			/// </summary>
 			public required ConstructorInfo? Constructor { get; init; }
 
+		}
+		/// <summary>
+		/// Used to store method bindings because they may have a name that differs from the <see cref="MemberInfo.Name"/>.
+		/// </summary>
+		public readonly struct MethodBinding {
+
 			/// <summary>
-			/// Used to store method bindings because they may have a name that differs from the <see cref="MemberInfo.Name"/>.
+			/// If <see langword="true"/>, this is a property accessor, and should not be exposed
+			/// as a function on the metatable because it will be instead added via indexer.
 			/// </summary>
-			public readonly struct MethodBinding {
+			public required readonly bool IsPropertyAccessor { get; init; }
 
-				/// <summary>
-				/// The method that is bound.
-				/// </summary>
-				public required readonly MethodInfo Method { get; init; }
+			/// <summary>
+			/// The name to store in Luau. This may be a metamethod name.
+			/// </summary>
+			public required readonly string Name { get; init; }
 
-				/// <summary>
-				/// The name to store in Luau. This may be a metamethod name.
-				/// </summary>
-				public required readonly string Name { get; init; }
-
-			}
+			/// <summary>
+			/// The method that is bound.
+			/// </summary>
+			public required readonly MethodInfo Method { get; init; }
 
 		}
+
+		/// <summary>
+		/// Used to store property bindings to conveniently provide context as to whether the getter and/or setter are available.
+		/// </summary>
+		public readonly struct PropertyBinding {
+
+			/// <summary>
+			/// The name of the property
+			/// </summary>
+			public required readonly string Name { get; init; }
+
+			/// <summary>
+			/// The type of this propertty.
+			/// </summary>
+			public required readonly Type Type { get; init; }
+
+			/// <summary>
+			/// Determines if both the getter and the setter are null.
+			/// </summary>
+			public readonly bool IsNull => Getter == null && Setter == null;
+
+			/// <summary>
+			/// Determines if this property is static, for convenience.
+			/// </summary>
+			public readonly bool IsStatic => Getter?.IsStatic ?? Setter?.IsStatic ?? false;
+
+			/// <summary>
+			/// The getter of this property, if it should be used. Set to <see langword="null"/> if the getter is unavailable or should not be exposed.
+			/// </summary>
+			public required readonly MethodInfo? Getter { get; init; }
+
+			/// <summary>
+			/// The setter of this property, if it should be used. Set to <see langword="null"/> if the setter is unavailable or should not be exposed.
+			/// </summary>
+			public required readonly MethodInfo? Setter { get; init; }
+
+		}
+
 	}
 }

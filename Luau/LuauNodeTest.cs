@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
 
@@ -15,34 +16,32 @@ using Luau.Native;
 
 namespace Luau {
 
-	[ExposeToLuau]
 	public partial class LuauNodeTest : Node {
 
 		public LuauNodeTest() {
-			LuauMasterInitializer.Initialize();
+			LuauMasterInitializer.Initialize(
+				[typeof(LuauMasterInitializer).Assembly], // Assemblies to load C# types from to convert
+				[new LuauMemberCandidacyByAttribute()] // "Candidacy Testers" are used to choose what types and methods get converted.
+
+			);
 		}
 
 		public override unsafe void _Ready() {
 
-			LuauScript script = new LuauScript(
-			"=LuauScript",
-			@"
-local godotNode = Node.new()
-godotNode:SetName('Node Name!')
-return godotNode
-			"
+			ManagedClass cls = new ManagedClass();
+			cls.MyProperty = "Value";
+
+			LuauScript script = new LuauScript("@LuauScript.luau",
+				@"
+				local cls = ManagedClass.new()
+				cls.MyProperty = 'Value'
+				print(cls)
+				print(ManagedClass)
+				"
 			);
 
-			LuauState state = script.State;
 
-			state.Resume();
-			Node node = state.ReadManaged<Node>(-1)!;
-			GD.Print(node.Name);
-		}
-
-		[LuauMethod]
-		public override string ToString() {
-			return "Yeah this can just return anything.";
+			script.Execute();
 		}
 
 
@@ -58,20 +57,26 @@ return godotNode
 			[LuauProperty]
 			public string MyProperty { get; set; } = "Some Default Value";
 
+			[LuauProperty]
+			public static string MyStaticProperty { get; set; } = "Some Static Default Value";
+
 			[LuauMethod]
 			public void SomeInstanceMethod(int value) {
 				GD.Print($"SomeInstanceMethod was called with {value}");
 			}
-
-
 			[LuauMethod]
-			public void SomeOtherInstanceMethod(string value) {
-				GD.Print($"SomeOtherInstanceMethod was called with {value}");
+			public (int, string) SomeTupleMethod() {
+				return (5, "yeah");
 			}
 
 			[LuauMethod]
 			public override string ToString() {
 				return $"ManagedClass[{nameof(MyProperty)}={MyProperty}]";
+			}
+
+			[LuauMethod]
+			public void ThrowAnException() {
+				throw new InvalidOperationException("Oh no!");
 			}
 
 			[LuauConstructor]

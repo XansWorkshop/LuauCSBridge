@@ -14,4 +14,13 @@ namespace Luau.Delegates {
 	[UnmanagedFunctionPointer(CallingConvention.Cdecl)]
 	public unsafe delegate int LuauFunction(void* L);
 
+	/// <summary>
+	/// Represents a lua C function. The lua state is passed in, and then the returned integer reflects upon how many values
+	/// were added to the lua stack.
+	/// </summary>
+	/// <param name="L"></param>
+	/// <returns></returns>
+	[UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+	public delegate int SafeLuauFunction(size_t L);
+
 }

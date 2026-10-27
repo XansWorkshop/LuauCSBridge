@@ -10,7 +10,7 @@ namespace Luau.Interop.Wrapper {
 	/// <summary>
 	/// Specifically for Godot types.
 	/// </summary>
-	public class LuauMemberCandidacyGodot : LuauMemberCandidacyTester {
+	public sealed class LuauMemberCandidacyGodot : LuauMemberCandidacyTester {
 
 		/// <inheritdoc/>
 		public override bool ShouldParseTypesInAssembly(Assembly assembly) {
@@ -46,6 +46,12 @@ namespace Luau.Interop.Wrapper {
 
 		/// <inheritdoc/>
 		public override void ShouldUseProperty(PropertyInfo property, out bool shouldUseGetter, out bool shouldUseSetter) {
+			// Never use properties in Godot.
+			// In GodotSharp, properties are generated from the pre-existing godot Get/Set methods which have the exact naming scheme
+			// as the Luau generated properties. This causes a collision where the same method collides with itself.
+			shouldUseGetter = false;
+			shouldUseSetter = false;
+			/*
 			MethodInfo? getter = property.GetMethod;
 			MethodInfo? setter = property.SetMethod;
 
@@ -64,6 +70,7 @@ namespace Luau.Interop.Wrapper {
 
 			shouldUseGetter = getter != null && getter.IsPublic && MethodCallAdapter.IsValidMethod(getter);
 			shouldUseSetter = setter != null && setter.IsPublic && MethodCallAdapter.IsValidMethod(setter);
+			*/
 		}
 	}
 }

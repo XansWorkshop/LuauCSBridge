@@ -82,8 +82,8 @@ namespace Luau.Native {
 		UnmanagedMemory,
 
 		/// <summary>
-		/// The userdata contains an opaque pointer to a <see cref="System.Runtime.InteropServices.GCHandle"/>.
-		/// This is used by managed types and classes.
+		/// The userdata contains a <see cref="System.Runtime.InteropServices.GCHandle"/>.
+		/// This is used to store an instance of a known Luau-compatible C# type.
 		/// </summary>
 		GCHandle
 

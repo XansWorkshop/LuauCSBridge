@@ -27,10 +27,6 @@ namespace Luau.Interop.Wrapper {
 
 		private static ImmutableArray<Type> ID_TO_TYPE;
 
-		private static ImmutableArray<int> UNMANAGED_TAGS;
-
-		private static ImmutableArray<int> MANAGED_TAGS;
-
 		private static readonly MethodInfo IS_REFERENCE_OR_CONTAINS_REFERENCES = typeof(RuntimeHelpers).GetMethod(nameof(RuntimeHelpers.IsReferenceOrContainsReferences))!;
 
 		public static FrozenDictionary<Type, int> Expose() => TYPE_TO_ID;
@@ -45,8 +41,6 @@ namespace Luau.Interop.Wrapper {
 		internal static void InitializeReferencedTypes(IEnumerable<Assembly> assemblies, IEnumerable<LuauMemberCandidacyTester> testers) {
 			Dictionary<Type, int> typeToId = [];
 			List<Type> idToType = [];
-			List<int> unmanagedTags = [];
-			List<int> managedTags = [];
 
 			// Before anything else, assign void to 0 (no type should use tag 0 specifically), and object to 1:
 			typeToId[typeof(void)] = 0;
@@ -75,14 +69,11 @@ namespace Luau.Interop.Wrapper {
 						}
 						if (canUse) {
 							int id = idToType.Count;
+							if (id > LuauState.MAX_USERDATA_TAGS) {
+								throw new NotSupportedException($"Luau was compiled with MAX_USERDATA_TAGS={LuauState.MAX_USERDATA_TAGS} but more than this many types were registered.");
+							}
 							typeToId[type] = id;
 							idToType.Add(type);
-
-							if (type.IsValueType && !IsReferenceOrContainsReferences(type)) {
-								unmanagedTags.Add(id);
-							} else {
-								managedTags.Add(id);
-							}
 						}
 					}
 				}
@@ -90,11 +81,6 @@ namespace Luau.Interop.Wrapper {
 
 			TYPE_TO_ID = typeToId.ToFrozenDictionary();
 			ID_TO_TYPE = idToType.ToImmutableArray();
-
-			unmanagedTags.Sort();
-			managedTags.Sort();
-			UNMANAGED_TAGS = unmanagedTags.ToImmutableArray();
-			MANAGED_TAGS = managedTags.ToImmutableArray();
 		}
 
 		/// <summary>
@@ -156,41 +142,6 @@ namespace Luau.Interop.Wrapper {
 		/// </summary>
 		/// <returns></returns>
 		public static int GetTagCount() => ID_TO_TYPE.Length;
-
-		/// <summary>
-		/// Returns the tags of every type that is not managed (unmanaged structs).
-		/// </summary>
-		/// <returns></returns>
-		public static ImmutableArray<int> GetAllUnmanagedTags() => UNMANAGED_TAGS;
-
-		/// <summary>
-		/// Returns the tags of every type that is managed (like classes, or structs with object fields).
-		/// </summary>
-		/// <returns></returns>
-		public static ImmutableArray<int> GetAllManagedTags() => MANAGED_TAGS;
-
-		/// <summary>
-		/// Determines if the provided type tag is associated with a managed type. If false, it is associated with an unmanaged type.
-		/// If the tag is invalid, this raises <see cref="KeyNotFoundException"/>.
-		/// </summary>
-		/// <param name="tag">The numeric tag of the type to check.</param>
-		/// <returns></returns>
-		/// <exception cref="KeyNotFoundException">The key is not valid.</exception>
-		public static bool IsManagedType(int tag) {
-			if (tag >= ID_TO_TYPE.Length) {
-				throw new KeyNotFoundException($"Tag {tag:X8} is not valid.");
-			}
-			return MANAGED_TAGS.BinarySearch(tag) >= 0;
-		}
-
-		/// <summary>
-		/// A non-generic variation of <see cref="RuntimeHelpers.IsReferenceOrContainsReferences{T}"/>.
-		/// </summary>
-		/// <param name="type">The type to check.</param>
-		/// <returns></returns>
-		private static bool IsReferenceOrContainsReferences(Type type) {
-			return (bool)IS_REFERENCE_OR_CONTAINS_REFERENCES.MakeGenericMethod(type).Invoke(null, null)!;
-		}
 
 	}
 

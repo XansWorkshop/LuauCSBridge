@@ -7,6 +7,11 @@
     <Nullable>enable</Nullable>
     <RootNamespace>$(empty)</RootNamespace>
   </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|AnyCPU'">
+    <DefineConstants>$(DefineConstants);GENERATE_DEBUGGING_ASSEMBLY;USE_SAFE_ALTERNATIVES_FOR_ILVERIFY</DefineConstants>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='ExportDebug|AnyCPU'" />
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='ExportRelease|AnyCPU'" />
   <ItemGroup>
     <None Include="Include\LuauNative.dll">
       <CopyToOutputDirectory>Always</CopyToOutputDirectory>

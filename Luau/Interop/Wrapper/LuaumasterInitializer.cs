@@ -1,10 +1,12 @@
 using System;
 using System.Collections.Generic;
+using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text;
 
 using Godot;
 
+using Luau.API;
 using Luau.Native;
 
 namespace Luau.Interop.Wrapper {
@@ -14,24 +16,19 @@ namespace Luau.Interop.Wrapper {
 		/// The master function which loads all C# types and generates the interface methods used to adapt
 		/// Luau function calls in to C# method calls. This must be called before any Luau is used.
 		/// </summary>
-		public static unsafe void Initialize() {
+		public static unsafe void Initialize(IEnumerable<Assembly> assemblies, IEnumerable<LuauMemberCandidacyTester> candidacyTesters) {
 			NativeBindings.xan_setOutputHandler(&OutputStreamAppend);
-			LuauMemberCandidacyTester[] testers = [
-				new LuauMemberCandidacyByAttribute(),
-				new LuauMemberCandidacyGodot()
-			];
-
-			LuauTypeToIDBinding.InitializeReferencedTypes([typeof(LuauMasterInitializer).Assembly, typeof(GodotObject).Assembly], testers);
-			MethodCallAdapter.InitializeAdapters(testers);
+			LuauTypeToIDBinding.InitializeReferencedTypes(assemblies, candidacyTesters);
+			MethodCallAdapter.InitializeAdapters(candidacyTesters);
 		}
 
 		[UnmanagedCallersOnly]
-		private static unsafe void OutputStreamAppend(void* L, byte* text, nuint length) {
+		private static unsafe void OutputStreamAppend(void* L, byte* text, size_t length) {
 			LuauState state = new LuauState(L);
 			LuauCustomThreadData data = state.GetThreadData();
 
 			if (text == null) {
-				if (length == nuint.MaxValue) {
+				if (length == size_t.MaxValue) {
 					state.Where(1); // ?
 					string top = state.ToString(-1)!;
 					state.Pop();

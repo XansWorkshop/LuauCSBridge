@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Text;
 
-namespace Luau {
+namespace Luau.Native {
 
 	/// <summary>
 	/// Garbage Collector operations in Luau

@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Runtime.Intrinsics;
 using System.Text;
 
-namespace Luau {
+namespace Luau.Native {
 	/// <summary>
 	/// Represents the valid data types in Lua.
 	/// </summary>

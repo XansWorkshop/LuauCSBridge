@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Text;
 
+using Luau.Native;
+
 namespace Luau.Interop.Wrapper.Types {
 
 	/// <summary>
@@ -27,9 +29,7 @@ namespace Luau.Interop.Wrapper.Types {
 		/// <summary>
 		/// This stores either a userdata, a thread (coroutine), a function (CFunction)
 		/// </summary>
-		private nint _pointerValue;
-
-
+		private ssize_t _pointerValue;
 
 		public int CompareTo(LuauVariant other) {
 			throw new NotImplementedException();

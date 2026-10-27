@@ -12,7 +12,7 @@ namespace Luau.Interop.Wrapper {
 	/// <summary>
 	/// The default implementation of a tester which tests by the presence of the built in attributes.
 	/// </summary>
-	public class LuauMemberCandidacyByAttribute : LuauMemberCandidacyTester {
+	public sealed class LuauMemberCandidacyByAttribute : LuauMemberCandidacyTester {
 
 		/// <inheritdoc/>
 		public override bool ShouldParseTypesInAssembly(Assembly assembly) {

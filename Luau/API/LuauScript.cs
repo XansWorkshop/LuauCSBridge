@@ -11,7 +11,8 @@ using Luau.Native;
 namespace Luau.API {
 
 	/// <summary>
-	/// Represents a proper Luau script. This is wrapper around a <see cref="LuauState"/> which manages the standard invocation style.
+	/// Represents a proper Luau script. This is wrapper around a <see cref="LuauState"/> which manages its execution and invocation.
+	/// This also implements additional tracking 
 	/// </summary>
 	public sealed class LuauScript : IDisposable {
 
@@ -28,6 +29,7 @@ namespace Luau.API {
 		/// <param name="name">The name of this source. Used to identify it in logs. This name can be prefixed, see <see cref="LuauState.Load(string, ReadOnlySpan{byte})"/></param>
 		/// <param name="sourceCode">The Luau source code to load.</param>
 		public LuauScript(string name, string sourceCode) {
+			LuauCompliance.NewObjectCallback?.Invoke(this);
 			ArgumentException.ThrowIfNullOrWhiteSpace(name);
 			_state = new LuauState();
 			LuauCustomThreadData data = _state.GetThreadData();
@@ -39,7 +41,7 @@ namespace Luau.API {
 			}
 
 			_state.SetupForCSharpInterop();
-			//_state.SandboxGlobals();
+			_state.SandboxGlobals();
 			_state.CompileAndLoad(name, sourceCode);
 		}
 
@@ -48,6 +50,7 @@ namespace Luau.API {
 		/// </summary>
 		/// <param name="resource">The <c>res://</c> path of the Luau file.</param>
 		public LuauScript(string resource) {
+			LuauCompliance.NewObjectCallback?.Invoke(this);
 			ArgumentException.ThrowIfNullOrWhiteSpace(resource);
 			_state = new LuauState();
 			LuauCustomThreadData data = _state.GetThreadData();
@@ -56,12 +59,13 @@ namespace Luau.API {
 			string src = File.ReadAllText(ProjectSettings.GlobalizePath(resource));
 
 			_state.SetupForCSharpInterop();
-			//_state.SandboxGlobals();
+			_state.SandboxGlobals();
 			_state.CompileAndLoad("@" + resource, src);
 		}
 
 		~LuauScript() {
-			// TODO: Crash
+			LuauCompliance.DestructorInvokedCallback?.Invoke(this);
+			Dispose(false);
 		}
 
 		/// <summary>
@@ -73,13 +77,17 @@ namespace Luau.API {
 			try {
 				return _state.Resume();
 			} catch (LuauStatusException exception) {
-				GD.PrintErr($"[ERROR] {exception.Message}");
+				GD.PrintErr($"[ERROR] {exception.Message}\n{exception.LuauStackTrace}");
 				return exception.Status;
 			}
 		}
 
 		public void Dispose() {
 			GC.SuppressFinalize(this);
+			Dispose(true);
+		}
+
+		private void Dispose(bool disposing) {
 			_state.Dispose();
 		}
 	}

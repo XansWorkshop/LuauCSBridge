@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Text;
 
+using Luau.Native;
+
 namespace Luau {
 
 	/// <summary>
@@ -14,9 +16,15 @@ namespace Luau {
 		/// </summary>
 		public LuauStatus Status { get; }
 
+		/// <summary>
+		/// If present, this is the stack trace of the error as Luau sees it. May be <see langword="null"/>.
+		/// </summary>
+		public string? LuauStackTrace { get; }
+
 		/// <inheritdoc cref="LuauStatusException"/>
-		public LuauStatusException(LuauStatus status, string? message) : base(message) {
+		public LuauStatusException(LuauStatus status, string? message, string? trace) : base(message) {
 			Status = status;
+			LuauStackTrace = trace;
 		}
 
 	}
