@@ -10,6 +10,10 @@ using Luau.API;
 using Luau.Native;
 
 namespace Luau.Interop.Wrapper {
+
+	/// <summary>
+	/// This class handles the initialization sequence for Luau. It can be used at any time before Luau is used.
+	/// </summary>
 	public static class LuauMasterInitializer {
 
 		/// <summary>

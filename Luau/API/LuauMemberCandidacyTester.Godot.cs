@@ -5,7 +5,9 @@ using System.Text;
 
 using Godot;
 
-namespace Luau.Interop.Wrapper {
+using Luau.Interop.Wrapper;
+
+namespace Luau.API {
 
 	/// <summary>
 	/// Specifically for Godot types.
@@ -30,7 +32,7 @@ namespace Luau.Interop.Wrapper {
 		/// <inheritdoc/>
 		public override bool ShouldUseMethod(MethodInfo method) {
 			if (!method.IsPublic) return false;
-			if (!MethodCallAdapter.IsValidMethod(method)) return false;
+			if (!LuauCompliance.IsValidMethod(method, false)) return false;
 			if (method.DeclaringType == null) return false;
 
 			Type? methodName = method.DeclaringType.GetNestedType("MethodName");

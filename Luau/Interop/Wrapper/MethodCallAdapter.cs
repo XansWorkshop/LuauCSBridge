@@ -18,6 +18,8 @@ using System.Runtime.Loader;
 using System.Text;
 using System.Xml.Linq;
 
+using Luau.API;
+using Luau.API.Types;
 using Luau.Delegates;
 using Luau.Interop.Attributes;
 using Luau.Native;
@@ -33,13 +35,13 @@ namespace Luau.Interop.Wrapper {
 	/// <summary>
 	/// A utility which wraps a C# method call in code that allows Lua to interact with it.
 	/// </summary>
-	public static unsafe class MethodCallAdapter {
+	internal static unsafe class MethodCallAdapter {
 
-		[AllowNull] private static FrozenDictionary<int, LUAU_C_FUNCTION> CACHE;
+		[AllowNull] private static FrozenDictionary<int, SafeLuauCFunction> CACHE;
 		private static readonly Dictionary<int, (MethodBase, MethodBuilder?, DynamicMethod)> PENDING_CACHE = [];
-		[AllowNull] private static FrozenDictionary<Type, (LUAU_C_FUNCTION __index, LUAU_C_FUNCTION __newindex)> METAMETHOD_CACHE;
+		[AllowNull] private static FrozenDictionary<Type, (SafeLuauCFunction __index, SafeLuauCFunction __newindex)> METAMETHOD_CACHE;
 		private static readonly Dictionary<Type, ((MethodBuilder?, DynamicMethod) __index, (MethodBuilder?, DynamicMethod) __newindex)> PENDING_METAMETHOD_CACHE = [];
-		private static ImmutableArray<(MethodBase? originalCSharp, LUAU_C_FUNCTION adapter)> INDEXED_LOOKUP;
+		private static ImmutableArray<(MethodBase? originalCSharp, SafeLuauCFunction adapter)> INDEXED_LOOKUP;
 
 		/// <summary>
 		/// Used for the <see cref="INDEXED_LOOKUP"/> to add an ordinal onto the name of every function.
@@ -102,6 +104,11 @@ namespace Luau.Interop.Wrapper {
 		/// A reference to the <see cref="Nullable{T}(T)"/> constructor.
 		/// </summary>
 		private static readonly ConstructorInfo CTOR_NULLABLE;
+
+		/// <summary>
+		/// A reference to the <see cref="LuauFunctionHandle(LuauState, int)"/> constructor.
+		/// </summary>
+		private static readonly ConstructorInfo CTOR_LUAU_FUNCTION_HANDLE;
 
 #if USE_SAFE_ALTERNATIVES_FOR_ILVERIFY
 		/// <summary>
@@ -334,6 +341,11 @@ namespace Luau.Interop.Wrapper {
 		/// </summary>
 		private static readonly MethodInfo LUAU_STATE_RAW_GET_FIELD;
 
+		/// <summary>
+		/// A reference to the <see cref="LuauState.Ref"/> method.
+		/// </summary>
+		private static readonly MethodInfo LUAU_REF;
+
 		#endregion
 
 		#region Other Library Methods
@@ -478,11 +490,13 @@ namespace Luau.Interop.Wrapper {
 		/// </summary>
 		private static readonly FieldInfo LUAU_STATE_CURRENT;
 
+		/*
 		/// <summary>
 		/// A binding from <see cref="ValueTuple"/> size (1 through 8, index 0 is invalid), and then in that array,
 		/// the index of the item (0 through n) i.e. <c>VALUE_TUPLE_FIELD_LOOKUP[2][0]</c> is the field of <see cref="ValueTuple{T1, T2}.Item1"/>
 		/// </summary>
 		private static readonly FieldInfo[][] VALUE_TUPLE_FIELD_LOOKUP;
+		*/
 
 		#endregion
 
@@ -496,6 +510,7 @@ namespace Luau.Interop.Wrapper {
 			CTOR_ARGUMENT_NULL_EXCEPTION = typeof(ArgumentNullException).GetConstructor([typeof(string)])!;
 			CTOR_ARGUMENT_NULL_EXCEPTION_2 = typeof(ArgumentNullException).GetConstructor([typeof(string), typeof(string)])!;
 			CTOR_NULLABLE = typeof(Nullable<>).GetConstructors()[0];
+			CTOR_LUAU_FUNCTION_HANDLE = typeof(LuauFunctionHandle).GetConstructors(BindingFlags.NonPublic | BindingFlags.Instance)[0];
 #if USE_SAFE_ALTERNATIVES_FOR_ILVERIFY
 			FAKE_CTOR_READ_ONLY_SPAN_BYTE = typeof(MethodCallAdapter).GetMethod(nameof(NewROSHack), BindingFlags.NonPublic | BindingFlags.Static)!;
 #else
@@ -557,6 +572,8 @@ namespace Luau.Interop.Wrapper {
 			LUAU_STATE_ENTER_LOCK = typeof(LuauState).GetMethod(nameof(LuauState.EnterLock), BindingFlags.Instance | BindingFlags.NonPublic)!;
 			LUAU_STATE_EXIT_LOCK = typeof(LuauState).GetMethod(nameof(LuauState.ExitLock), BindingFlags.Instance | BindingFlags.NonPublic)!;
 
+			LUAU_REF = typeof(LuauState).GetMethod(nameof(LuauState.Ref))!;
+
 			TYPE_IS_ASSIGNABLE_TO = typeof(Type).GetMethod(nameof(Type.IsAssignableTo))!;
 			GET_TYPE_FROM_HANDLE = typeof(Type).GetMethod(nameof(Type.GetTypeFromHandle))!;
 			GET_METHOD_FROM_HANDLE = typeof(MethodBase).GetMethod(nameof(MethodBase.GetMethodFromHandle), [typeof(RuntimeMethodHandle)])!;
@@ -598,6 +615,7 @@ namespace Luau.Interop.Wrapper {
 			DYNAMIC_TYPE = DYNAMIC_MODULE.DefineType("LuauTranslationLayer");
 #endif
 
+			/*
 			scoped ReadOnlySpan<Type?> tuples = [
 				null,
 				typeof(ValueTuple<>),
@@ -623,9 +641,8 @@ namespace Luau.Interop.Wrapper {
 					}
 				}
 			}
+			*/
 		}
-
-		// internal static int ErrorHandler(LuauState state, string error) => state.RichError(error);
 
 		internal static void PrintDebug(string message) => GD.Print(message);
 
@@ -637,7 +654,7 @@ namespace Luau.Interop.Wrapper {
 
 		/// <summary>
 		/// Provided with a pointer value acquired via <see cref="LuauState.ToPointer(int)"/>, this will attempt
-		/// to find and return the <see cref="LUAU_C_FUNCTION"/> that it represents.
+		/// to find and return the <see cref="SafeLuauCFunction"/> that it represents.
 		/// <para/>
 		/// This also returns the original <see cref="MethodBase"/> which is represented. Note that this will be
 		/// <see langword="null"/> on <c>__index</c> and <c>__newindex</c>, which are entirely synthetic and have
@@ -645,7 +662,7 @@ namespace Luau.Interop.Wrapper {
 		/// </summary>
 		/// <param name="pointer">The pointer to the function as acquired by <see cref="LuauState.ToPointer(int)"/>.</param>
 		/// <returns></returns>
-		public static bool TryGetCSFunctionFromName(string name, out (MethodBase? originalCSharp, LUAU_C_FUNCTION adapter) result) {
+		internal static bool TryGetCSFunctionFromName(string name, out (MethodBase? originalCSharp, SafeLuauCFunction adapter) result) {
 			if (name.Length < 22) {
 				result = default;
 				return false;
@@ -681,14 +698,14 @@ namespace Luau.Interop.Wrapper {
 			GenerateAssembly(true);
 #endif
 
-			Dictionary<int, LUAU_C_FUNCTION> cache = [];
-			Dictionary<Type, (LUAU_C_FUNCTION, LUAU_C_FUNCTION)> metamethodCache = [];
-			Dictionary<size_t, (MethodBase?, LUAU_C_FUNCTION)> pointerLookup = [];
-			(MethodBase? originalCSharp, LUAU_C_FUNCTION adapter)[] lookup = new (MethodBase? originalCSharp, SafeLuauFunction adapter)[_nextAllocatedMethodIndex];
+			Dictionary<int, SafeLuauCFunction> cache = [];
+			Dictionary<Type, (SafeLuauCFunction, SafeLuauCFunction)> metamethodCache = [];
+			Dictionary<size_t, (MethodBase?, SafeLuauCFunction)> pointerLookup = [];
+			(MethodBase? originalCSharp, SafeLuauCFunction adapter)[] lookup = new (MethodBase? originalCSharp, SafeLuauCFunction adapter)[_nextAllocatedMethodIndex];
 
 			foreach (KeyValuePair<int, (MethodBase, MethodBuilder?, DynamicMethod)> pending in PENDING_CACHE) {
 				DynamicMethod realMethod = pending.Value.Item3;
-				LUAU_C_FUNCTION function = realMethod.CreateDelegate<LUAU_C_FUNCTION>();
+				SafeLuauCFunction function = realMethod.CreateDelegate<SafeLuauCFunction>();
 				string hexSegment = realMethod.Name[14..22];
 				lookup[int.Parse(hexSegment, System.Globalization.NumberStyles.HexNumber)] = (pending.Value.Item1, function);
 				cache[pending.Key] = function;
@@ -697,8 +714,8 @@ namespace Luau.Interop.Wrapper {
 			foreach (KeyValuePair<Type, ((MethodBuilder?, DynamicMethod) __index, (MethodBuilder?, DynamicMethod) __newindex)> pending in PENDING_METAMETHOD_CACHE) {
 				DynamicMethod realIndex = pending.Value.__index.Item2;
 				DynamicMethod realNewIndex = pending.Value.__newindex.Item2;
-				LUAU_C_FUNCTION index = realIndex.CreateDelegate<LUAU_C_FUNCTION>();
-				LUAU_C_FUNCTION newindex = realNewIndex.CreateDelegate<LUAU_C_FUNCTION>();
+				SafeLuauCFunction index = realIndex.CreateDelegate<SafeLuauCFunction>();
+				SafeLuauCFunction newindex = realNewIndex.CreateDelegate<SafeLuauCFunction>();
 				string hexSegmentIndex = realIndex.Name[14..22];
 				string hexSegmentNewIndex = realNewIndex.Name[14..22];
 				lookup[int.Parse(hexSegmentIndex, System.Globalization.NumberStyles.HexNumber)] = (null, index);
@@ -726,7 +743,7 @@ namespace Luau.Interop.Wrapper {
 			}
 			// For optimization, I'll build an expression for the call ahead of time. This will increase memory usage, however.
 			// Small price to pay. I'd rather not have the wrapper be a bottleneck though.
-			ValidateDecoratedMethod(method, !isProperty);
+			// ValidateDecoratedMethod(method, !isProperty);
 
 			string name = $"<LUAU_BRIDGE>_{_nextAllocatedMethodIndex++:X8}_{(method.DeclaringType?.FullName ?? "")}::{method.Name}";
 
@@ -778,12 +795,12 @@ namespace Luau.Interop.Wrapper {
 			LocalBuilder luauTypeLocal = il.DeclareLocal(typeof(LuauType), false);
 			LocalBuilder userdataTagLocal = il.DeclareLocal(typeof(int), false);
 			LocalBuilder userdataCLRTypeLocal = il.DeclareLocal(typeof(Type), false);
+			LocalBuilder exceptionStorage = il.DeclareLocal(typeof(Exception), false);
+			LocalBuilder returnedValueCount = il.DeclareLocal(typeof(int));
 			LocalBuilder? userdataPtr = null;
 			LocalBuilder? gcHandle = null;
 			LocalBuilder? userdataHandle = null;
 			LocalBuilder? userdataHandleType = null;
-			LocalBuilder exceptionStorage = il.DeclareLocal(typeof(Exception), false);
-			LocalBuilder returnedValueCount = il.DeclareLocal(typeof(int));
 
 			EmitGetLuauStateOrThrow(il, stateLocal);
 
@@ -967,6 +984,18 @@ namespace Luau.Interop.Wrapper {
 					} else if (parameterType == typeof(Variant)) {
 						// This can be any Lua type.
 						throw new NotImplementedException("Variants not yet implemented.");
+
+					} else if (parameterType == typeof(LuauFunctionHandle)) {
+						EmitValidateLuaTypeSub(il, endOfExceptionBlock, returnedValueCount, parameterInfo, stateLocal, luauTypeLocal, isNullable || hasDefaultValue, "function", [LuauType.Function]);
+						EmitNullableAndDefaultHandler(il, luauTypeLocal, thisParameterLocal, parameterType, isNullable, hasDefaultValue, parameterInfo.DefaultValue, nextIteration);
+
+						// Make a reference to the function.
+						// It does all the hard work of getting the reference and stuff.
+						il.Emit(OpCodes.Ldloc, stateLocal);
+						il.Emit(OpCodes.Ldc_I4, -1);
+						il.Emit(OpCodes.Newobj, CTOR_LUAU_FUNCTION_HANDLE);
+
+						EmitStoreNullable(il, parameterType, thisParameterLocal, isNullable);
 
 					} else if (isLuauType) {
 						gcHandle ??= il.DeclareLocal(typeof(GCHandle));
@@ -1161,7 +1190,7 @@ namespace Luau.Interop.Wrapper {
 		}
 
 #if GENERATE_DEBUGGING_ASSEMBLY
-		internal static MemoryStream GenerateAssembly(bool saveToDisk) {
+		private static MemoryStream GenerateAssembly(bool saveToDisk) {
 			MemoryStream asm = new MemoryStream();
 			DYNAMIC_ASSEMBLY.Save(asm);
 			if (saveToDisk) {
@@ -1184,7 +1213,7 @@ namespace Luau.Interop.Wrapper {
 		/// <param name="properties">Every property of a type, regardless of if they are static.</param>
 		/// <param name="isStatic">If <see langword="true"/>, access static properties. Otherwise, access instance properties.</param>
 		/// <returns></returns>
-		internal static void MakeMetamethods(Type declaringType, ImmutableArray<PropertyBinding> properties) {
+		public static void MakeMetamethods(Type declaringType, ImmutableArray<PropertyBinding> properties) {
 			// One shortcut I can take to optimize the lookup is to use the length of the string to filter the possibilities.
 
 			string indexName = $"<LUAU_BRIDGE>_{_nextAllocatedMethodIndex++:X8}_{declaringType.FullName ?? ""}::<METAMETHOD>__index";
@@ -1259,7 +1288,7 @@ namespace Luau.Interop.Wrapper {
 		/// <param name="genericTypeArguments">If the type that the property is declared on is generic, these are the type arguments of the constructed generic type. <see langword="null"/> otherwise.</param>
 		/// <param name="properties">The list of all properties of a class or instance (see <paramref name="isStatic"/>). This stores both getter, setter, and name, so that appropriate code can be generated for reading/writing.</param>
 		/// <param name="isWritingIndex">If true, this is being called for <c>__index</c>. Otherwise, it is being called for <c>__newindex</c>.</param>
-		internal static void EmitMetamethod(ILGenerator il, Type declaringType, Type[]? genericTypeArguments, ImmutableArray<PropertyBinding> properties, bool isWritingIndex) {
+		private static void EmitMetamethod(ILGenerator il, Type declaringType, Type[]? genericTypeArguments, ImmutableArray<PropertyBinding> properties, bool isWritingIndex) {
 			int shortestName = int.MaxValue;
 			int longestName = int.MinValue;
 			foreach (PropertyBinding property in properties) {
@@ -1640,15 +1669,15 @@ namespace Luau.Interop.Wrapper {
 		#region Acquisition
 
 		/// <summary>
-		/// Returns the wrapper for the provided constructor or method. This wrapper can be passed to Luau via <see cref="LuauState.PushCFunction(LuauFunction, string, int)"/>
+		/// Returns the wrapper for the provided constructor or method. This wrapper can be passed to Luau via <see cref="LuauState.PushCFunction(LuauCFunction, string, int)"/>
 		/// and will create and return an instance of its type when called.
 		/// </summary>
 		/// <param name="method"></param>
 		/// <returns></returns>
 		/// <exception cref="KeyNotFoundException">The provided constructor or method was never given an adapter.</exception>
-		public static LUAU_C_FUNCTION GetLuaCallable(MethodBase method) {
+		public static SafeLuauCFunction GetLuaCallable(MethodBase method) {
 			if (!_hasInitialized) throw new InvalidOperationException("The method call adapter was not initialized. Did you forget to call WrapperInitializer.Initialize()?");
-			if (CACHE.TryGetValue(method.MetadataToken, out LUAU_C_FUNCTION? existing)) {
+			if (CACHE.TryGetValue(method.MetadataToken, out SafeLuauCFunction? existing)) {
 				return existing;
 			}
 			if (method is ConstructorInfo) {
@@ -1659,7 +1688,7 @@ namespace Luau.Interop.Wrapper {
 		}
 
 		/// <inheritdoc cref="GetLuaCallable(MethodInfo)"/>
-		public static LUAU_C_FUNCTION GetLuaCallable(Delegate method) {
+		public static SafeLuauCFunction GetLuaCallable(Delegate method) {
 			return GetLuaCallable(method.Method);
 		}
 
@@ -1668,8 +1697,8 @@ namespace Luau.Interop.Wrapper {
 		/// </summary>
 		/// <param name="declaringType"></param>
 		/// <returns></returns>
-		public static (LUAU_C_FUNCTION __index, LUAU_C_FUNCTION __newindex) GetMetamethods(Type declaringType) {
-			if (METAMETHOD_CACHE.TryGetValue(declaringType, out (LUAU_C_FUNCTION __index, LUAU_C_FUNCTION __newindex) result)) {
+		public static (SafeLuauCFunction __index, SafeLuauCFunction __newindex) GetMetamethods(Type declaringType) {
+			if (METAMETHOD_CACHE.TryGetValue(declaringType, out (SafeLuauCFunction __index, SafeLuauCFunction __newindex) result)) {
 				return result;
 			}
 			throw new KeyNotFoundException($"Type {declaringType} has no metamethods. Was it registered to Luau?");
@@ -2102,7 +2131,7 @@ namespace Luau.Interop.Wrapper {
 		/// <param name="isNullable">If true, nil is allowed. A special case is added for this explicitly.</param>
 		/// <param name="desiredLuaTypeName">The type name as shown in Lua, like "number" or "boolean" or "string".</param>
 		/// <param name="types">The actual types that <paramref name="luauTypeLocal"/> needs to be, excluding <see cref="LuauType.Nil"/>.</param>
-		public static void EmitValidateLuaTypeSub(ILGenerator il, Label? endOfExceptionBlock, LocalBuilder? returnValueCount, ParameterInfo parameterInfo, LocalBuilder stateLocal, LocalBuilder luauTypeLocal, bool isNullable, string desiredLuaTypeName, scoped ReadOnlySpan<LuauType> types) {
+		private static void EmitValidateLuaTypeSub(ILGenerator il, Label? endOfExceptionBlock, LocalBuilder? returnValueCount, ParameterInfo parameterInfo, LocalBuilder stateLocal, LocalBuilder luauTypeLocal, bool isNullable, string desiredLuaTypeName, scoped ReadOnlySpan<LuauType> types) {
 			Label typeIsCorrectJmp = il.DefineLabel();
 			EmitJumpIfCorrectTypes(il, luauTypeLocal, typeIsCorrectJmp, isNullable, types);
 
@@ -2142,7 +2171,7 @@ namespace Luau.Interop.Wrapper {
 		/// <param name="userdataTagLocal">The local variable storing the tag integer for the userdata.</param>
 		/// <param name="userdataCLRTypeLocal">The local variable storing the C# <see cref="Type"/> for the userdata.</param>
 		/// <param name="isNullable">If true, nil is allowed. A special case is added for this explicitly.</param>
-		public static void EmitValidateLuaUserdataTypeSub(ILGenerator il, Label? endOfExceptionBlock, LocalBuilder? returnValueCount, int luauStackIndex, string? parameterName, Type parameterType, LocalBuilder stateLocal, LocalBuilder luauTypeLocal, LocalBuilder userdataTagLocal, LocalBuilder userdataCLRTypeLocal, bool isNullable) {
+		private static void EmitValidateLuaUserdataTypeSub(ILGenerator il, Label? endOfExceptionBlock, LocalBuilder? returnValueCount, int luauStackIndex, string? parameterName, Type parameterType, LocalBuilder stateLocal, LocalBuilder luauTypeLocal, LocalBuilder userdataTagLocal, LocalBuilder userdataCLRTypeLocal, bool isNullable) {
 			Label luaInternalTypeIsCorrect = il.DefineLabel();
 			Label processTypeTag = il.DefineLabel();
 			Label correctType = il.DefineLabel();
@@ -2411,7 +2440,7 @@ namespace Luau.Interop.Wrapper {
 		/// <param name="type">The type to check.</param>
 		/// <param name="conversionToType">The IL opcode that will convert a 64 bit double precision float (as returned by Lua) into the proper type to store.</param>
 		/// <returns></returns>
-		public static bool IsPrimitiveFloatType(Type type, out OpCode conversionToType) {
+		private static bool IsPrimitiveFloatType(Type type, out OpCode conversionToType) {
 			// TODO: Support Half?
 			if (type == typeof(float)) {
 				conversionToType = OpCodes.Conv_R4;
@@ -2425,108 +2454,6 @@ namespace Luau.Interop.Wrapper {
 
 			conversionToType = default;
 			return false;
-		}
-
-		public static bool IsValidMethod(MethodInfo method) {
-			if (method.ReturnType != typeof(void) && !IsLuaCompatibleType(method.ReturnType, true)) return false;
-			ParameterInfo[] parameters = method.GetParameters();
-			for (int i = 0; i < parameters.Length; i++) {
-				ParameterInfo parameter = parameters[i];
-				if (!IsLuaCompatibleType(parameter.ParameterType, true)) {
-					return false;
-				}
-			}
-
-			if (method.IsGenericMethod && !method.IsConstructedGenericMethod && method.GetGenericArguments().Any(static type => type.IsGenericMethodParameter)) {
-				return false;
-			}
-			if (method.DeclaringType != null) {
-				if (method.DeclaringType.IsGenericType && !method.DeclaringType.IsConstructedGenericType && method.GetGenericArguments().Any(static type => type.IsGenericTypeParameter)) {
-					return false;
-				}
-			}
-
-			return true;
-		}
-
-		/// <summary>
-		/// Provided with a method that is assumed to have <see cref="LuauMethodAttribute"/>, this ensures it is actually usable by Lua,
-		/// and raises an exception otherwise.
-		/// </summary>
-		/// <param name="method">The method whose signature will be validated for compatibility.</param>
-		/// <param name="allowValueTuple">If true, <see cref="ValueTuple"/> is allowed, otherwise, its use is prohibited entirely. Used by properties.</param>
-		public static void ValidateDecoratedMethod(MethodBase method, bool allowValueTuple) {
-			Type? returnType = null;
-			if (method is MethodInfo methodInfo) {
-				returnType = methodInfo.ReturnType;
-			} else if (method is ConstructorInfo constructor) {
-				returnType = constructor.DeclaringType!;
-			}
-			if (returnType == null) {
-				throw new InvalidOperationException("Return type or constructor class type is null?");
-			}
-			if (returnType != typeof(void) && !IsLuaCompatibleType(returnType, allowValueTuple)) throw new NotSupportedException($"The return type '{returnType}' is not able to be represented in Luau, or it has been restricted and you are not allowed to use it as a parameter type in the first place.");
-			ParameterInfo[] parameters = method.GetParameters();
-			for (int i = 0; i < parameters.Length; i++) {
-				ParameterInfo parameter = parameters[i];
-				if (!IsLuaCompatibleType(parameter.ParameterType, allowValueTuple)) {
-					throw new NotSupportedException($"Parameter '{parameter.Name}' (index {i}, type {parameter.ParameterType}) is not a type that is able to be represented in Luau, or it has been restricted and you are not allowed to use it as a parameter type in the first place.");
-				}
-			}
-			if (method.IsGenericMethod && !method.IsConstructedGenericMethod && method.GetGenericArguments().Any(static type => type.IsGenericMethodParameter)) {
-				throw new NotSupportedException("Generic methods must be constructed (have their types defined). It is not possible to bind to an open generic.");
-			}
-			if (method.DeclaringType != null) {
-				if (method.DeclaringType.IsGenericType && !method.DeclaringType.IsConstructedGenericType && method.GetGenericArguments().Any(static type => type.IsGenericTypeParameter)) {
-					throw new NotSupportedException("Methods using generic parameters from their declaring type must be acquired from a constructed generic type. It is not possible to bind to an open generic.");
-				}
-			}
-		}
-
-		/// <summary>
-		/// Determines if the provided <see cref="Type"/> can be sent into or returned by Lua.
-		/// </summary>
-		/// <param name="type">The type to validate.</param>
-		/// <returns></returns>
-		public static bool IsLuaCompatibleType(Type type, bool allowValueTuple) {
-			// Disallow "ref SomeType" parameters, and disallow ref structs.
-			if (type.IsByRef || type.IsByRefLike) return false;
-
-			if (type.IsAssignableTo(typeof(Delegate))) {
-				// Can't do this, we need an instance of a delegate.
-				// Basically this is asking "is every method that does or could exist that conforms with this delegate compatible".
-				// You can see why this is not really applicable.
-				return false;
-
-			} else if (type.IsConstructedGenericType) {
-				Type genericDef = type.GetGenericTypeDefinition();
-				if (genericDef == typeof(Nullable<>)) {
-					return IsLuaCompatibleType(type.GetGenericArguments()[0], allowValueTuple);
-				} else if (genericDef == typeof(ValueTuple<>)
-					|| genericDef == typeof(ValueTuple<,>)
-					|| genericDef == typeof(ValueTuple<,,>)
-					|| genericDef == typeof(ValueTuple<,,,>)
-					|| genericDef == typeof(ValueTuple<,,,,>)
-					|| genericDef == typeof(ValueTuple<,,,,,>)
-					|| genericDef == typeof(ValueTuple<,,,,,,>)
-					|| genericDef == typeof(ValueTuple<,,,,,,,>)) {
-					if (!allowValueTuple) {
-						return false;
-					}
-					foreach (Type genericArgument in type.GetGenericArguments()) {
-						if (!IsLuaCompatibleType(genericArgument, allowValueTuple)) return false;
-					}
-					return true;
-				}
-			}
-			if (type.IsGenericType) return false;
-			if (type.IsPointer) return false;
-			if (type.IsInterface) return false;
-			if (type.IsAbstract) return false;
-
-			if (type == typeof(string)) return true;
-			if (type.IsPrimitive) return true;
-			return LuauTypeToIDBinding.IsLuauCompatibleType(type);
 		}
 
 		/// <summary>

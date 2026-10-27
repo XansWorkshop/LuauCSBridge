@@ -10,15 +10,15 @@ using System.Text;
 
 using Godot;
 
+using Luau.API;
 using Luau.Interop.Attributes;
 
 namespace Luau.Interop.Wrapper {
 
 	/// <summary>
-	/// This class collects every Luau type in an assembly and assigns it a numeric ID for use in (light) userdata tags.
-	/// It also provides a (mostly) optimized lookup system as well.
+	/// This class handles the binding from type tag to real C# <see cref="Type"/>. These tags are used for Luau's userdata tagging system.
 	/// <para/>
-	/// <strong>NOTE THAT TAGS START AT 1. 0 MEANS NO TAG.</strong>
+	/// ID 0 is reserved for <see cref="void"/>, indicating no type (as is standard with Luau). ID 1 is reserved for <see cref="object"/>.
 	/// </summary>
 	public static class LuauTypeToIDBinding {
 

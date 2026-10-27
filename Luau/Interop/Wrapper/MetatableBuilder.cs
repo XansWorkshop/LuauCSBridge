@@ -11,6 +11,7 @@ using System.Text;
 
 using Godot;
 
+using Luau.API;
 using Luau.Delegates;
 using Luau.Interop.Attributes;
 using Luau.Interop.Wrapper;
@@ -186,7 +187,7 @@ namespace Luau.Interop {
 						if (excludedGetterSetterAdderRemover.Contains(method)) continue;
 
 						if (testersToUse.Any(tester => tester.ShouldUseMethod(method))) {
-							MethodCallAdapter.ValidateDecoratedMethod(method, true);
+							LuauCompliance.ValidateDecoratedMethod(method, true);
 							if (method.Name.StartsWith("__")) {
 								throw new InvalidOperationException("The double-underscore prefix is reserved for metamethods.");
 							} else if (method.Name == "new") {
@@ -214,6 +215,7 @@ namespace Luau.Interop {
 							if (storedConstructor != null) {
 								throw new NotSupportedException("Only one constructor can be exposed. Parameters can be made optional, but overloads are not supported.");
 							}
+							LuauCompliance.ValidateDecoratedMethod(ctor, false);
 							storedConstructor = ctor;
 						}
 
@@ -231,7 +233,7 @@ namespace Luau.Interop {
 
 						if (canGet || canSet) {
 							if (canGet) {
-								MethodCallAdapter.ValidateDecoratedMethod(property.GetMethod!, false);
+								LuauCompliance.ValidateDecoratedMethod(property.GetMethod!, false);
 								MethodCallAdapter.MakeLuaCallable(property.GetMethod!, true);
 								methods.Add(new MethodBinding {
 									IsPropertyAccessor = true,
@@ -240,7 +242,7 @@ namespace Luau.Interop {
 								});
 							}
 							if (canSet) {
-								MethodCallAdapter.ValidateDecoratedMethod(property.SetMethod!, false);
+								LuauCompliance.ValidateDecoratedMethod(property.SetMethod!, false);
 								MethodCallAdapter.MakeLuaCallable(property.SetMethod!, true);
 								methods.Add(new MethodBinding {
 									IsPropertyAccessor = true,
@@ -291,7 +293,7 @@ namespace Luau.Interop {
 			int classDecl = state.GetTop();
 
 			// Set up base table, used by instances:
-			(LUAU_C_FUNCTION __index, LUAU_C_FUNCTION __newindex) = MethodCallAdapter.GetMetamethods(owner);
+			(SafeLuauCFunction __index, SafeLuauCFunction __newindex) = MethodCallAdapter.GetMetamethods(owner);
 
 			state.PushCFunction(__index, $"{owner.FullName}::__index", 0);
 			state.RawSetField(classDecl, "__index");

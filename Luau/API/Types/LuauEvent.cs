@@ -4,8 +4,14 @@ using System.Text;
 
 using Luau.Interop.Attributes;
 
-namespace Luau.Interop.Wrapper.Types {
+namespace Luau.API.Types {
 
+	/// <summary>
+	/// This is a helper type which represents an event in Luau.
+	/// <para/>
+	/// Its functionality is strongly inspired by Roblox's <c>RobloxScriptSignal</c> type, and it has the same API.
+	/// Unlike their type, however, this can be constructed in Luau code.
+	/// </summary>
 	[ExposeToLuau]
 	public sealed class LuauEvent {
 

@@ -12,7 +12,7 @@ namespace Luau.Delegates {
 	/// <param name="L"></param>
 	/// <returns></returns>
 	[UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-	public unsafe delegate int LuauFunction(void* L);
+	public unsafe delegate int LuauCFunction(void* L);
 
 	/// <summary>
 	/// Represents a lua C function. The lua state is passed in, and then the returned integer reflects upon how many values
@@ -21,6 +21,6 @@ namespace Luau.Delegates {
 	/// <param name="L"></param>
 	/// <returns></returns>
 	[UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-	public delegate int SafeLuauFunction(size_t L);
+	public delegate int SafeLuauCFunction(size_t L);
 
 }

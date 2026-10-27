@@ -5,7 +5,7 @@ using System.Numerics;
 using System.Reflection;
 using System.Text;
 
-namespace Luau.Interop.Wrapper {
+namespace Luau.API {
 
 	/// <summary>
 	/// Used to add certain <see cref="System.Numerics"/> members into Luau. This is intended for use by 

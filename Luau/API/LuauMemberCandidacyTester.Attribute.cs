@@ -7,7 +7,7 @@ using Godot;
 
 using Luau.Interop.Attributes;
 
-namespace Luau.Interop.Wrapper {
+namespace Luau.API {
 
 	/// <summary>
 	/// The default implementation of a tester which tests by the presence of the built in attributes.

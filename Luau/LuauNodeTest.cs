@@ -9,6 +9,7 @@ using Godot;
 
 using Luau;
 using Luau.API;
+using Luau.API.Types;
 using Luau.Delegates;
 using Luau.Interop.Attributes;
 using Luau.Interop.Wrapper;
@@ -28,20 +29,22 @@ namespace Luau {
 
 		public override unsafe void _Ready() {
 
-			ManagedClass cls = new ManagedClass();
-			cls.MyProperty = "Value";
-
 			LuauScript script = new LuauScript("@LuauScript.luau",
 				@"
 				local cls = ManagedClass.new()
-				cls.MyProperty = 'Value'
-				print(cls)
-				print(ManagedClass)
+				local function RunTest(value: number): number
+					return value + 5
+				end
+				cls:SetCallback(RunTest)
+				return cls;
 				"
 			);
 
 
-			script.Execute();
+			if (script.Execute() == LuauStatus.OK) {
+				ManagedClass luaInstance = script.State.ToManaged<ManagedClass>(-1)!;
+				luaInstance.InvokeCallback(10);
+			}
 		}
 
 
@@ -60,10 +63,33 @@ namespace Luau {
 			[LuauProperty]
 			public static string MyStaticProperty { get; set; } = "Some Static Default Value";
 
+			private LuauFunctionHandle _handle;
+
 			[LuauMethod]
 			public void SomeInstanceMethod(int value) {
 				GD.Print($"SomeInstanceMethod was called with {value}");
 			}
+
+			[LuauMethod]
+			public void SetCallback(LuauFunctionHandle f) {
+				_handle = f;
+			}
+
+			public void InvokeCallback(int value) {
+				if (_handle.IsValid) {
+					_handle.PushToStack();
+					_handle.State.PushInteger(value);
+					_handle.State.PCall(1, 1);
+					LuauType type = _handle.State.TypeOf(-1);
+					if (type == LuauType.Number) {
+						GD.Print($"Got {_handle.State.ToNumber(-1)}");
+						_handle.State.Pop();
+					} else {
+						throw new InvalidOperationException("Return type should be a number.");
+					}
+				}
+			}
+
 			[LuauMethod]
 			public (int, string) SomeTupleMethod() {
 				return (5, "yeah");

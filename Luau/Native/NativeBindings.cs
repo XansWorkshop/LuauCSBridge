@@ -158,11 +158,11 @@ namespace Luau.Native {
 
 		[LibraryImport(LUAU_COMBINED, StringMarshalling = StringMarshalling.Utf8)]
 		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-		internal static partial void lua_pushcclosurek(void* L, LuauFunction function, string debugname, int parameterCount, LuauContinuation? continuation);
+		internal static partial void lua_pushcclosurek(void* L, LuauCFunction function, string debugname, int parameterCount, LuauContinuation? continuation);
 
 		[LibraryImport(LUAU_COMBINED, EntryPoint = nameof(lua_pushcclosurek), StringMarshalling = StringMarshalling.Utf8)]
 		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-		internal static partial void lua_pushcclosurek_safe(void* L, SafeLuauFunction function, string debugname, int parameterCount, LuauContinuation? continuation);
+		internal static partial void lua_pushcclosurek_safe(void* L, SafeLuauCFunction function, string debugname, int parameterCount, LuauContinuation? continuation);
 
 		[LibraryImport(LUAU_COMBINED)]
 		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]

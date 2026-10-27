@@ -2101,7 +2101,7 @@ namespace Luau {
 		/// <param name="function"></param>
 		/// <param name="name"></param>
 		/// <param name="upvalueCount"></param>
-		public void PushCFunction(LUAU_C_FUNCTION function, string name, int upvalueCount) {
+		public void PushCFunction(SafeLuauCFunction function, string name, int upvalueCount) {
 			lock (_stateLock) {
 #if USE_SAFE_ALTERNATIVES_FOR_ILVERIFY
 				NativeBindings.lua_pushcclosurek_safe(_state, function, name, upvalueCount, null);
@@ -2426,7 +2426,7 @@ namespace Luau {
 					if (type == LuauType.Function) {
 						void* ptr = ToPointer(index);
 						string? functionName = GetFunctionName(index);
-						if (functionName != null && MethodCallAdapter.TryGetCSFunctionFromName(functionName, out (MethodBase? originalCSharp, LUAU_C_FUNCTION adapter) result)) {
+						if (functionName != null && MethodCallAdapter.TryGetCSFunctionFromName(functionName, out (MethodBase? originalCSharp, SafeLuauCFunction adapter) result)) {
 							if (result.originalCSharp != null) {
 								stringRepresentation = $"C# Method :: {result.originalCSharp.DeclaringType?.Name ?? "<?>"}::{result.originalCSharp.Name} @ 0x{((nint)ptr):X16}";
 							} else {
@@ -2549,29 +2549,29 @@ namespace Luau {
 		#region Methods
 
 		/// <summary>
-		/// A smarter variant of <see cref="PushCFunction(LUAU_C_FUNCTION, string, int)"/> which automatically processes and wraps
+		/// A smarter variant of <see cref="PushCFunction(SafeLuauCFunction, string, int)"/> which automatically processes and wraps
 		/// an entire C# Delegate. Returns the wrapped function.
 		/// <para/>
 		/// This method is cached, so if the same delegate reference is passed in, a new C method will not be generated.
 		/// </summary>
 		/// <param name="method"></param>
-		public LUAU_C_FUNCTION PushCSFunction(Delegate method) {
-			LUAU_C_FUNCTION cfunc = MethodCallAdapter.GetLuaCallable(method);
+		public SafeLuauCFunction PushCSFunction(Delegate method) {
+			SafeLuauCFunction cfunc = MethodCallAdapter.GetLuaCallable(method);
 			PushCFunction(cfunc, cfunc.Method.Name, 0);
 			return cfunc;
 		}
 
 
 		/// <inheritdoc cref="PushCSFunction(Delegate)"/>
-		public LUAU_C_FUNCTION PushCSFunction(MethodInfo method) {
-			LUAU_C_FUNCTION cfunc = MethodCallAdapter.GetLuaCallable(method);
+		public SafeLuauCFunction PushCSFunction(MethodInfo method) {
+			SafeLuauCFunction cfunc = MethodCallAdapter.GetLuaCallable(method);
 			PushCFunction(cfunc, cfunc.Method.Name, 0);
 			return cfunc;
 		}
 
 		/// <inheritdoc cref="PushCSFunction(Delegate)"/>
-		public LUAU_C_FUNCTION PushCSFunction(ConstructorInfo method) {
-			LUAU_C_FUNCTION cfunc = MethodCallAdapter.GetLuaCallable(method);
+		public SafeLuauCFunction PushCSFunction(ConstructorInfo method) {
+			SafeLuauCFunction cfunc = MethodCallAdapter.GetLuaCallable(method);
 			PushCFunction(cfunc, cfunc.Method.Name, 0);
 			return cfunc;
 		}

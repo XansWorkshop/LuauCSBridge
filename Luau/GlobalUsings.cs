@@ -8,7 +8,7 @@ global using real_t = float;
 #endif
 
 #if USE_SAFE_ALTERNATIVES_FOR_ILVERIFY
-global using LUAU_C_FUNCTION = Luau.Delegates.SafeLuauFunction;
+global using LUAU_C_FUNCTION = Luau.Delegates.SafeLuauCFunction;
 #else
 global using LUAU_C_FUNCTION = Luau.Delegates.LuauFunction;
 #endif

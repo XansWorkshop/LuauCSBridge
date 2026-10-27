@@ -1,11 +1,13 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Reflection;
 using System.Text;
 
 using Luau.Interop.Attributes;
+using Luau.Interop.Wrapper;
 
-namespace Luau.Interop.Wrapper {
+namespace Luau.API {
 
 	/// <summary>
 	/// A class which contains several predicates designed to filter types in the Lua type binding.
