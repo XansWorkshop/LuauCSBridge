@@ -1480,7 +1480,8 @@ namespace Luau {
 		}
 
 		/// <summary>
-		/// Returns the name of the type encoded by the <paramref name="type"/>.
+		/// Returns the name of the type encoded by the <paramref name="type"/>. This only works with primitive Luau types,
+		/// so for instance a managed object will just return "userdata". See also: <see cref="RichTypeNameOf(int)"/>
 		/// </summary>
 		/// <param name="type">The type to get the name of.</param>
 		/// <returns></returns>
@@ -1488,6 +1489,29 @@ namespace Luau {
 			lock (_stateLock) {
 				void* namePtr = NativeBindings.lua_typename(_state, (int)type);
 				return Marshal.PtrToStringAnsi((ssize_t)namePtr) ?? "<error type>";
+			}
+		}
+
+		/// <summary>
+		/// Analyzes the data of the stack value at the provided <paramref name="index"/> and returns a complete
+		/// type name, including custom types.
+		/// </summary>
+		/// <param name="type">The type to get the name of.</param>
+		/// <returns></returns>
+		public string RichTypeNameOf(int index) {
+			lock (_stateLock) {
+				index = ToAbsStackIndex(index);
+				if (IsNil(index)) {
+					return "nil";
+				}
+
+				LuauType type = TypeOf(index);
+				string typeName = TypeNameOf(type);
+				if (GetMetatableField(index, "__type")) {
+					typeName = ToString(-1) ?? typeName;
+					Pop();
+				}
+				return typeName;
 			}
 		}
 
@@ -1563,6 +1587,13 @@ namespace Luau {
 		public bool IsBuffer(int index) => TypeOf(index) == LuauType.Buffer;
 
 		/// <summary>
+		/// Returns true if the type at the provided stack <paramref name="index"/> is a 4D vector.
+		/// </summary>
+		/// <param name="index">The index of the element on the stack to get the type of.</param>
+		/// <returns></returns>
+		public bool IsVector(int index) => TypeOf(index) == LuauType.Vector;
+
+		/// <summary>
 		/// Returns true if the type at the provided stack <paramref name="index"/> is a light userdata.
 		/// </summary>
 		/// <param name="index">The index of the element on the stack to get the type of.</param>
@@ -1582,6 +1613,279 @@ namespace Luau {
 		/// <param name="index">The index of the element on the stack to get the type of.</param>
 		/// <returns></returns>
 		public bool IsTable(int index) => TypeOf(index) == LuauType.Table;
+
+		#endregion
+
+		#region Type Assertions
+
+		private const string INVALID_TYPE_FORMAT = "Invalid type for parameter '{0}' (expected {1}{2}, got {3}).";
+		private const string OR_NIL = " or nil";
+		private const string EMPTY = "";
+
+		/// <summary>
+		/// Raises an <see cref="ArgumentException"/> if the type of the value on the stack is not a string, using the
+		/// standard message format of <c>Invalid type for parameter '<paramref name="argumentName"/>' (expected type, got othertype).</c>
+		/// </summary>
+		/// <param name="argumentName">The name of the argument to show in the error.</param>
+		/// <param name="index">The index of the element on the stack to get the type of.</param>
+		/// <param name="nullable">If <see langword="true"/>, <see langword="nil"/> is allowed.</param>
+		/// <returns></returns>
+		public void AssertIsString(string argumentName, int index, bool nullable) {
+			lock (_stateLock) {
+				if (!IsString(index)) {
+					if (nullable && IsNil(index)) return;
+					throw new ArgumentException(string.Format(INVALID_TYPE_FORMAT, argumentName, TypeNameOf(LuauType.String), nullable ? OR_NIL : EMPTY, RichTypeNameOf(index)));
+				}
+			}
+		}
+
+		/// <summary>
+		/// Raises an <see cref="ArgumentException"/> if the type of the value on the stack is not a number, using the
+		/// standard message format of <c>Invalid type for parameter '<paramref name="argumentName"/>' (expected type, got othertype).</c>
+		/// </summary>
+		/// <param name="argumentName">The name of the argument to show in the error.</param>
+		/// <param name="index">The index of the element on the stack to get the type of.</param>
+		/// <param name="nullable">If <see langword="true"/>, <see langword="nil"/> is allowed.</param>
+		/// <returns></returns>
+		public void AssertIsNumber(string argumentName, int index, bool nullable) {
+			lock (_stateLock) {
+				if (TypeOf(index) is not LuauType.Number and not LuauType.Integer) {
+					if (nullable && IsNil(index)) return;
+					throw new ArgumentException(string.Format(INVALID_TYPE_FORMAT, argumentName, TypeNameOf(LuauType.Number), nullable ? OR_NIL : EMPTY, RichTypeNameOf(index)));
+				}
+			}
+		}
+
+		/// <summary>
+		/// Raises an <see cref="ArgumentException"/> if the type of the value on the stack is not a boolean, using the
+		/// standard message format of <c>Invalid type for parameter '<paramref name="argumentName"/>' (expected type, got othertype).</c>
+		/// </summary>
+		/// <param name="argumentName">The name of the argument to show in the error.</param>
+		/// <param name="index">The index of the element on the stack to get the type of.</param>
+		/// <param name="nullable">If <see langword="true"/>, <see langword="nil"/> is allowed.</param>
+		/// <returns></returns>
+		public void AssertIsBoolean(string argumentName, int index, bool nullable) {
+			lock (_stateLock) {
+				if (!IsBoolean(index)) {
+					if (nullable && IsNil(index)) return;
+					throw new ArgumentException(string.Format(INVALID_TYPE_FORMAT, argumentName, TypeNameOf(LuauType.Boolean), nullable ? OR_NIL : EMPTY, RichTypeNameOf(index)));
+				}
+			}
+		}
+
+		/// <summary>
+		/// Raises an <see cref="ArgumentException"/> if the type of the value on the stack is not a function, using the
+		/// standard message format of <c>Invalid type for parameter '<paramref name="argumentName"/>' (expected type, got othertype).</c>
+		/// </summary>
+		/// <param name="argumentName">The name of the argument to show in the error.</param>
+		/// <param name="index">The index of the element on the stack to get the type of.</param>
+		/// <param name="nullable">If <see langword="true"/>, <see langword="nil"/> is allowed.</param>
+		/// <returns></returns>
+		public void AssertIsFunction(string argumentName, int index, bool nullable) {
+			lock (_stateLock) {
+				if (!IsFunction(index)) {
+					if (nullable && IsNil(index)) return;
+					throw new ArgumentException(string.Format(INVALID_TYPE_FORMAT, argumentName, TypeNameOf(LuauType.Function), nullable ? OR_NIL : EMPTY, RichTypeNameOf(index)));
+				}
+			}
+		}
+
+		/// <summary>
+		/// Raises an <see cref="ArgumentException"/> if the type of the value on the stack is not a C function, using the
+		/// standard message format of <c>Invalid type for parameter '<paramref name="argumentName"/>' (expected type, got othertype).</c>
+		/// </summary>
+		/// <param name="argumentName">The name of the argument to show in the error.</param>
+		/// <param name="index">The index of the element on the stack to get the type of.</param>
+		/// <param name="nullable">If <see langword="true"/>, <see langword="nil"/> is allowed.</param>
+		/// <returns></returns>
+		public void AssertIsCFunction(string argumentName, int index, bool nullable) {
+			lock (_stateLock) {
+				if (!IsCFunction(index)) {
+					if (nullable && IsNil(index)) return;
+					throw new ArgumentException(string.Format(INVALID_TYPE_FORMAT, argumentName, "C function", nullable ? OR_NIL : EMPTY, RichTypeNameOf(index)));
+				}
+			}
+		}
+
+		/// <summary>
+		/// Raises an <see cref="ArgumentException"/> if the type of the value on the stack is not a Luau function, using the
+		/// standard message format of <c>Invalid type for parameter '<paramref name="argumentName"/>' (expected type, got othertype).</c>
+		/// </summary>
+		/// <param name="argumentName">The name of the argument to show in the error.</param>
+		/// <param name="index">The index of the element on the stack to get the type of.</param>
+		/// <param name="nullable">If <see langword="true"/>, <see langword="nil"/> is allowed.</param>
+		/// <returns></returns>
+		public void AssertIsLFunction(string argumentName, int index, bool nullable) {
+			lock (_stateLock) {
+				if (!IsLFunction(index)) {
+					if (nullable && IsNil(index)) return;
+					throw new ArgumentException(string.Format(INVALID_TYPE_FORMAT, argumentName, "Luau function", nullable ? OR_NIL : EMPTY, RichTypeNameOf(index)));
+				}
+			}
+		}
+
+		/// <summary>
+		/// Raises an <see cref="ArgumentException"/> if the type of the value on the stack is not a thread, using the
+		/// standard message format of <c>Invalid type for parameter '<paramref name="argumentName"/>' (expected type, got othertype).</c>
+		/// </summary>
+		/// <param name="argumentName">The name of the argument to show in the error.</param>
+		/// <param name="index">The index of the element on the stack to get the type of.</param>
+		/// <param name="nullable">If <see langword="true"/>, <see langword="nil"/> is allowed.</param>
+		/// <returns></returns>
+		public void AssertIsThread(string argumentName, int index, bool nullable) {
+			lock (_stateLock) {
+				if (!IsThread(index)) {
+					if (nullable && IsNil(index)) return;
+					throw new ArgumentException(string.Format(INVALID_TYPE_FORMAT, argumentName, TypeNameOf(LuauType.Thread), nullable ? OR_NIL : EMPTY, RichTypeNameOf(index)));
+				}
+			}
+		}
+
+		/// <summary>
+		/// Raises an <see cref="ArgumentException"/> if the type of the value on the stack is not a byte buffer, using the
+		/// standard message format of <c>Invalid type for parameter '<paramref name="argumentName"/>' (expected type, got othertype).</c>
+		/// </summary>
+		/// <param name="argumentName">The name of the argument to show in the error.</param>
+		/// <param name="index">The index of the element on the stack to get the type of.</param>
+		/// <param name="nullable">If <see langword="true"/>, <see langword="nil"/> is allowed.</param>
+		/// <returns></returns>
+		public void AssertIsBuffer(string argumentName, int index, bool nullable) {
+			lock (_stateLock) {
+				if (!IsBuffer(index)) {
+					if (nullable && IsNil(index)) return;
+					throw new ArgumentException(string.Format(INVALID_TYPE_FORMAT, argumentName, TypeNameOf(LuauType.Buffer), nullable ? OR_NIL : EMPTY, RichTypeNameOf(index)));
+				}
+			}
+		}
+
+		/// <summary>
+		/// Raises an <see cref="ArgumentException"/> if the type of the value on the stack is not a vector, using the
+		/// standard message format of <c>Invalid type for parameter '<paramref name="argumentName"/>' (expected type, got othertype).</c>
+		/// </summary>
+		/// <param name="argumentName">The name of the argument to show in the error.</param>
+		/// <param name="index">The index of the element on the stack to get the type of.</param>
+		/// <param name="nullable">If <see langword="true"/>, <see langword="nil"/> is allowed.</param>
+		/// <returns></returns>
+		public void AssertIsVector(string argumentName, int index, bool nullable) {
+			lock (_stateLock) {
+				if (!IsVector(index)) {
+					if (nullable && IsNil(index)) return;
+					throw new ArgumentException(string.Format(INVALID_TYPE_FORMAT, argumentName, TypeNameOf(LuauType.Vector), nullable ? OR_NIL : EMPTY, RichTypeNameOf(index)));
+				}
+			}
+		}
+
+		/// <summary>
+		/// Raises an <see cref="ArgumentException"/> if the type of the value on the stack is not a light userdata, using the
+		/// standard message format of <c>Invalid type for parameter '<paramref name="argumentName"/>' (expected type, got othertype).</c>
+		/// <para/>
+		/// <strong>Not suggested:</strong> Use <see cref="AssertIsManaged{T}(i)"/> or <see cref="AssertIsUnmanaged"/> if you can.
+		/// </summary>
+		/// <param name="argumentName">The name of the argument to show in the error.</param>
+		/// <param name="index">The index of the element on the stack to get the type of.</param>
+		/// <param name="nullable">If <see langword="true"/>, <see langword="nil"/> is allowed.</param>
+		/// <returns></returns>
+		public void AssertIsLightUserData(string argumentName, int index, bool nullable) {
+			lock (_stateLock) {
+				if (!IsLightUserData(index)) {
+					if (nullable && IsNil(index)) return;
+					throw new ArgumentException(string.Format(INVALID_TYPE_FORMAT, argumentName, TypeNameOf(LuauType.LightUserdata), nullable ? OR_NIL : EMPTY, RichTypeNameOf(index)));
+				}
+			}
+		}
+
+		/// <summary>
+		/// Raises an <see cref="ArgumentException"/> if the type of the value on the stack is not a userdata, using the
+		/// standard message format of <c>Invalid type for parameter '<paramref name="argumentName"/>' (expected type, got othertype).</c>
+		/// </summary>
+		/// <param name="argumentName">The name of the argument to show in the error.</param>
+		/// <param name="index">The index of the element on the stack to get the type of.</param>
+		/// <param name="nullable">If <see langword="true"/>, <see langword="nil"/> is allowed.</param>
+		/// <returns></returns>
+		public void AssertIsUserData(string argumentName, int index, bool nullable) {
+			lock (_stateLock) {
+				if (!IsUserData(index)) {
+					if (nullable && IsNil(index)) return;
+					throw new ArgumentException(string.Format(INVALID_TYPE_FORMAT, argumentName, TypeNameOf(LuauType.Userdata), nullable ? OR_NIL : EMPTY, RichTypeNameOf(index)));
+				}
+			}
+		}
+
+		/// <summary>
+		/// Raises an <see cref="ArgumentException"/> if the type of the value on the stack is not a table, using the
+		/// standard message format of <c>Invalid type for parameter '<paramref name="argumentName"/>' (expected type, got othertype).</c>
+		/// </summary>
+		/// <param name="argumentName">The name of the argument to show in the error.</param>
+		/// <param name="index">The index of the element on the stack to get the type of.</param>
+		/// <param name="nullable">If <see langword="true"/>, <see langword="nil"/> is allowed.</param>
+		/// <returns></returns>
+		public void AssertIsTable(string argumentName, int index, bool nullable) {
+			lock (_stateLock) {
+				if (!IsTable(index)) {
+					if (nullable && IsNil(index)) return;
+					throw new ArgumentException(string.Format(INVALID_TYPE_FORMAT, argumentName, TypeNameOf(LuauType.Table), nullable ? OR_NIL : EMPTY, RichTypeNameOf(index)));
+				}
+			}
+		}
+
+
+		/// <summary>
+		/// Raises an <see cref="ArgumentException"/> if the type of the value on the stack is not assignable to <typeparamref name="T"/> (or an exact match,
+		/// in the case of <see langword="struct"/>s), using the standard message format of 
+		/// <c>Invalid type for parameter '<paramref name="argumentName"/>' (expected type, got othertype).</c>
+		/// </summary>
+		/// <param name="argumentName">The name of the argument to show in the error.</param>
+		/// <param name="index">The index of the element on the stack to get the type of.</param>
+		/// <param name="nullable">If <see langword="true"/>, <see langword="nil"/> is allowed.</param>
+		/// <param name="exactMatchAlways">If <see langword="true"/>, class types must be an exact match, and even derived/inherited types are invalid. This is basically never useful, and is just here for the sake of completeness.</param>
+		/// <returns></returns>
+		public void AssertIsManaged<T>(string argumentName, int index, bool nullable, bool exactMatchAlways = false) {
+			lock (_stateLock) {
+				if (nullable && IsNil(index)) return;
+
+				Type? actual = null;
+				if (IsUserData(index)) {
+					int tag = GetUserdataTag(index);
+					actual = LuauTypeToIDBinding.GetTypeByTag(tag);
+				} else if (IsLightUserData(index)) {
+					int tag = GetLightUserdataTag(index);
+					actual = LuauTypeToIDBinding.GetTypeByTag(tag);
+				}
+				if (actual != null) {
+					if (exactMatchAlways) {
+						if (actual == typeof(T)) return;
+					} else {
+						if (actual.IsAssignableTo(typeof(T))) return;
+					}
+				}
+				throw new ArgumentException(string.Format(INVALID_TYPE_FORMAT, argumentName, typeof(T).Name, nullable ? OR_NIL : EMPTY, RichTypeNameOf(index)));
+			}
+		}
+
+		/// <summary>
+		/// Raises an <see cref="ArgumentException"/> if the type of the value on the stack is not <typeparamref name="T"/>,
+		/// using the standard message format of <c>Invalid type for parameter '<paramref name="argumentName"/>' (expected type, got othertype).</c>
+		/// </summary>
+		/// <param name="argumentName">The name of the argument to show in the error.</param>
+		/// <param name="index">The index of the element on the stack to get the type of.</param>
+		/// <param name="nullable">If <see langword="true"/>, <see langword="nil"/> is allowed.</param>
+		/// <returns></returns>
+		public void AssertIsUnmanaged<T>(string argumentName, int index, bool nullable) where T : unmanaged {
+			lock (_stateLock) {
+				if (nullable && IsNil(index)) return;
+
+				Type? actual = null;
+				if (IsUserData(index)) {
+					int tag = GetUserdataTag(index);
+					actual = LuauTypeToIDBinding.GetTypeByTag(tag);
+				} else if (IsLightUserData(index)) {
+					int tag = GetLightUserdataTag(index);
+					actual = LuauTypeToIDBinding.GetTypeByTag(tag);
+				}
+				if (actual == typeof(T)) return;
+				throw new ArgumentException(string.Format(INVALID_TYPE_FORMAT, argumentName, typeof(T).Name, nullable ? OR_NIL : EMPTY, RichTypeNameOf(index)));
+			}
+		}
 
 		#endregion
 
@@ -1871,6 +2175,26 @@ namespace Luau {
 				byte[] buffer = new byte[length];
 				Buffer.MemoryCopy(memory, Unsafe.AsPointer(ref MemoryMarshal.GetArrayDataReference(buffer)), buffer.Length, checked((long)length));
 				return buffer;
+			}
+		}
+
+		/// <summary>
+		/// Try to read the the stack value at the provided <paramref name="index"/> as a <see cref="Vector4"/>.
+		/// Returns <see langword="default"/> if the value is not a vector.
+		/// </summary>
+		/// <param name="index"></param>
+		/// <returns></returns>
+		public Vector4 ToVector(int index) {
+			lock (_stateLock) {
+				real_t* memory = NativeBindings.lua_tovector(_state, index);
+				if (memory != null) {
+					if (SUPPORTS_4D_VECTORS) {
+						return Vector4.LoadUnsafe(ref Unsafe.AsRef<float>(memory));
+					} else {
+						return Vector3.LoadUnsafe(ref Unsafe.AsRef<float>(memory)).AsVector4();
+					}
+				}
+				return default;
 			}
 		}
 
@@ -2218,11 +2542,13 @@ namespace Luau {
 
 		#endregion
 
+		#region Metadata
+
 		/// <summary>
 		/// Returns the name of the function at the provided <paramref name="index"/>, or returns <see langword="null"/> if it has no name or the value
 		/// is not a function.
 		/// <para/>
-		/// The maximum function name length is 512 bytes. Lengths beyond this are truncated.
+		/// The maximum function name length is 512 bytes. Lengths beyond this are truncated. This isn't a limitation of Luau, it's one imposed by this API.
 		/// </summary>
 		/// <param name="index">The index of the function on the stack.</param>
 		/// <returns></returns>
@@ -2373,6 +2699,8 @@ namespace Luau {
 			PushNil();
 		}
 
+		#endregion
+
 		/// <summary>
 		/// A custom version of <see cref="ToString(int)"/> that has unique behavior for non-string types,
 		/// like functions and C# type references.
@@ -2381,78 +2709,67 @@ namespace Luau {
 		/// <param name="useMetamethod">If true, the <c>__tostring</c> metamethod is used.</param>
 		/// <returns></returns>
 		public string ToStringRich(int index, bool useMetamethod) {
-			int top = GetTop();
-			int t = 0;
-			try {
-				index = ToAbsStackIndex(index);
-				if (IsNil(index)) {
-					return "nil";
-				}
-
-				LuauType type = TypeOf(index);
-				string typeName = TypeNameOf(type);
-				t = GetTop();
-				if (GetMetatableField(index, "__type")) {
-					typeName = ToString(-1) ?? typeName;
-					Pop();
-					t = GetTop();
-				}
-
-				string? stringRepresentation = null;
-				t = GetTop();
-				if (GetMetatableField(index, "__typetag")) {
-					// C# Type:
-					int typeID = (int)ToInteger(-1);
-					Pop();
-					t = GetTop();
-
-					GetClassTableForType(typeID);
-					GetTypeDeclarationOf(index);
-
-					t = GetTop();
-					if (RawEqual(-1, -2)) {
-						stringRepresentation = typeName ?? "<no type name???>";
-						typeName = "C# Type";
-					} else {
-						// ?????
-						Debugger.Break();
-						string? a = TypeOf(index).ToString();
-						string? b = TypeOf(-1).ToString();
+			lock (_stateLock) {
+				int top = GetTop();
+				try {
+					index = ToAbsStackIndex(index);
+					if (IsNil(index)) {
+						return "nil";
 					}
-					Pop(2);
-					t = GetTop();
 
-				} else {
-					if (type == LuauType.Function) {
-						void* ptr = ToPointer(index);
-						string? functionName = GetFunctionName(index);
-						if (functionName != null && MethodCallAdapter.TryGetCSFunctionFromName(functionName, out (MethodBase? originalCSharp, SafeLuauCFunction adapter) result)) {
-							if (result.originalCSharp != null) {
-								stringRepresentation = $"C# Method :: {result.originalCSharp.DeclaringType?.Name ?? "<?>"}::{result.originalCSharp.Name} @ 0x{((nint)ptr):X16}";
+					LuauType type = TypeOf(index);
+					string typeName = TypeNameOf(type);
+					if (GetMetatableField(index, "__type")) {
+						typeName = ToString(-1) ?? typeName;
+						Pop();
+					}
+
+					string? stringRepresentation = null;
+					if (GetMetatableField(index, "__typetag")) {
+						// C# Type:
+						int typeID = (int)ToInteger(-1);
+						Pop();
+
+						GetClassTableForType(typeID);
+						GetTypeDeclarationOf(index);
+
+						if (RawEqual(-1, -2)) {
+							stringRepresentation = typeName ?? "<? ERROR ?>";
+							typeName = "C# Type";
+						} else {
+							stringRepresentation = "<? CRITICAL ERROR; TYPE TAG MISMATCH ?>";
+							typeName = "<? CRITICAL ERROR; TYPE TAG MISMATCH ?>";
+						}
+						Pop(2);
+
+					} else {
+						if (type == LuauType.Function) {
+							void* ptr = ToPointer(index);
+							string? functionName = GetFunctionName(index);
+							if (functionName != null && MethodCallAdapter.TryGetCSFunctionFromName(functionName, out (MethodBase? originalCSharp, SafeLuauCFunction adapter) result)) {
+								if (result.originalCSharp != null) {
+									stringRepresentation = $"C# Method :: {result.originalCSharp.DeclaringType?.Name ?? "<?>"}::{result.originalCSharp.Name} @ 0x{((nint)ptr):X16}";
+								} else {
+									stringRepresentation = $"Synthetic Method :: {result.adapter.Method.Name} @ 0x{((nint)ptr):X16}";
+								}
 							} else {
-								stringRepresentation = $"Synthetic Method :: {result.adapter.Method.Name} @ 0x{((nint)ptr):X16}";
+								if (ptr == null) {
+									stringRepresentation = $"Lua Function :: {functionName ?? "<debugging information not available>"} @ 0x{((nint)ptr):X16}";
+								} else {
+									stringRepresentation = $"Unknown Function :: <? ERROR ?> @ 0x{((nint)ptr):X16}";
+								}
 							}
 						} else {
-							if (ptr == null) {
-								stringRepresentation = $"Lua Function :: {functionName ?? "<debugging information not available>"} @ 0x{((nint)ptr):X16}";
-							} else {
-								stringRepresentation = $"Unknown Function :: <? ERROR ?> @ 0x{((nint)ptr):X16}";
+							void* ptr = ToPointer(index);
+							if (type == LuauType.Userdata || type == LuauType.LightUserdata || type == LuauType.Thread || type == LuauType.Buffer || type == LuauType.Table) {
+								stringRepresentation = $"{type} at 0x{((nint)ptr):X16}";
 							}
 						}
-					} else {
-						void* ptr = ToPointer(index);
-						if (type == LuauType.Userdata || type == LuauType.LightUserdata || type == LuauType.Thread || type == LuauType.Buffer || type == LuauType.Table) {
-							stringRepresentation = $"{type} at 0x{((nint)ptr):X16}";
-						}
 					}
-				}
-				stringRepresentation ??= ToString(index, useMetamethod);
-				return $"{typeName} :: {stringRepresentation ?? "<?>"}";
-			} finally {
-				int topNow = GetTop();
-				if (topNow != top) {
-					// Congratulations. You have modified the stack. Dumbass.
-					Debugger.Break();
+					stringRepresentation ??= ToString(index, useMetamethod);
+					return $"{typeName} :: {stringRepresentation ?? "<?>"}";
+				} finally {
+					SetTop(top); // Reset the stack state in case something shits the bed mid-edit.
 				}
 			}
 		}
@@ -2479,9 +2796,8 @@ namespace Luau {
 		/// <param name="message">The message to send to Lua.</param>
 		/// <returns></returns>
 		public int Error(string message) {
-			lock (_stateLock) {
-				return NativeBindings.luaL_errorL(_state, message);
-			}
+			// No locking necessary here (it may deadlock other threads)
+			return NativeBindings.luaL_errorL(_state, message);
 		}
 
 		/// <summary>
@@ -2490,6 +2806,7 @@ namespace Luau {
 		/// <param name="message"></param>
 		/// <returns></returns>
 		public int RichError(string message) {
+			// No locking necessary here (it may deadlock other threads)
 			string? trace = DebugTrace();
 			if (trace != null) {
 				GD.PrintErr($"[ERROR]: {message}\n{trace}");
@@ -2665,10 +2982,30 @@ namespace Luau {
 
 		#endregion
 
+		/// <summary>
+		/// Used to increment the reference count of this state, preventing it from being destroyed. Use <see cref="DecrementRefCount"/>
+		/// when you are done with it.
+		/// <para/>
+		/// Only use this if you know exactly what you are doing and know that you need to use it (you probably don't).
+		/// </summary>
+		public void IncreaseRefCount() {
+			lock (_stateLock) {
+				GetThreadData_NoLock().Initialize();
+			}
+		}
+
+		/// <summary>
+		/// Used to decrement the reference count of this state, destroying it if no more references exist to it.
+		/// <para/>
+		/// Only use this if you know exactly what you are doing and know that you need to use it (you probably don't).
+		/// </summary>
+		public void DecrementRefCount() => Dispose(true);
+
 		private void Dispose(bool disposing) {
 			lock (_stateLock) {
 				LuauCustomThreadData data = GetThreadData();
 				if (data.Destroy()) {
+					GC.SuppressFinalize(this);
 					NativeBindings.lua_close(_state);
 					_state = null;
 				}
@@ -2676,13 +3013,14 @@ namespace Luau {
 		}
 
 		/// <summary>
-		/// Destroys this <see cref="LuauState"/>. If this is the last known reference to the state, the underlying
+		/// Decrements the reference count on this this <see cref="LuauState"/>. If this is the last known reference to the state, the underlying
 		/// C++ object will be freed from memory as well.
 		/// </summary>
-		public void Dispose() {
-			GC.SuppressFinalize(this);
+		void IDisposable.Dispose() {
 			Dispose(true);
 		}
+
+		private void DisposeExtern() => Dispose(true);
 
 		/// <inheritdoc/>
 		public override bool Equals(object? obj) => obj is LuauState other && Equals(other);

@@ -11,26 +11,31 @@ namespace Luau.API.Types {
 	/// <strong>Note:</strong> Using this function requires manual interaction with the Luau stack; there is no way to wrap it into
 	/// a C# delegate at this time (such an implementation would impose significant performance drawbacks).
 	/// <para/>
-	/// <strong>Note:</strong> When used as a method parameter, a function must be defined. This struct must be made nullable
+	/// When used as a method parameter, a function must be defined. This struct must be made nullable
 	/// in order to allow <see langword="nil"/> to be passed. In essence, a non-nullable <see cref="LuauFunctionHandle"/> parameter
 	/// will never be <see langword="nil"/>.
+	/// <para/>
+	/// <strong>YOU MUST TRACK THIS REFERENCE, OR ELSE IT WILL LEAK MEMORY.</strong> When storing it as a field in a class, for instance,
+	/// it should implement the <see cref="IDisposable"/> pattern or have a finalizer which calls <see cref="Dispose"/> on this
+	/// handle. While valid, this will keep the <see cref="State"/> alive, so not only will the function itself leak, but so will the entire
+	/// Luau state. You have been warned!
 	/// </summary>
-	public readonly struct LuauFunctionHandle {
+	public struct LuauFunctionHandle : IDisposable {
 
-		private readonly int _ref;
+		private int _ref;
 
-		private readonly LuauState _state;
+		private LuauState? _state;
 
 		/// <summary>
 		/// The <see cref="LuauState"/> that owns this function.
 		/// </summary>
-		public readonly LuauState State => _state;
+		public readonly LuauState? State => _state;
 
 		/// <summary>
 		/// Returns <see langword="true"/> if this <see cref="LuauFunctionHandle"/> is valid, which means its state is alive,
 		/// and the reference is not nil.
 		/// </summary>
-		public readonly bool IsValid => _state.IsLive && _ref != 0;
+		public readonly bool IsValid => _state != null && _state.IsLive && _ref != 0;
 
 		/// <summary>
 		/// Creates a new <see cref="LuauFunctionHandle"/> referencing the provided value at <paramref name="index"/> on the given
@@ -43,6 +48,7 @@ namespace Luau.API.Types {
 				state.PushValue(index);
 				_state = state;
 				_ref = state.Ref();
+				state.IncreaseRefCount();
 			} else {
 				throw new ArgumentException($"Stack index {index} in state {state} is not a function.");
 			}
@@ -58,7 +64,8 @@ namespace Luau.API.Types {
 		/// will use the state that this function was registered to.
 		/// </summary>
 		/// <param name="state">Optionally, a separate <see cref="LuauState"/> thread to copy the function to, to pass the function between threads.</param>
-		public void PushToStack(LuauState? state = null) {
+		public readonly void PushToStack(LuauState? state = null) {
+			ObjectDisposedException.ThrowIf(_state == null, this);
 			if (!IsValid) {
 				throw new InvalidOperationException("This function's parent state has been destroyed, or it is a nil reference.");
 			}
@@ -74,10 +81,22 @@ namespace Luau.API.Types {
 
 		/// <summary>
 		/// Removes the reference of this <see cref="LuauFunctionHandle"/> from the <see cref="LuauState"/>, allowing it to be garbage collected.
+		/// This also sets the <see cref="State"/> to <see langword="null"/>
 		/// </summary>
-		internal void Unreference() {
-			_state.Unref(_ref);
+		public void Dispose() {
+			ObjectDisposedException.ThrowIf(_state == null, this);
+			LuauState state = _state;
+			state.EnterLock();
+			try {
+				state.Unref(_ref);
+				state.DecrementRefCount();
+				if (!state.IsLive) {
+					_state = null!;
+					_ref = LuauState.LUA_REFNIL;
+				}
+			} finally {
+				state.ExitLock();
+			}
 		}
-
 	}
 }

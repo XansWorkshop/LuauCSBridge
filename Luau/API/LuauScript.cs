@@ -88,7 +88,7 @@ namespace Luau.API {
 		}
 
 		private void Dispose(bool disposing) {
-			_state.Dispose();
+			((IDisposable)_state).Dispose();
 		}
 	}
 }

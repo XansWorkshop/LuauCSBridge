@@ -2,7 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Numerics;
 using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics;
 using System.Text;
 
 using Godot;
@@ -36,6 +38,8 @@ namespace Luau {
 					return value + 5
 				end
 				cls:SetCallback(RunTest)
+				cls:VectorMethod(vector.create(1, 2, 3, 4))
+				cls:VectorMethodSIMD(vector.create(1, 2, 3, 4))
 				return cls;
 				"
 			);
@@ -73,6 +77,16 @@ namespace Luau {
 			[LuauMethod]
 			public void SetCallback(LuauFunctionHandle f) {
 				_handle = f;
+			}
+
+			[LuauMethod]
+			public void VectorMethod(Vector4 v) {
+				GD.Print(v.ToString());
+			}
+
+			[LuauMethod]
+			public void VectorMethodSIMD(Vector128<float> v) {
+				GD.Print(v.ToString());
 			}
 
 			public void InvokeCallback(int value) {

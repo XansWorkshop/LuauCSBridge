@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Numerics;
 using System.Reflection;
+using System.Runtime.Intrinsics;
 using System.Text;
 
 using Luau.API.Types;
@@ -158,8 +160,12 @@ namespace Luau.API {
 						if (!IsLuaCompatibleType(genericArgument, allowValueTuple)) return false;
 					}
 					return true;
+				} else if (type == typeof(Vector128<float>)) {
+					return true;
 				}
 			} else if (type == typeof(LuauFunctionHandle)) {
+				return true;
+			} else if (type == typeof(Vector4)) {
 				return true;
 			}
 			if (type.IsGenericType) return false;

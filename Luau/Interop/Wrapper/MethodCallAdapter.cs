@@ -10,10 +10,12 @@ using System.Diagnostics.Metrics;
 using System.IO;
 using System.Linq;
 using System.Linq.Expressions;
+using System.Numerics;
 using System.Reflection;
 using System.Reflection.Emit;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics;
 using System.Runtime.Loader;
 using System.Text;
 using System.Xml.Linq;
@@ -170,6 +172,11 @@ namespace Luau.Interop.Wrapper {
 		/// A reference to the <see cref="LuauState.ToLightUserdataTagged(int, int)"/> method.
 		/// </summary>
 		private static readonly MethodInfo LUAU_STATE_TO_LIGHT_USERDATA_TAGGED;
+
+		/// <summary>
+		/// A reference to the <see cref="LuauState.ToVector(int)"/> method.
+		/// </summary>
+		private static readonly MethodInfo LUAU_STATE_TO_VECTOR;
 
 		/// <summary>
 		/// A reference to the <see cref="LuauState.GetUserdataTag(int)"/> method.
@@ -524,6 +531,7 @@ namespace Luau.Interop.Wrapper {
 			LUAU_STATE_TO_NUMBER = typeof(LuauState).GetMethod(nameof(LuauState.ToNumber))!;
 			LUAU_STATE_TO_STRING = typeof(LuauState).GetMethod(nameof(LuauState.ToString), [typeof(int)])!;
 			LUAU_STATE_TO_BOOLEAN = typeof(LuauState).GetMethod(nameof(LuauState.ToBoolean))!;
+			LUAU_STATE_TO_VECTOR = typeof(LuauState).GetMethod(nameof(LuauState.ToVector))!;
 			LUAU_STATE_GET_USERDATA_TAG = typeof(LuauState).GetMethod(nameof(LuauState.GetUserdataTag))!;
 			LUAU_STATE_GET_LIGHT_USERDATA_TAG = typeof(LuauState).GetMethod(nameof(LuauState.GetLightUserdataTag))!;
 			LUAU_STATE_ERROR = typeof(LuauState).GetMethod(nameof(LuauState.Error))!;
@@ -567,7 +575,7 @@ namespace Luau.Interop.Wrapper {
 			LUAU_STATE_INSERT = typeof(LuauState).GetMethod(nameof(LuauState.Insert))!;
 			LUAU_STATE_REPLACE = typeof(LuauState).GetMethod(nameof(LuauState.Replace))!;
 			LUAU_STATE_REMOVE = typeof(LuauState).GetMethod(nameof(LuauState.Remove))!;
-			LUAU_STATE_DISPOSE = typeof(LuauState).GetMethod(nameof(LuauState.Dispose))!;
+			LUAU_STATE_DISPOSE = typeof(LuauState).GetMethod("DisposeExtern", BindingFlags.Instance | BindingFlags.NonPublic)!;
 
 			LUAU_STATE_ENTER_LOCK = typeof(LuauState).GetMethod(nameof(LuauState.EnterLock), BindingFlags.Instance | BindingFlags.NonPublic)!;
 			LUAU_STATE_EXIT_LOCK = typeof(LuauState).GetMethod(nameof(LuauState.ExitLock), BindingFlags.Instance | BindingFlags.NonPublic)!;
@@ -994,6 +1002,19 @@ namespace Luau.Interop.Wrapper {
 						il.Emit(OpCodes.Ldloc, stateLocal);
 						il.Emit(OpCodes.Ldc_I4, -1);
 						il.Emit(OpCodes.Newobj, CTOR_LUAU_FUNCTION_HANDLE);
+
+						EmitStoreNullable(il, parameterType, thisParameterLocal, isNullable);
+
+					} else if (parameterType == typeof(Vector4) || parameterType == typeof(Vector128<float>)) {
+						// TODO: Allow table?
+						EmitValidateLuaTypeSub(il, endOfExceptionBlock, returnedValueCount, parameterInfo, stateLocal, luauTypeLocal, isNullable || hasDefaultValue, "vector", [LuauType.Vector]);
+						EmitNullableAndDefaultHandler(il, luauTypeLocal, thisParameterLocal, parameterType, isNullable, hasDefaultValue, parameterInfo.DefaultValue, nextIteration);
+
+						// Make a reference to the function.
+						// It does all the hard work of getting the reference and stuff.
+						il.Emit(OpCodes.Ldloc, stateLocal);
+						il.Emit(OpCodes.Ldc_I4, -1);
+						il.Emit(OpCodes.Call, LUAU_STATE_TO_VECTOR);
 
 						EmitStoreNullable(il, parameterType, thisParameterLocal, isNullable);
 
@@ -2140,7 +2161,7 @@ namespace Luau.Interop.Wrapper {
 			il.Emit(OpCodes.Ldloc, stateLocal);
 			il.Emit(OpCodes.Ldloc, luauTypeLocal);
 			il.Emit(OpCodes.Call, LUAU_STATE_TYPE_NAME_OF);
-			il.Emit(OpCodes.Ldstr, ")");
+			il.Emit(OpCodes.Ldstr, ").");
 			il.Emit(OpCodes.Call, STRING_CONCAT_3);
 			il.Emit(OpCodes.Call, ERROR_DEBUG);
 
