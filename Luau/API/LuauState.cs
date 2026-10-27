@@ -923,16 +923,6 @@ namespace Luau {
 		}
 
 		/// <summary>
-		/// Pushes the provided <see cref="Quaternion"/> value onto the Luau stack.
-		/// </summary>
-		/// <param name="quaternion">The quaternion to push onto the stack.</param>
-		public void PushVector(Quaternion quaternion) {
-			lock (_stateLock) {
-				NativeBindings.lua_pushvector(_state, quaternion.X, quaternion.Y, quaternion.Z, quaternion.W);
-			}
-		}
-
-		/// <summary>
 		/// Pushes the provided <see cref="Vector128{T}"/> value onto the Luau stack.
 		/// </summary>
 		/// <param name="vector">The vector to push onto the stack.</param>

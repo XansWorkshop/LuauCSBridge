@@ -244,6 +244,16 @@ namespace Luau.Interop.Wrapper {
 		private static readonly MethodInfo LUAU_STATE_PUSH_CONSTRUCTOR_INFO;
 
 		/// <summary>
+		/// A reference to the <see cref="LuauState.PushVector(Vector4)"/> method.
+		/// </summary>
+		private static readonly MethodInfo LUAU_STATE_PUSH_VECTOR4;
+
+		/// <summary>
+		/// A reference to the <see cref="LuauState.PushVector(Vector128{float})"/> method.
+		/// </summary>
+		private static readonly MethodInfo LUAU_STATE_PUSH_VECTOR128F;
+
+		/// <summary>
 		/// A reference to the <see cref="LuauState.PCall(int, int)"/> method.
 		/// </summary>
 		private static readonly MethodInfo LUAU_STATE_PCALL;
@@ -568,6 +578,8 @@ namespace Luau.Interop.Wrapper {
 			LUAU_STATE_PUSH_DELEGATE = typeof(LuauState).GetMethod(nameof(LuauState.PushCSFunction), [typeof(Delegate)])!;
 			LUAU_STATE_PUSH_METHOD_INFO = typeof(LuauState).GetMethod(nameof(LuauState.PushCSFunction), [typeof(MethodInfo)])!;
 			LUAU_STATE_PUSH_CONSTRUCTOR_INFO = typeof(LuauState).GetMethod(nameof(LuauState.PushCSFunction), [typeof(ConstructorInfo)])!;
+			LUAU_STATE_PUSH_VECTOR4 = typeof(LuauState).GetMethod(nameof(LuauState.PushVector), [typeof(Vector4)])!;
+			LUAU_STATE_PUSH_VECTOR128F = typeof(LuauState).GetMethod(nameof(LuauState.PushVector), [typeof(Vector128<float>)])!;
 
 			LUAU_STATE_PCALL = typeof(LuauState).GetMethod(nameof(LuauState.PCall))!;
 			LUAU_STATE_PUSH_VALUE = typeof(LuauState).GetMethod(nameof(LuauState.PushValue))!;
@@ -1996,6 +2008,12 @@ namespace Luau.Interop.Wrapper {
 
 			} else if (currentReturnValueType.IsAssignableTo(typeof(ConstructorInfo))) {
 				il.Emit(OpCodes.Call, LUAU_STATE_PUSH_CONSTRUCTOR_INFO);
+
+			} else if (currentReturnValueType == typeof(Vector4)) {
+				il.Emit(OpCodes.Call, LUAU_STATE_PUSH_VECTOR4);
+
+			} else if (currentReturnValueType == typeof(Vector128<float>)) {
+				il.Emit(OpCodes.Call, LUAU_STATE_PUSH_VECTOR128F);
 
 			} else {
 				il.Emit(OpCodes.Call, LUAU_STATE_PUSH_MANAGED.MakeGenericMethod(currentReturnValueType));
