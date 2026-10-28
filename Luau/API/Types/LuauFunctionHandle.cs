@@ -1,41 +1,51 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
+using System.Reflection;
 using System.Text;
+
+using Godot;
+
+using Luau.Interop.Wrapper;
 
 namespace Luau.API.Types {
 
 	/// <summary>
-	/// Represents a Luau function on the stack. There is no way to represent a Luau function outside of the Luau VM, so
-	/// this object instead tracks a reference registered to its state.
+	/// Represents a Luau function. Note that unlike other Luau objects, there is no data type in C# that can represent a function as
+	/// declared by the Luau VM. For this reason, this is instead a handle, which keeps a reference to the <see cref="LuauState"/> that
+	/// declared the function, as well as a reference to the function itself.
 	/// <para/>
-	/// <strong>Note:</strong> Using this function requires manual interaction with the Luau stack; there is no way to wrap it into
+	/// <strong>Note:</strong> Using the represented function requires manual interaction with the Luau stack; there is no way to wrap it into
 	/// a C# delegate at this time (such an implementation would impose significant performance drawbacks).
 	/// <para/>
-	/// When used as a method parameter, a function must be defined. This struct must be made nullable
-	/// in order to allow <see langword="nil"/> to be passed. In essence, a non-nullable <see cref="LuauFunctionHandle"/> parameter
-	/// will never be <see langword="nil"/>.
+	/// Disposing of this instance will free the reference to the function and to the <see cref="LuauState"/>. If this was the last thing
+	/// keeping the <see cref="LuauState"/> alive, it may allow the state to be closed.
 	/// <para/>
-	/// <strong>YOU MUST TRACK THIS REFERENCE, OR ELSE IT WILL LEAK MEMORY.</strong> When storing it as a field in a class, for instance,
-	/// it should implement the <see cref="IDisposable"/> pattern or have a finalizer which calls <see cref="Dispose"/> on this
-	/// handle. While valid, this will keep the <see cref="State"/> alive, so not only will the function itself leak, but so will the entire
-	/// Luau state. You have been warned!
+	/// <strong>Note:</strong> Equality with <see cref="LuauFunctionHandle"/> will check if the function reference is equal. If a function
+	/// has been disposed, it is equal to nothing, not even itself, similarly to <see cref="float.NaN"/> (with the notable exception of equality
+	/// with <see langword="null"/> by reference still being correct).
 	/// </summary>
-	public struct LuauFunctionHandle : IDisposable {
+	public sealed class LuauFunctionHandle : IDisposable, IEquatable<LuauFunctionHandle> {
 
 		private int _ref;
 
 		private LuauState? _state;
 
+		private readonly string _name;
+
+		private readonly int _hash;
+
 		/// <summary>
 		/// The <see cref="LuauState"/> that owns this function.
 		/// </summary>
-		public readonly LuauState? State => _state;
+		public LuauState? State => _state;
 
 		/// <summary>
 		/// Returns <see langword="true"/> if this <see cref="LuauFunctionHandle"/> is valid, which means its state is alive,
 		/// and the reference is not nil.
 		/// </summary>
-		public readonly bool IsValid => _state != null && _state.IsLive && _ref != 0;
+		[MemberNotNullWhen(true, nameof(State))]
+		public bool IsValid => _state != null && _state.IsLive && _ref != 0;
 
 		/// <summary>
 		/// Creates a new <see cref="LuauFunctionHandle"/> referencing the provided value at <paramref name="index"/> on the given
@@ -44,15 +54,24 @@ namespace Luau.API.Types {
 		/// <param name="state">The state which has the function to store.</param>
 		/// <param name="index">The stack index that the function lives on in this state.</param>
 		internal LuauFunctionHandle(LuauState state, int index) {
-			if (state.IsFunction(index)) {
-				state.PushValue(index);
-				_state = state;
-				_ref = state.Ref();
-				state.IncreaseRefCount();
-			} else {
-				throw new ArgumentException($"Stack index {index} in state {state} is not a function.");
+			state.EnterLock();
+			try {
+				if (state.IsFunction(index)) {
+					state.PushValue(index);
+					_ref = state.Ref();
+
+					_name = state.GetFunctionName(index) ?? "<anonymous function>";
+					_hash = HashCode.Combine(state.GetHashCode(), _ref);
+					_state = state;
+					state.IncreaseRefCount();
+				} else {
+					throw new ArgumentException($"Stack index {index} in state {state} is not a function.");
+				}
+			} finally {
+				state.ExitLock();
 			}
 		}
+		~LuauFunctionHandle() => Dispose(false);
 
 		/// <summary>
 		/// Pushes this <see cref="LuauFunctionHandle"/> onto the stack of the provided <paramref name="state"/>.
@@ -64,7 +83,7 @@ namespace Luau.API.Types {
 		/// will use the state that this function was registered to.
 		/// </summary>
 		/// <param name="state">Optionally, a separate <see cref="LuauState"/> thread to copy the function to, to pass the function between threads.</param>
-		public readonly void PushToStack(LuauState? state = null) {
+		public void PushToStack(LuauState? state = null) {
 			ObjectDisposedException.ThrowIf(_state == null, this);
 			if (!IsValid) {
 				throw new InvalidOperationException("This function's parent state has been destroyed, or it is a nil reference.");
@@ -84,6 +103,11 @@ namespace Luau.API.Types {
 		/// This also sets the <see cref="State"/> to <see langword="null"/>
 		/// </summary>
 		public void Dispose() {
+			GC.SuppressFinalize(this);
+			Dispose(true);
+		}
+
+		private void Dispose(bool disposing) {
 			ObjectDisposedException.ThrowIf(_state == null, this);
 			LuauState state = _state;
 			state.EnterLock();
@@ -98,5 +122,42 @@ namespace Luau.API.Types {
 				state.ExitLock();
 			}
 		}
+
+		/// <inheritdoc/>
+		public override bool Equals(object? obj) => Equals(obj as LuauFunctionHandle);
+
+		/// <inheritdoc/>
+		public override int GetHashCode() => _hash;
+
+		/// <inheritdoc/>
+		public override string ToString() => _name;
+
+		/// <inheritdoc/>
+		public bool Equals(LuauFunctionHandle? other) {
+			if (other is null) return false;
+			if (_state != other._state) return false;
+			if (_state == null) return false; // A destroyed function is never equal to anything.
+			_state.EnterLock();
+			try {
+				_state.CheckStack(2);
+				_state.GetRef(_ref);
+				_state.GetRef(other._ref);
+				bool equal = _state.RawEqual(-1, -2);
+				_state.Pop(2);
+				return equal;
+			} finally {
+				_state.ExitLock();
+			}
+		}
+
+		/// <nodoc/>
+		public static bool operator ==(LuauFunctionHandle? left, LuauFunctionHandle? right) {
+			if (left is null && right is null) return true;
+			if (left is null || right is null) return false;
+			return left.Equals(right);
+		}
+
+		/// <nodoc/>
+		public static bool operator !=(LuauFunctionHandle? left, LuauFunctionHandle? right) => !(left == right);
 	}
 }
