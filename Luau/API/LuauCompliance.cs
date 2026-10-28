@@ -165,7 +165,7 @@ namespace Luau.API {
 				}
 			} else if (type == typeof(LuauFunctionHandle)) {
 				return true;
-			} else if (type == typeof(Vector4)) {
+			} else if (type == typeof(Vector4) || type == typeof(Vector3) || type == typeof(Vector2)) {
 				return true;
 			}
 			if (type.IsGenericType) return false;

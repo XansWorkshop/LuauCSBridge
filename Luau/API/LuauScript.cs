@@ -28,7 +28,8 @@ namespace Luau.API {
 		/// </summary>
 		/// <param name="name">The name of this source. Used to identify it in logs. This name can be prefixed, see <see cref="LuauState.Load(string, ReadOnlySpan{byte})"/></param>
 		/// <param name="sourceCode">The Luau source code to load.</param>
-		public LuauScript(string name, string sourceCode) {
+		/// <param name="additionalSetup">When not <see langword="null"/>, this is invoked before the globals are sandboxed.</param>
+		public LuauScript(string name, string sourceCode, Action<LuauState>? additionalSetup) {
 			LuauCompliance.NewObjectCallback?.Invoke(this);
 			ArgumentException.ThrowIfNullOrWhiteSpace(name);
 			_state = new LuauState();
@@ -41,6 +42,7 @@ namespace Luau.API {
 			}
 
 			_state.SetupForCSharpInterop();
+			additionalSetup?.Invoke(_state);
 			_state.SandboxGlobals();
 			_state.CompileAndLoad(name, sourceCode);
 		}
@@ -49,7 +51,8 @@ namespace Luau.API {
 		/// Create a new <see cref="LuauScript"/> from a file. This sets the script's name to the full path of the file.
 		/// </summary>
 		/// <param name="resource">The <c>res://</c> path of the Luau file.</param>
-		public LuauScript(string resource) {
+		/// <param name="additionalSetup">When not <see langword="null"/>, this is invoked before the globals are sandboxed.</param>
+		public LuauScript(string resource, Action<LuauState>? additionalSetup) {
 			LuauCompliance.NewObjectCallback?.Invoke(this);
 			ArgumentException.ThrowIfNullOrWhiteSpace(resource);
 			_state = new LuauState();
@@ -59,6 +62,7 @@ namespace Luau.API {
 			string src = File.ReadAllText(ProjectSettings.GlobalizePath(resource));
 
 			_state.SetupForCSharpInterop();
+			additionalSetup?.Invoke(_state);
 			_state.SandboxGlobals();
 			_state.CompileAndLoad("@" + resource, src);
 		}

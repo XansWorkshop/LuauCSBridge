@@ -17,13 +17,37 @@ namespace Luau {
 		public LuauStatus Status { get; }
 
 		/// <summary>
+		/// The actual message from Luau itself, if it provided one.
+		/// </summary>
+		public string? LuauMessage { get; }
+
+		/// <summary>
 		/// If present, this is the stack trace of the error as Luau sees it. May be <see langword="null"/>.
 		/// </summary>
 		public string? LuauStackTrace { get; }
 
+		/// <summary>
+		/// Helper method to assemble the exception's message.
+		/// </summary>
+		/// <param name="luauMsg">The message sent by Luau, if it sent one.</param>
+		/// <param name="luauTrace">The debug trace sent by Luau, if it sent one.</param>
+		/// <returns></returns>
+		private static string AssembleRealMessage(string? luauMsg, string? luauTrace) {
+			if (luauMsg != null && luauTrace != null) {
+				return $"{luauMsg.Trim()}\n{luauTrace.Trim()}";
+			} else if (luauMsg == null && luauTrace != null) {
+				return $"An error has occurred.\n{luauTrace.Trim()}";
+			} else if (luauMsg != null && luauTrace == null) {
+				return luauMsg.Trim();
+			} else {
+				return "An error has occurred in Luau.";
+			}
+		}
+
 		/// <inheritdoc cref="LuauStatusException"/>
-		public LuauStatusException(LuauStatus status, string? message, string? trace) : base(message) {
+		public LuauStatusException(LuauStatus status, string? message, string? trace) : base(AssembleRealMessage(message, trace)) {
 			Status = status;
+			LuauMessage = message;
 			LuauStackTrace = trace;
 		}
 

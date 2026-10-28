@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Numerics;
 using System.Runtime.InteropServices;
@@ -31,35 +32,56 @@ namespace Luau {
 
 		public override unsafe void _Ready() {
 
+			LuauEvent evt = new LuauEvent("The Event");
+
 			LuauScript script = new LuauScript("@LuauScript.luau",
 				@"
-				local cls = ManagedClass.new()
-				local function RunTest(value: number): number
-					return value + 5
+				event:Connect(function (a, b, c)
+					print(a)
+					print(b)
+					print(c)
+				end)
+				local function NamedFunction(a, b, c)
 				end
-				cls:SetCallback(RunTest)
-				cls:VectorMethod(vector.create(1, 2, 3, 4))
-				cls:VectorMethodSIMD(vector.create(1, 2, 3, 4))
-				return cls;
-				"
+				local function DoOtherThing()
+					error('lol')
+				end
+				local function DoThing()
+					DoOtherThing()
+				end
+				event:Connect(function() DoThing() end)
+				event:Connect(NamedFunction)
+				",
+				delegate (LuauState state) {
+					state.PushManaged(evt);
+					state.SetGlobal("event");
+					state.PushCSFunction(ManagedClass.SomeOtherConnection);
+					LuauFunctionHandle function = state.ToFunction(-1)!;
+					state.Pop();
+
+					evt.Connect(function);
+				}
 			);
 
-
 			if (script.Execute() == LuauStatus.OK) {
-				ManagedClass luaInstance = script.State.ToManaged<ManagedClass>(-1)!;
-				luaInstance.InvokeCallback(10);
+				try {
+					evt.Invoke(script.State, static delegate (LuauState state, object? data) {
+						state.PushNumber(1);
+						state.PushNumber(2);
+						state.PushNumber(3);
+					});
+				} catch (AggregateException) { }
 			}
 		}
 
 
 		[ExposeToLuau]
-		struct UnmanagedStruct {
-			public int a;
-			public int b;
-		}
-
-		[ExposeToLuau]
 		public class ManagedClass {
+
+			[LuauMethod]
+			public static void SomeOtherConnection(int a, int b, int c) {
+				GD.Print(a + b + c);
+			}
 
 			[LuauProperty]
 			public string MyProperty { get; set; } = "Some Default Value";
@@ -67,7 +89,7 @@ namespace Luau {
 			[LuauProperty]
 			public static string MyStaticProperty { get; set; } = "Some Static Default Value";
 
-			private LuauFunctionHandle _handle;
+			private LuauFunctionHandle? _handle;
 
 			[LuauMethod]
 			public void SomeInstanceMethod(int value) {
@@ -75,7 +97,8 @@ namespace Luau {
 			}
 
 			[LuauMethod]
-			public void SetCallback(LuauFunctionHandle f) {
+			public void SetCallback([AllowNull] LuauFunctionHandle? f) {
+				ArgumentNullException.ThrowIfNull(f);
 				_handle = f;
 			}
 
@@ -90,7 +113,7 @@ namespace Luau {
 			}
 
 			public void InvokeCallback(int value) {
-				if (_handle.IsValid) {
+				if (_handle != null && _handle.IsValid) {
 					_handle.PushToStack();
 					_handle.State.PushInteger(value);
 					_handle.State.PCall(1, 1);

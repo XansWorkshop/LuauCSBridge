@@ -244,6 +244,16 @@ namespace Luau.Interop.Wrapper {
 		private static readonly MethodInfo LUAU_STATE_PUSH_CONSTRUCTOR_INFO;
 
 		/// <summary>
+		/// A reference to the <see cref="LuauState.PushVector(Vector2)"/> method.
+		/// </summary>
+		private static readonly MethodInfo LUAU_STATE_PUSH_VECTOR2;
+
+		/// <summary>
+		/// A reference to the <see cref="LuauState.PushVector(Vector3)"/> method.
+		/// </summary>
+		private static readonly MethodInfo LUAU_STATE_PUSH_VECTOR3;
+
+		/// <summary>
 		/// A reference to the <see cref="LuauState.PushVector(Vector4)"/> method.
 		/// </summary>
 		private static readonly MethodInfo LUAU_STATE_PUSH_VECTOR4;
@@ -487,6 +497,31 @@ namespace Luau.Interop.Wrapper {
 		/// </summary>
 		private static readonly MethodInfo PRINT_DEBUG;
 
+		/// <summary>
+		/// A reference to the <see cref="Vector.AsVector2(Vector4)"/> method.
+		/// </summary>
+		private static readonly MethodInfo AS_VECTOR2;
+
+		/// <summary>
+		/// A reference to the <see cref="Vector.AsVector3(Vector4)"/> method.
+		/// </summary>
+		private static readonly MethodInfo AS_VECTOR3;
+
+		/// <summary>
+		/// A reference to the <see cref="Vector.AsVector4(Vector2)"/> method.
+		/// </summary>
+		private static readonly MethodInfo FROM_VECTOR2_TO_4;
+
+		/// <summary>
+		/// A reference to the <see cref="Vector.AsVector4(Vector3)"/> method.
+		/// </summary>
+		private static readonly MethodInfo FROM_VECTOR3_TO_4;
+
+		/// <summary>
+		/// A reference to the <see cref="Vector128.AsVector128(Vector4)"/> method.
+		/// </summary>
+		private static readonly MethodInfo AS_VECTOR128F;
+
 		#endregion
 
 		#region Fields
@@ -578,10 +613,12 @@ namespace Luau.Interop.Wrapper {
 			LUAU_STATE_PUSH_DELEGATE = typeof(LuauState).GetMethod(nameof(LuauState.PushCSFunction), [typeof(Delegate)])!;
 			LUAU_STATE_PUSH_METHOD_INFO = typeof(LuauState).GetMethod(nameof(LuauState.PushCSFunction), [typeof(MethodInfo)])!;
 			LUAU_STATE_PUSH_CONSTRUCTOR_INFO = typeof(LuauState).GetMethod(nameof(LuauState.PushCSFunction), [typeof(ConstructorInfo)])!;
+			LUAU_STATE_PUSH_VECTOR2 = typeof(LuauState).GetMethod(nameof(LuauState.PushVector), [typeof(Vector2)])!;
+			LUAU_STATE_PUSH_VECTOR3 = typeof(LuauState).GetMethod(nameof(LuauState.PushVector), [typeof(Vector3)])!;
 			LUAU_STATE_PUSH_VECTOR4 = typeof(LuauState).GetMethod(nameof(LuauState.PushVector), [typeof(Vector4)])!;
 			LUAU_STATE_PUSH_VECTOR128F = typeof(LuauState).GetMethod(nameof(LuauState.PushVector), [typeof(Vector128<float>)])!;
 
-			LUAU_STATE_PCALL = typeof(LuauState).GetMethod(nameof(LuauState.PCall))!;
+			LUAU_STATE_PCALL = typeof(LuauState).GetMethod(nameof(LuauState.PCall), [typeof(int), typeof(int)])!;
 			LUAU_STATE_PUSH_VALUE = typeof(LuauState).GetMethod(nameof(LuauState.PushValue))!;
 			LUAU_STATE_SWAP = typeof(LuauState).GetMethod(nameof(LuauState.Swap))!;
 			LUAU_STATE_INSERT = typeof(LuauState).GetMethod(nameof(LuauState.Insert))!;
@@ -618,6 +655,12 @@ namespace Luau.Interop.Wrapper {
 			USERDATA_HANDLE_TYPE = typeof(UserdataHandle).GetField(nameof(UserdataHandle.type), BindingFlags.NonPublic | BindingFlags.Instance)!;
 			USERDATA_HANDLE_VALUE = typeof(UserdataHandle).GetField(nameof(UserdataHandle.value), BindingFlags.NonPublic | BindingFlags.Instance)!;
 			EXCEPTION_GET_MESSAGE = typeof(Exception).GetProperty(nameof(Exception.Message))!.GetMethod!;
+
+			AS_VECTOR2 = typeof(Vector).GetMethod(nameof(Vector.AsVector2), [typeof(Vector4)])!;
+			AS_VECTOR3 = typeof(Vector).GetMethod(nameof(Vector.AsVector3), [typeof(Vector4)])!;
+			FROM_VECTOR2_TO_4 = typeof(Vector).GetMethod(nameof(Vector.AsVector4), [typeof(Vector2)])!;
+			FROM_VECTOR3_TO_4 = typeof(Vector).GetMethod(nameof(Vector.AsVector4), [typeof(Vector3)])!;
+			AS_VECTOR128F = typeof(Vector128).GetMethod(nameof(Vector128.AsVector128), [typeof(Vector4)])!;
 
 #if LUAU_ALWAYS_PRINT_ERRORS
 			ERROR_DEBUG = typeof(LuauState).GetMethod(nameof(LuauState.RichError))!;
@@ -904,10 +947,12 @@ namespace Luau.Interop.Wrapper {
 					il.Emit(OpCodes.Bge, parameterCountOK);
 					il.Emit(OpCodes.Ldloc, stateLocal);
 					string methodName = method.Name;
+					/*
 					if (isProperty) {
 						// lmao
 						methodName = char.ToUpper(methodName[0]) + "et" + methodName[4..];
 					}
+					*/
 					il.Emit(OpCodes.Ldstr, $"Method '{methodName}' is an instance method and should be called on an instance of {method.DeclaringType!.Name} with a ':' symbol, not a '.' symbol.");
 					il.Emit(OpCodes.Call, ERROR_DEBUG);
 					il.Emit(OpCodes.Stloc, returnedValueCount);
@@ -949,6 +994,14 @@ namespace Luau.Interop.Wrapper {
 					bool isLuauType = LuauTypeToIDBinding.IsLuauCompatibleType(parameterType); //parameterType.GetCustomAttribute<ExposeToLuaAttribute>() != null;
 					bool isUnmanaged = !IsReferenceOrContainsReferences(parameterType);
 					bool hasDefaultValue = parameterInfo.HasDefaultValue;
+					object? parameterDefaultValue = hasDefaultValue ? parameterInfo.DefaultValue : null;
+
+					// New hack:
+					// [AllowNull] needs to allow null.
+					// In this system, we can do it by actually declaring that the parameter has a default value.
+					if (!parameterType.IsValueType && parameterInfo is not ThisParameterInfo && parameterInfo.GetCustomAttribute<AllowNullAttribute>() != null) {
+						hasDefaultValue = true;
+					}
 
 					int luauStackIndex = -(methodParams.Count - i);
 					// Starts at (-methodParams.Length) and ends at (-1)
@@ -964,7 +1017,7 @@ namespace Luau.Interop.Wrapper {
 					bool isFloat = IsPrimitiveFloatType(parameterType, out OpCode floatConversionCode);
 					if (isInteger || isFloat) {
 						EmitValidateLuaTypeSub(il, endOfExceptionBlock, returnedValueCount, parameterInfo, stateLocal, luauTypeLocal, isNullable || hasDefaultValue, "number", [LuauType.Number, LuauType.Integer]);
-						EmitNullableAndDefaultHandler(il, luauTypeLocal, thisParameterLocal, parameterType, isNullable, hasDefaultValue, parameterInfo.DefaultValue, nextIteration);
+						EmitNullableAndDefaultHandler(il, luauTypeLocal, thisParameterLocal, parameterType, isNullable, hasDefaultValue, parameterDefaultValue, nextIteration);
 
 
 						il.Emit(OpCodes.Ldloc, stateLocal);
@@ -980,7 +1033,7 @@ namespace Luau.Interop.Wrapper {
 
 					} else if (parameterType == typeof(bool)) {
 						EmitValidateLuaTypeSub(il, endOfExceptionBlock, returnedValueCount, parameterInfo, stateLocal, luauTypeLocal, isNullable || hasDefaultValue, "boolean", [LuauType.Boolean]);
-						EmitNullableAndDefaultHandler(il, luauTypeLocal, thisParameterLocal, parameterType, isNullable, hasDefaultValue, parameterInfo.DefaultValue, nextIteration);
+						EmitNullableAndDefaultHandler(il, luauTypeLocal, thisParameterLocal, parameterType, isNullable, hasDefaultValue, parameterDefaultValue, nextIteration);
 
 						il.Emit(OpCodes.Ldloc, stateLocal);
 						il.Emit(OpCodes.Ldc_I4, luauStackIndex);
@@ -990,7 +1043,7 @@ namespace Luau.Interop.Wrapper {
 
 					} else if (parameterType == typeof(string) || parameterType == typeof(StringName)) {
 						EmitValidateLuaTypeSub(il, endOfExceptionBlock, returnedValueCount, parameterInfo, stateLocal, luauTypeLocal, isNullable || hasDefaultValue, "string", [LuauType.String]);
-						EmitNullableAndDefaultHandler(il, luauTypeLocal, thisParameterLocal, parameterType, isNullable, hasDefaultValue, parameterInfo.DefaultValue, nextIteration);
+						EmitNullableAndDefaultHandler(il, luauTypeLocal, thisParameterLocal, parameterType, isNullable, hasDefaultValue, parameterDefaultValue, nextIteration);
 
 						il.Emit(OpCodes.Ldloc, stateLocal);
 						il.Emit(OpCodes.Ldc_I4, luauStackIndex);
@@ -1007,7 +1060,7 @@ namespace Luau.Interop.Wrapper {
 
 					} else if (parameterType == typeof(LuauFunctionHandle)) {
 						EmitValidateLuaTypeSub(il, endOfExceptionBlock, returnedValueCount, parameterInfo, stateLocal, luauTypeLocal, isNullable || hasDefaultValue, "function", [LuauType.Function]);
-						EmitNullableAndDefaultHandler(il, luauTypeLocal, thisParameterLocal, parameterType, isNullable, hasDefaultValue, parameterInfo.DefaultValue, nextIteration);
+						EmitNullableAndDefaultHandler(il, luauTypeLocal, thisParameterLocal, parameterType, isNullable, hasDefaultValue, parameterDefaultValue, nextIteration);
 
 						// Make a reference to the function.
 						// It does all the hard work of getting the reference and stuff.
@@ -1017,16 +1070,22 @@ namespace Luau.Interop.Wrapper {
 
 						EmitStoreNullable(il, parameterType, thisParameterLocal, isNullable);
 
-					} else if (parameterType == typeof(Vector4) || parameterType == typeof(Vector128<float>)) {
-						// TODO: Allow table?
+					} else if (parameterType == typeof(Vector4) || parameterType == typeof(Vector3) || parameterType == typeof(Vector2) || parameterType == typeof(Vector128<float>)) {
 						EmitValidateLuaTypeSub(il, endOfExceptionBlock, returnedValueCount, parameterInfo, stateLocal, luauTypeLocal, isNullable || hasDefaultValue, "vector", [LuauType.Vector]);
-						EmitNullableAndDefaultHandler(il, luauTypeLocal, thisParameterLocal, parameterType, isNullable, hasDefaultValue, parameterInfo.DefaultValue, nextIteration);
+						EmitNullableAndDefaultHandler(il, luauTypeLocal, thisParameterLocal, parameterType, isNullable, hasDefaultValue, parameterDefaultValue, nextIteration);
 
 						// Make a reference to the function.
 						// It does all the hard work of getting the reference and stuff.
 						il.Emit(OpCodes.Ldloc, stateLocal);
 						il.Emit(OpCodes.Ldc_I4, -1);
 						il.Emit(OpCodes.Call, LUAU_STATE_TO_VECTOR);
+						if (parameterType == typeof(Vector3)) {
+							il.Emit(OpCodes.Call, AS_VECTOR3);
+						} else if (parameterType == typeof(Vector2)) {
+							il.Emit(OpCodes.Call, AS_VECTOR2);
+						} else if (parameterType == typeof(Vector128<float>)) {
+							il.Emit(OpCodes.Call, AS_VECTOR128F);
+						}
 
 						EmitStoreNullable(il, parameterType, thisParameterLocal, isNullable);
 
@@ -1041,7 +1100,7 @@ namespace Luau.Interop.Wrapper {
 						userdataHandleType ??= il.DeclareLocal(typeof(UserdataType));
 
 						EmitValidateLuaUserdataTypeSub(il, endOfExceptionBlock, returnedValueCount, luauStackIndex, parameterInfo.Name, parameterInfo.ParameterType, stateLocal, luauTypeLocal, userdataTagLocal, userdataCLRTypeLocal, isNullable);
-						EmitNullableAndDefaultHandler(il, luauTypeLocal, thisParameterLocal, parameterType, isNullable, parameterInfo.HasDefaultValue, parameterInfo.DefaultValue, nextIteration);
+						EmitNullableAndDefaultHandler(il, luauTypeLocal, thisParameterLocal, parameterType, isNullable, hasDefaultValue, parameterDefaultValue, nextIteration);
 
 						il.Emit(OpCodes.Ldloc, stateLocal);
 						il.Emit(OpCodes.Ldc_I4, luauStackIndex);
@@ -1830,6 +1889,10 @@ namespace Luau.Interop.Wrapper {
 
 				if (hasDefaultValue) {
 					// There is a default value in the C# signature. Let's load it.
+					if (parameterDefaultValue == DBNull.Value) {
+						// dbnull is used when the parameter doesn't actually have a default value and we are just spoofing it.
+						il.Emit(OpCodes.Ldnull);
+					}
 
 					Type? storedParameterType = parameterDefaultValue?.GetType();
 					if (isNullable && storedParameterType != null && storedParameterType.IsConstructedGenericType && storedParameterType.GetGenericTypeDefinition() == typeof(Nullable<>)) {
@@ -2008,6 +2071,14 @@ namespace Luau.Interop.Wrapper {
 
 			} else if (currentReturnValueType.IsAssignableTo(typeof(ConstructorInfo))) {
 				il.Emit(OpCodes.Call, LUAU_STATE_PUSH_CONSTRUCTOR_INFO);
+
+			} else if (currentReturnValueType == typeof(Vector2)) {
+				il.Emit(OpCodes.Call, FROM_VECTOR2_TO_4);
+				il.Emit(OpCodes.Call, LUAU_STATE_PUSH_VECTOR4);
+
+			} else if (currentReturnValueType == typeof(Vector3)) {
+				il.Emit(OpCodes.Call, FROM_VECTOR3_TO_4);
+				il.Emit(OpCodes.Call, LUAU_STATE_PUSH_VECTOR4);
 
 			} else if (currentReturnValueType == typeof(Vector4)) {
 				il.Emit(OpCodes.Call, LUAU_STATE_PUSH_VECTOR4);
