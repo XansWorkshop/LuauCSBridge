@@ -26,39 +26,12 @@ namespace Luau.Native {
 		[FieldOffset(4)]
 		internal nint value;
 
-		/*
-
-		[FieldOffset(12)]
-		internal char debug0;
-
-		[FieldOffset(13)]
-		internal char debug1;
-
-		[FieldOffset(14)]
-		internal char debug2;
-
-		[FieldOffset(15)]
-		internal char debug3;
-		*/
-
 		internal unsafe UserdataHandle(void* unmanagedMemory) {
-			/*
-			debug0 = 'H';
-			debug1 = 'e';
-			debug2 = 'y';
-			debug3 = '!';
-			*/
 			type = UserdataType.UnmanagedMemory;
 			value = (nint)unmanagedMemory;
 		}
 
 		internal UserdataHandle(GCHandle gcHandle) {
-			/*
-			debug0 = 'H';
-			debug1 = 'e';
-			debug2 = 'y';
-			debug3 = '!';
-			*/
 			type = UserdataType.GCHandle;
 			value = GCHandle.ToIntPtr(gcHandle);
 		}

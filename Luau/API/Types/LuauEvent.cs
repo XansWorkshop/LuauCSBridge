@@ -7,15 +7,13 @@ using Godot;
 using Luau.Interop.Attributes;
 using Luau.Native;
 
-using static System.Runtime.InteropServices.JavaScript.JSType;
-
 namespace Luau.API.Types {
 
 	/// <summary>
 	/// This is a helper type which represents an event in Luau.
 	/// <para/>
-	/// Its functionality is strongly inspired by Roblox's <c>RobloxScriptSignal</c> type, and it has the same API.
-	/// Unlike their type, however, this can be constructed in Luau code for custom events.
+	/// Its functionality is strongly inspired by Roblox's <c>RobloxScriptSignal</c> type, and it has a similar API. In Luau,
+	/// code can use <c>event:Connect(function() ... end)</c>. To disconnect an event, the same function must be passed.
 	/// </summary>
 	[ExposeToLuau]
 	public sealed class LuauEvent {

@@ -38,7 +38,7 @@ namespace Luau.Interop.Wrapper {
 					string top = state.ToString(-1)!;
 					state.Pop();
 
-					GD.Print($"[INFO] {top}" + data.PrintBuffer.ToString().Trim());
+					GD.Print($"[PRINT] {top}" + data.PrintBuffer.ToString().Trim());
 					data.PrintBuffer.Clear();
 				}
 			} else {

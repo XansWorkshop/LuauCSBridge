@@ -3,13 +3,16 @@ using System.Collections.Generic;
 using System.Runtime.Intrinsics;
 using System.Text;
 
+using Luau.API.Types;
+
 namespace Luau.Native {
 	/// <summary>
 	/// Represents the valid data types in Lua.
 	/// </summary>
 	public enum LuauType {
 		/// <summary>
-		/// Indicates true nothingness, a bit like <see cref="void"/>. Not to be confused with <see cref="Nil"/>, which is analogous to <see langword="null"/>.
+		/// Used akin to <see langword="void"/> in that it means "undefined nothing". This type will be returned when querying values beyond
+		/// the bounds of the stack, for instance.
 		/// </summary>
 		None = -1,
 
@@ -24,13 +27,8 @@ namespace Luau.Native {
 		Boolean = 1,
 
 		/// <summary>
-		/// <admonition type="tip2">
-		/// <strong>Possibly confusing name!</strong>
-		/// <see cref="LightUserdata"/> is quite different from <see cref="Userdata"/>!
-		/// </admonition>
-		/// <see cref="LightUserdata"/> is a safe representation of <see cref="void"/>* in Lua. It cannot be used as such in a script,
-		/// the Lua script just sees an object, but behind the scenes, this value is passed around like a number and is not
-		/// managed by the Lua GC.
+		/// A safe representation of <see cref="void"/>* in Lua, effectively stored as an <see cref="Integer"/>. It may have additional
+		/// data associated with it, which is held by the global state itself (such as its name or metatable).
 		/// </summary>
 		LightUserdata = 2,
 
@@ -40,33 +38,33 @@ namespace Luau.Native {
 		Number = 3,
 
 		/// <summary>
-		/// A numeric integer corresponding to <see cref="long"/>.
+		/// A numeric value corresponding to <see cref="long"/>.
 		/// </summary>
 		Integer = 4,
 
 		/// <summary>
-		/// A four-component numeric value, like <see cref="Vector128"/>.
+		/// A four-component numeric value, like <see cref="System.Numerics.Vector4"/>.
 		/// </summary>
 		// Xan: In stock Luau, it's 3. You edited luaconf.h to make it 4.
 		Vector = 5,
 
 		/// <summary>
-		/// A <see cref="string"/>.
+		/// A segment of text data, terminated by a null character 0x00.
 		/// </summary>
 		String = 6,
 
 		/// <summary>
-		/// Best compared to a <see cref="Dictionary{TKey, TValue}"/>
+		/// A table is an arbitrary storage structure which functions like a dictionary and/or array.
 		/// </summary>
 		Table = 7,
 
 		/// <summary>
-		/// A Lua <see langword="function"/>, which is like a <see langword="delegate"/>.
+		/// A Lua <see langword="function"/>, which is like a <see langword="delegate"/>. This can be represented in C# via <see cref="LuauFunctionHandle"/>.
 		/// </summary>
 		Function = 8,
 
 		/// <summary>
-		/// A complex buffer of data akin to an <see cref="object"/>. It might have a metatable, which allows it to overload
+		/// A complex structure of data akin to an <see cref="object"/>. It might have a metatable, which allows it to overload
 		/// certain operators. It is managed by the Lua GC.
 		/// </summary>
 		Userdata = 9,
@@ -77,19 +75,26 @@ namespace Luau.Native {
 		Thread = 10,
 
 		/// <summary>
-		/// A byte buffer of data.
+		/// A byte buffer for arbitrary data.
 		/// </summary>
 		Buffer = 11,
 
-		// ?
+		/// <summary>
+		/// A data structure which represents the internal prototype of a function.
+		/// You will never see this value type exposed to you.
+		/// </summary>
 		Proto = 12,
 
 		/// <summary>
 		/// A value acquired from the parent (or, "above") scope, part of a closure for a function.
+		/// You will never see this value type exposed to you.
 		/// </summary>
 		UpVal = 13,
 
-		// ?
+		/// <summary>
+		/// Used internally by tables to know that a value has been set to <c>nil</c>, allowing GC to remove the strong reference to the key.
+		/// You will never see this value type exposed to you.
+		/// </summary>
 		DeadKey = 14,
 	}
 }

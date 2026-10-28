@@ -8,22 +8,22 @@ namespace Luau.Native {
 	/// </summary>
 	public enum LuauStatus {
 		/// <summary>
-		/// Everything is working.
+		/// Everything is working or has worked.
 		/// </summary>
 		OK = 0,
 
 		/// <summary>
-		/// The state is yielding right now.
+		/// The thread/coroutine is currently yielding. It can be resumed with <see cref="LuauState.Resume(LuauState?, int)"/>.
 		/// </summary>
 		Yielding = 1,
 
 		/// <summary>
-		/// An error has occurred during runtime.
+		/// An error has occurred when running the Luau code.
 		/// </summary>
 		ErrorRuntime = 2,
 
 		/// <summary>
-		/// A syntax error occurred during compilation.
+		/// There was a syntax error that prevented compilation of Luau code.
 		/// </summary>
 		ErrorSyntax = 3,
 

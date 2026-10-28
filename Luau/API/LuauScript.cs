@@ -6,6 +6,7 @@ using System.Xml.Linq;
 
 using Godot;
 
+using Luau.Interop.Attributes;
 using Luau.Native;
 
 namespace Luau.API {
@@ -14,6 +15,7 @@ namespace Luau.API {
 	/// Represents a proper Luau script. This is wrapper around a <see cref="LuauState"/> which manages its execution and invocation.
 	/// This also implements additional tracking 
 	/// </summary>
+	[ExposeToLuau]
 	public sealed class LuauScript : IDisposable {
 
 		private readonly LuauState _state;
@@ -22,6 +24,12 @@ namespace Luau.API {
 		/// Exposes the underlying state.
 		/// </summary>
 		public LuauState State => _state;
+
+		/// <summary>
+		/// The name of this script, which is usually its file name.
+		/// </summary>
+		[LuauProperty]
+		public string Name => _state.GetThreadData().Name;
 
 		/// <summary>
 		/// Create a new <see cref="LuauScript"/> with a name and source code.
