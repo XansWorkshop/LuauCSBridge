@@ -25,6 +25,8 @@ All exposed (see above) C# methods are compatible with this system. This is prob
 
 The generated IL wraps the specific arguments for the given C# method precisely, converting it into a cached Luau closure seamlessly in the background with a very low cost for crossing between the Luau/C# boundary. Values are read off of the Luau stack, checked (including with strict type inheritance checks for classes), and iff all types are correct, the original C# method is called. All you have to care about is giving the system your method. It does the hard work of ensuring the types are correct, **including with type inheritance!**
 
+Nullable structs are automatically interpreted as allowing that struct type or `nil`. Likewise, for reference types, C#'s built in `[AllowNull]` attribute can be added to inform the Luau bridge that `nil` is acceptable. Note that due to the fact that it is an opaque implementation, the `?` symbol when Nullable Reference Types has been enabled **will not** be used to tell Luau if a value can be nil. You must explicitly use `[AllowNull]`.
+
 On top of this, methods are given comprehensive and useful error messages, like these examples:
 * `Method 'name_here' is an instance method and should be called on an instance of DeclaringTypeName with a ':' symbol, not a '.' symbol.`
 * `Attempt to index DeclaringTypeName with a key of type 'luau_type_name'. Properties are strings.`
