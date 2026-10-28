@@ -12,6 +12,7 @@ using System.Reflection;
 using System.Reflection.Emit;
 using System.Reflection.Metadata;
 using System.Runtime.CompilerServices;
+using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics;
 using System.Text;
@@ -20,6 +21,7 @@ using System.Threading;
 using Godot;
 
 using Luau.API;
+using Luau.API.Types;
 using Luau.Delegates;
 using Luau.Interop;
 using Luau.Interop.Wrapper;
@@ -44,8 +46,8 @@ namespace Luau {
 		public const string REGISTRY_TYPE_CACHE_NAME = "LUAU_CS_BRIDGE_METATABLE_CACHE";
 
 		/// <summary>
-		/// To be used in callbacks. When invoking a C function (see <see cref="PushCSFunction(Delegate)"/>
-		/// et al) this property is set on the current thread and can be used to locate the state.
+		/// This is set when Luau is invoking a function in C#. It can be used to acquire the current state invoking the function. Note that the
+		/// stack should be considered read-only (writing to it will wreak havoc on a lot of things).
 		/// </summary>
 		public static LuauState? Current => _current;
 
@@ -472,53 +474,6 @@ namespace Luau {
 
 		/// <summary>
 		/// To call a function you must use the following protocol: first, the function to be called is pushed onto the stack; then, the arguments 
-		/// to the function are pushed in direct order; that is, the first argument is pushed first. Finally you call <see cref="PCallManaged"/>; 
-		/// <paramref name="argumentCount"/> is the number of arguments that you pushed onto the stack. All arguments and the function value are popped from 
-		/// the stack when the function is called. The function results are pushed onto the stack when the function returns. The number of results is 
-		/// adjusted to <paramref name="returnValueCount"/>, unless it is <see cref="LUA_MULTRET"/>. In this case, all results from the function are pushed,
-		/// and you should use <see cref="GetTop"/> to determine the number of results that are available (cache the value from before the function and its 
-		/// arguments were originally pushed, and compare with the value after invocation).
-		/// <para/>
-		/// Lua takes care that the returned values fit into the stack space. The function results are pushed onto the stack in direct order (the first result 
-		/// is pushed first), so that after the call the last result is on the top of the stack.
-		/// <para/>
-		/// If the function raises an error, a <see cref="LuauStatusException"/> will be raised with one of the following statuses, and the Luau stack will
-		/// have no values pushed to it:
-		/// <list type="table">
-		/// <item>
-		/// <term><see cref="LuauStatus.ErrorRuntime"/></term>
-		/// <description>A generic runtime error in the Luau code.</description>
-		/// </item>
-		/// 
-		/// <item>
-		/// <term><see cref="LuauStatus.ErrorAllocFailed"/></term>
-		/// <description>A memory allocation error. For such errors, Lua does not call the global error handler function, if it was defined.</description>
-		/// </item>
-		/// 
-		/// <item>
-		/// <term><see cref="LuauStatus.ErrorHandlerFailed"/></term>
-		/// <description>Error while running the error handler function.</description>
-		/// </item>
-		/// 
-		/// </list>
-		/// </summary>
-		/// <param name="argumentCount">The number of arguments to pop off of the stack and send to the function.</param>
-		/// <param name="returnValueCount">The amount of return values to push onto the stack, or <see cref="LUA_MULTRET"/> to push all of them.</param>
-		/// <exception cref="LuauStatusException">An error was raised by the Lua code.</exception>
-		public void PCallManaged(int argumentCount, int returnValueCount = LUA_MULTRET) {
-			lock (_stateLock) {
-				LuauStatus status = (LuauStatus)NativeBindings.lua_pcall(_state, argumentCount, returnValueCount, 0);
-				if (status != (int)LuauStatus.OK) {
-					string? error = ToString(-1);
-					Pop();
-					string? trace = DebugTrace();
-					throw new LuauStatusException(status, error, trace);
-				}
-			}
-		}
-
-		/// <summary>
-		/// To call a function you must use the following protocol: first, the function to be called is pushed onto the stack; then, the arguments 
 		/// to the function are pushed in direct order; that is, the first argument is pushed first. Finally you call <see cref="PCall"/>; 
 		/// <paramref name="argumentCount"/> is the number of arguments that you pushed onto the stack. All arguments and the function value are popped from 
 		/// the stack when the function is called. The function results are pushed onto the stack when the function returns. The number of results is 
@@ -529,7 +484,7 @@ namespace Luau {
 		/// Lua takes care that the returned values fit into the stack space. The function results are pushed onto the stack in direct order (the first result
 		/// is pushed first), so that after the call the last result is on the top of the stack.
 		/// <para/>
-		/// If the function raises an error, one of the following statuses is returned and the error message is pushed onto the stack.
+		/// See also: <see cref="PCall(int, int, Action{LuauState}?)"/> and <see cref="PCallRich"/>
 		/// <list type="table">
 		/// <item>
 		/// <term><see cref="LuauStatus.ErrorRuntime"/></term>
@@ -552,7 +507,74 @@ namespace Luau {
 		/// <param name="returnValueCount">The amount of return values to push onto the stack, or <see cref="LUA_MULTRET"/> to push all of them.</param>
 		public LuauStatus PCall(int argumentCount, int returnValueCount = LUA_MULTRET) {
 			lock (_stateLock) {
-				return (LuauStatus)NativeBindings.lua_pcall(_state, argumentCount, returnValueCount, 0);
+				LuauStatus result = (LuauStatus)NativeBindings.lua_pcall(_state, argumentCount, returnValueCount, 0);
+				return result;
+			}
+		}
+
+		/// <inheritdoc cref="PCall(int, int)"/>
+		/// <param name="finallyCallback">This callback is invoked in the context of the method that raised the error, such that the stack is still in-tact (meaning you can use <see cref="DebugTrace"/> to get the real trace of the error itself). The error message is still at the top of the stack like usual.</param>
+		public LuauStatus PCall(int argumentCount, int returnValueCount, Action<LuauState>? finallyCallback) {
+			lock (_stateLock) {
+				int errfuncSlot = ToAbsStackIndex(-(argumentCount + 2));
+				if (finallyCallback != null) {
+					NativeBindings.lua_pushcclosurek(
+						_state,
+						delegate (void* L) {
+							using LuauState state = new LuauState(L);
+							finallyCallback(state);
+							return 0;
+						},
+						"errfunc",
+						0,
+						null
+					);
+					NativeBindings.lua_insert(_state, errfuncSlot); // Below the function
+				}
+				LuauStatus result = (LuauStatus)NativeBindings.lua_pcall(_state, argumentCount, returnValueCount, finallyCallback != null ? errfuncSlot : 0);
+				if (finallyCallback != null) {
+					NativeBindings.lua_remove(_state, errfuncSlot);
+				}
+				return result;
+			}
+		}
+
+		/// <inheritdoc cref="PCall(int, int)"/>
+		/// <remarks>
+		/// This variation of <see cref="PCall(int, int)"/> outputs the error message and a debug trace as strings, rather than requiring
+		/// access to the state. These strings can be passed to a <see cref="LuauStatusException"/>, if so desired.
+		/// </remarks>
+		public LuauStatus PCallRich(int argumentCount, int returnValueCount, out string? errorMessage, out string? debugTrace) {
+			lock (_stateLock) {
+				int errfuncSlot = ToAbsStackIndex(-(argumentCount + 2));
+				string? errorMessageL = null;
+				string? debugTraceL = null;
+				NativeBindings.lua_pushcclosurek(
+					_state,
+					delegate (void* L) {
+						using LuauState state = new LuauState(L);
+						errorMessageL = state.ToString(-1);
+						debugTraceL = state.DebugTrace();
+						if (errorMessageL != null) {
+							errorMessageL = errorMessageL.Trim();
+						}
+						if (debugTraceL != null && debugTraceL.Length >= 39) {
+							// Rid of: [C] function throw_LuauStatusException
+							debugTraceL = debugTraceL[39..].Trim();
+						}
+						state.Pop();
+						return 0;
+					},
+					"throw_LuauStatusException",
+					0,
+					null
+				);
+				NativeBindings.lua_insert(_state, errfuncSlot); // Below the function
+				LuauStatus result = (LuauStatus)NativeBindings.lua_pcall(_state, argumentCount, returnValueCount, errfuncSlot);
+				NativeBindings.lua_remove(_state, errfuncSlot);
+				errorMessage = errorMessageL;
+				debugTrace = debugTraceL;
+				return result;
 			}
 		}
 
@@ -934,6 +956,14 @@ namespace Luau {
 			}
 		}
 
+		/// <summary>
+		/// Pushes the provided <see cref="LuauFunctionHandle"/>'s represented function onto this stack.
+		/// This is the same as calling <see cref="LuauFunctionHandle.PushToStack(LuauState?)"/> with this state
+		/// as its argument.
+		/// </summary>
+		/// <param name="function">The function to push to the stack.</param>
+		public void PushFunction(LuauFunctionHandle function) => function.PushToStack(this);
+
 		#endregion
 
 		#region C#
@@ -997,7 +1027,7 @@ namespace Luau {
 			lock (_stateLock) {
 				// Context and why this is written the way it is: https://github.com/luau-lang/luau/issues/247#issuecomment-983043114
 				int refID = NativeBindings.lua_ref(_state, -1);
-				NativeBindings.lua_settop(_state, -1);
+				NativeBindings.lua_settop(_state, -2);
 				return refID;
 			}
 		}
@@ -2188,6 +2218,19 @@ namespace Luau {
 			}
 		}
 
+		/// <summary>
+		/// Try to read the stack value at the provided <paramref name="index"/> as a Lua function.
+		/// Returns <see langword="null"/> if the value is not a function.
+		/// </summary>
+		/// <param name="index"></param>
+		/// <returns></returns>
+		public LuauFunctionHandle? ToFunction(int index) {
+			lock (_stateLock) {
+				if (!IsFunction(index)) return null;
+				return new LuauFunctionHandle(this, index);
+			}
+		}
+
 		#endregion
 
 		#region Metatables
@@ -2275,8 +2318,8 @@ namespace Luau {
 		}
 
 		#endregion
-
-		#region Globals
+		
+		#region Globals and Locals
 
 		/// <summary>
 		/// Takes the value off of the top of the stack, and stores it in a global variable of the provided name.
@@ -2744,9 +2787,12 @@ namespace Luau {
 								}
 							} else {
 								if (ptr == null) {
-									stringRepresentation = $"Lua Function :: {functionName ?? "<debugging information not available>"} @ 0x{((nint)ptr):X16}";
+									stringRepresentation = $"Lua Function :: {functionName ?? "<nil, somehow?>"} @  <? ERROR NO ADDRESS ?>";
 								} else {
-									stringRepresentation = $"Unknown Function :: <? ERROR ?> @ 0x{((nint)ptr):X16}";
+									if (string.IsNullOrWhiteSpace(functionName)) {
+										functionName = "<anonymous function>";
+									}
+									stringRepresentation = $"Lua Function :: {functionName} @ 0x{(nint)ptr:X16}";
 								}
 							}
 						} else {
