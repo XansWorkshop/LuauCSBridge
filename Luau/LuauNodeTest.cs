@@ -55,7 +55,7 @@ end
 		}
 
 
-		[ExposeToLuau(EnumerableType = typeof(IEnumerable<string>))]
+		[ExposeToLuau(IterateAs = typeof(IEnumerable<string>))]
 		public class ManagedClass : IEnumerable<string> {
 
 			[LuauProperty]

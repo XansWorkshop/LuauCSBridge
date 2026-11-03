@@ -22,12 +22,8 @@ namespace Luau.Interop.Attributes {
 		/// <summary>
 		/// If the decorated type is <see cref="IEnumerable{T}"/>, this should be set to the type of that enumerable. This instructs the
 		/// type adapter to expose the <see cref="IEnumerable{T}.GetEnumerator"/> method through Luau's <c>__iter</c> metamethod.
-		/// <para/>
-		/// <strong>This does not need to be used if the type has only one Luau-supported <see cref="IEnumerable{T}"/> implementation.</strong>
-		/// Implementations where the generic type is not explicitly compatible will be ignored; if only one compatible implementation remains,
-		/// it will be used. If multiple are available, this must be used to select which one should be exposed.
 		/// </summary>
-		public Type? EnumerableType { get; init; }
+		public Type? IterateAs { get; init; }
 	
 	}
 }

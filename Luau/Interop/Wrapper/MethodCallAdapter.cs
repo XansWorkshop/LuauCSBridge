@@ -1001,7 +1001,8 @@ namespace Luau.Interop.Wrapper {
 				return GeneratorImplementations.GenerateEnumMethods(type, ref _nextAllocatedMethodIndex, ref hasILError);
 			} else {
 				ExposeToLuauAttribute attribute = type.GetCustomAttribute<ExposeToLuauAttribute>()!;
-				Type? enumerableType = attribute?.EnumerableType;
+				Type? enumerableType = attribute?.IterateAs;
+				/*
 				int candidateCount = 0;
 				if (enumerableType == null) {
 					foreach (Type itf in type.GetInterfaces()) {
@@ -1018,6 +1019,7 @@ namespace Luau.Interop.Wrapper {
 				if (candidateCount > 1) {
 					enumerableType = null;
 				}
+				*/
 
 				OrderedDictionary<string, AdaptedMethod> result = [];
 				(AdaptedMethod? index, AdaptedMethod? newindex, AdaptedMethod? tostring, AdaptedMethod? iter) = GeneratorImplementations.GenerateIndexersAndIterator(type, enumerableType, properties, methods, ref _nextAllocatedMethodIndex, ref hasILError);
