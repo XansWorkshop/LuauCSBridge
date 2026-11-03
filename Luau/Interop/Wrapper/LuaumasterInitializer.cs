@@ -24,7 +24,10 @@ namespace Luau.Interop.Wrapper {
 		public static unsafe void Initialize(IEnumerable<Assembly> assemblies, IEnumerable<LuauMemberCandidacyTester> candidacyTesters) {
 			NativeBindings.xan_setOutputHandler(&OutputStreamAppend);
 			LuauTypeToIDBinding.InitializeReferencedTypes(assemblies, candidacyTesters);
-			MethodCallAdapter.InitializeAdapters(candidacyTesters);
+			MetatableBuilder.CollectAllMembers(candidacyTesters);
+			LuauState.InitializeCSharpInterop();
+			MethodCallAdapter.FreezeLookups();
+			// LuauState.CORE_STATE.SandboxGlobals(); // Don't. We actually need this to stay mutable because it's our master control.
 		}
 
 		[UnmanagedCallersOnly]

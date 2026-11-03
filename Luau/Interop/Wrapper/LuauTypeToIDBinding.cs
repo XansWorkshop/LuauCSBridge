@@ -22,6 +22,17 @@ namespace Luau.Interop.Wrapper {
 	/// </summary>
 	public static class LuauTypeToIDBinding {
 
+		/// <summary>
+		/// This tag represents <see cref="void"/>. Untagged userdatas use this.
+		/// </summary>
+		public const int TAG_VOID = 0;
+
+		/// <summary>
+		/// This tag represents <see cref="object"/>.
+		/// </summary>
+		public const int TAG_OBJECT = 1;
+
+
 		[AllowNull]
 		private static FrozenDictionary<Type, int> TYPE_TO_ID;
 
@@ -43,9 +54,9 @@ namespace Luau.Interop.Wrapper {
 			List<Type> idToType = [];
 
 			// Before anything else, assign void to 0 (no type should use tag 0 specifically), and object to 1:
-			typeToId[typeof(void)] = 0;
+			typeToId[typeof(void)] = TAG_VOID;
 			idToType.Add(typeof(void));
-			typeToId[typeof(object)] = 1;
+			typeToId[typeof(object)] = TAG_OBJECT;
 			idToType.Add(typeof(object));
 
 			List<LuauMemberCandidacyTester> allTesters = testers.Distinct().ToList();
@@ -60,6 +71,9 @@ namespace Luau.Interop.Wrapper {
 
 				if (testersToUse.Count > 0) {
 					foreach (Type type in assembly.GetTypes()) {
+						if (type.IsByRefLike) {
+							throw new NotSupportedException("You cannot use ref structs in Luau as they require heap allocation via GCHandle to exist as userdata (both of which are not supported by ref structs). See: https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/builtin-types/ref-struct");
+						}
 						bool canUse = false;
 						for (int i = 0; i < testersToUse.Count; i++) {
 							if (testersToUse[i].ShouldUseType(type)) {
@@ -84,11 +98,12 @@ namespace Luau.Interop.Wrapper {
 		}
 
 		/// <summary>
-		/// Returns <see langword="true"/> if the provided <paramref name="type"/> is able to be used in Luau.
+		/// Returns <see langword="true"/> if the provided <paramref name="type"/> has an explicitly 
+		/// associated type ID.
 		/// </summary>
 		/// <param name="type">The type to check.</param>
 		/// <returns></returns>
-		public static bool IsLuauCompatibleType(Type type) {
+		public static bool HasTypeID(Type type) {
 			return TYPE_TO_ID.ContainsKey(type);
 		}
 
@@ -105,24 +120,49 @@ namespace Luau.Interop.Wrapper {
 		}
 
 		/// <summary>
-		/// Provided with a valid Luau type, this returns its corresponding tag number, for Lua userdata.
+		/// Provided with a valid Luau type, this returns its corresponding tag number, for userdata.
+		/// <para/>
+		/// If <paramref name="strict"/> is <see langword="false"/>, it becomes possible to represent every single C# class even if it doesn't have a type tag. 
+		/// This makes it easy to pass C# objects around, but is destructive. The system will attempt to use the most derived type ID available, but as far
+		/// as the Luau/C# layer is concerned, your object <em>is</em> whatever the nearest best type is.
+		/// <para/>
+		/// In C#, this is basically equivalent to:
+		/// <code lang="C#">
+		/// MyCustomNode3D myValue = new MyCustomNode3D();
+		/// // Push to Luau, then in Luau we call: MyMethod(MyCustomNode3D myNode)
+		/// // It would be the same as trying to do this:
+		/// 
+		/// Node3D myValueInLuauStack = myValue; // We have to use Node3D because that's the most specific type that is supported by this system.
+		/// MyMethod(myValueInLuauStack); // Error: Argument 1: cannot convert from 'Godot.Node3D' to 'MyCustomNode3D'
+		/// </code>
 		/// </summary>
 		/// <param name="type">The registered type to get the tag ID for.</param>
+		/// <param name="strict">If <see langword="true"/>, the type match must be EXACT. Otherwise, this method will fall back to base types.</param>
 		/// <returns></returns>
 		/// <exception cref="KeyNotFoundException">The provided <paramref name="type"/> is not valid.</exception>
-		public static int GetTagByType(Type type) {
-			return TYPE_TO_ID[type];
-		}
+		public static int GetTagByType(Type type, bool strict) {
+			if (strict) {
+				return TYPE_TO_ID[type];
+			} else {
+				int tag;
+				while (!TYPE_TO_ID.TryGetValue(type, out tag)) {
+					/*
+					foreach (Type itf in type.GetInterfaces()) {
+						if (TYPE_TO_ID.TryGetValue(type, out tag)) {
+							return tag;
+						}
+					}
+					*/
 
-		/// <summary>
-		/// The same as <see cref="GetTypeByTag(int)"/> but this will not raise an exception. It will return <see langword="null"/> instead.
-		/// </summary>
-		/// <param name="tag">The tag number, as used in (light) userdata.</param>
-		internal static Type? GetTypeByTag_NoExcept(int tag) {
-			if (tag >= ID_TO_TYPE.Length) {
-				return null;
+					Type? baseType = type.BaseType;
+					if (!type.IsValueType && baseType != null) {
+						type = baseType;
+					} else {
+						return TAG_OBJECT;
+					}
+				}
+				return tag;
 			}
-			return ID_TO_TYPE[tag];
 		}
 
 		/// <summary>

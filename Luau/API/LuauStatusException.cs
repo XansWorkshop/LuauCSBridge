@@ -32,8 +32,14 @@ namespace Luau {
 		/// <param name="luauMsg">The message sent by Luau, if it sent one.</param>
 		/// <param name="luauTrace">The debug trace sent by Luau, if it sent one.</param>
 		/// <returns></returns>
-		private static string AssembleRealMessage(string? luauMsg, string? luauTrace) {
+		private static string AssembleRealMessage(string? luauMsg, string? luauTrace, out string? newLuauMsg) {
+			newLuauMsg = null;
 			if (luauMsg != null && luauTrace != null) {
+				luauMsg = luauMsg.Trim();
+				luauTrace = luauTrace.Trim();
+				if (luauMsg.EndsWith(luauTrace)) {
+					newLuauMsg = luauMsg[..^luauTrace.Length];
+				}
 				return $"{luauMsg.Trim()}\n{luauTrace.Trim()}";
 			} else if (luauMsg == null && luauTrace != null) {
 				return $"An error has occurred.\n{luauTrace.Trim()}";
@@ -45,9 +51,9 @@ namespace Luau {
 		}
 
 		/// <inheritdoc cref="LuauStatusException"/>
-		public LuauStatusException(LuauStatus status, string? message, string? trace) : base(AssembleRealMessage(message, trace)) {
+		public LuauStatusException(LuauStatus status, string? message, string? trace) : base(AssembleRealMessage(message, trace, out string? correctedMessage)) {
 			Status = status;
-			LuauMessage = message;
+			LuauMessage = correctedMessage ?? message;
 			LuauStackTrace = trace;
 		}
 

@@ -73,11 +73,11 @@ namespace Luau.API {
 			if (returnType == null) {
 				throw new InvalidOperationException("Return type or constructor class type is null?");
 			}
-			if (returnType != typeof(void) && !IsLuaCompatibleType(returnType, allowValueTuple)) throw new NotSupportedException($"The return type '{returnType}' is not able to be represented in Luau, or it has been restricted and you are not allowed to use it as a parameter type in the first place.");
+			if (returnType != typeof(void) && !IsLuauCompatibleType(returnType, allowValueTuple)) throw new NotSupportedException($"The return type '{returnType}' is not able to be represented in Luau, or it has been restricted and you are not allowed to use it as a parameter type in the first place.");
 			ParameterInfo[] parameters = method.GetParameters();
 			for (int i = 0; i < parameters.Length; i++) {
 				ParameterInfo parameter = parameters[i];
-				if (!IsLuaCompatibleType(parameter.ParameterType, allowValueTuple)) {
+				if (!IsLuauCompatibleType(parameter.ParameterType, allowValueTuple)) {
 					throw new NotSupportedException($"Parameter '{parameter.Name}' (index {i}, type {parameter.ParameterType}) is not a type that is able to be represented in Luau, or it has been restricted and you are not allowed to use it as a parameter type in the first place.");
 				}
 			}
@@ -107,11 +107,11 @@ namespace Luau.API {
 			if (returnType == null) {
 				return false;
 			}
-			if (returnType != typeof(void) && !IsLuaCompatibleType(returnType, allowValueTuple)) return false;
+			if (returnType != typeof(void) && !IsLuauCompatibleType(returnType, allowValueTuple)) return false;
 			ParameterInfo[] parameters = method.GetParameters();
 			for (int i = 0; i < parameters.Length; i++) {
 				ParameterInfo parameter = parameters[i];
-				if (!IsLuaCompatibleType(parameter.ParameterType, allowValueTuple)) {
+				if (!IsLuauCompatibleType(parameter.ParameterType, allowValueTuple)) {
 					return false;
 				}
 			}
@@ -131,7 +131,7 @@ namespace Luau.API {
 		/// </summary>
 		/// <param name="type">The type to validate.</param>
 		/// <returns></returns>
-		public static bool IsLuaCompatibleType(Type type, bool allowValueTuple) {
+		public static bool IsLuauCompatibleType(Type type, bool allowValueTuple) {
 			// Disallow "ref SomeType" parameters, and disallow ref structs.
 			if (type.IsByRef || type.IsByRefLike) return false;
 
@@ -144,7 +144,7 @@ namespace Luau.API {
 			} else if (type.IsConstructedGenericType) {
 				Type genericDef = type.GetGenericTypeDefinition();
 				if (genericDef == typeof(Nullable<>)) {
-					return IsLuaCompatibleType(type.GetGenericArguments()[0], allowValueTuple);
+					return IsLuauCompatibleType(type.GetGenericArguments()[0], allowValueTuple);
 				} else if (genericDef == typeof(ValueTuple<>)
 					|| genericDef == typeof(ValueTuple<,>)
 					|| genericDef == typeof(ValueTuple<,,>)
@@ -157,25 +157,26 @@ namespace Luau.API {
 						return false;
 					}
 					foreach (Type genericArgument in type.GetGenericArguments()) {
-						if (!IsLuaCompatibleType(genericArgument, allowValueTuple)) return false;
+						if (!IsLuauCompatibleType(genericArgument, allowValueTuple)) return false;
 					}
 					return true;
 				} else if (type == typeof(Vector128<float>)) {
 					return true;
 				}
-			} else if (type == typeof(LuauFunctionHandle)) {
+			} else if (type == typeof(LuauFunctionHandle) || type == typeof(LuauTableHandle)) {
 				return true;
 			} else if (type == typeof(Vector4) || type == typeof(Vector3) || type == typeof(Vector2)) {
 				return true;
 			}
-			if (type.IsGenericType) return false;
+			if (type.IsGenericParameter) return false;
 			if (type.IsPointer) return false;
 			if (type.IsInterface) return false;
 			if (type.IsAbstract) return false;
 
 			if (type == typeof(string)) return true;
+			if (type == typeof(Godot.StringName)) return true;
 			if (type.IsPrimitive) return true;
-			return LuauTypeToIDBinding.IsLuauCompatibleType(type);
+			return LuauTypeToIDBinding.HasTypeID(type);
 		}
 
 		#endregion

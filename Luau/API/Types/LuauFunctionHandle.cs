@@ -85,16 +85,26 @@ namespace Luau.API.Types {
 		/// <param name="state">Optionally, a separate <see cref="LuauState"/> thread to copy the function to, to pass the function between threads.</param>
 		public void PushToStack(LuauState? state = null) {
 			ObjectDisposedException.ThrowIf(_state == null, this);
-			if (!IsValid) {
-				throw new InvalidOperationException("This function's parent state has been destroyed, or it is a nil reference.");
-			}
-			if (_state != state && state != null) {
-				// Here at Xan's Workshop, we rarely let you shoot yourself in the foot.
-				// Handle this capability with pride.
-				_state.GetRef(_ref);
-				_state.XMove(state, 1);
-			} else {
-				_state.GetRef(_ref);
+			_state.EnterLock();
+			try {
+				if (!IsValid) {
+					throw new InvalidOperationException("This function's parent state has been destroyed, or it is a nil reference.");
+				}
+				if (_state != state && state != null) {
+					// Here at Xan's Workshop, we rarely let you shoot yourself in the foot.
+					// Handle this capability with pride.
+					state.EnterLock();
+					try {
+						_state.GetRef(_ref);
+						_state.XMove(state, 1);
+					} finally {
+						state.ExitLock();
+					}
+				} else {
+					_state.GetRef(_ref);
+				}
+			} finally {
+				_state.ExitLock();
 			}
 		}
 
@@ -108,7 +118,12 @@ namespace Luau.API.Types {
 		}
 
 		private void Dispose(bool disposing) {
-			ObjectDisposedException.ThrowIf(_state == null, this);
+			if (disposing) {
+				ObjectDisposedException.ThrowIf(_state == null, this);
+			} else {
+				// Don't throw if we are in GC. Though this is technically an error, still...
+				if (_state == null) return;
+			}
 			LuauState state = _state;
 			state.EnterLock();
 			try {

@@ -11,7 +11,7 @@ namespace Luau.Native {
 	/// <para/>
 	/// Note that this cannot be used to read a userdata value.
 	/// </summary>
-	[StructLayout(LayoutKind.Explicit)]
+	[StructLayout(LayoutKind.Explicit, Pack = 4)]
 	public struct UserdataHandle {
 
 		/// <summary>
@@ -58,7 +58,7 @@ namespace Luau.Native {
 		/// The userdata contains a <see cref="System.Runtime.InteropServices.GCHandle"/>.
 		/// This is used to store an instance of a known Luau-compatible C# type.
 		/// </summary>
-		GCHandle
+		GCHandle,
 
 	}
 }

@@ -50,6 +50,10 @@ namespace Luau.Native {
 
 		[LibraryImport(LUAU_COMBINED)]
 		[UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+		internal static partial int lua_call(void* L, int nargs, int nresults);
+
+		[LibraryImport(LUAU_COMBINED)]
+		[UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
 		internal static partial byte* lua_tolstring(void* L, int index, out size_t len);
 
 		[LibraryImport(LUAU_COMBINED)]
@@ -160,9 +164,17 @@ namespace Luau.Native {
 		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
 		internal static partial void lua_pushcclosurek(void* L, LuauCFunction function, string debugname, int parameterCount, LuauContinuation? continuation);
 
+		[LibraryImport(LUAU_COMBINED, EntryPoint = "lua_pushcclosurek", StringMarshalling = StringMarshalling.Utf8)]
+		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+		internal static partial void lua_pushcclosurek_unmanaged(void* L, delegate* unmanaged<lua_State, int> function, string debugname, int parameterCount, LuauContinuation? continuation);
+
+		/*
+
 		[LibraryImport(LUAU_COMBINED, EntryPoint = nameof(lua_pushcclosurek), StringMarshalling = StringMarshalling.Utf8)]
 		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
 		internal static partial void lua_pushcclosurek_safe(void* L, SafeLuauCFunction function, string debugname, int parameterCount, LuauContinuation? continuation);
+
+		*/
 
 		[LibraryImport(LUAU_COMBINED)]
 		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
@@ -287,6 +299,10 @@ namespace Luau.Native {
 		[LibraryImport(LUAU_COMBINED, StringMarshalling = StringMarshalling.Utf8)]
 		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
 		internal static partial int luaL_getmetafield(void* L, int index, string name);
+
+		[LibraryImport(LUAU_COMBINED, StringMarshalling = StringMarshalling.Utf8)]
+		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+		internal static partial int luaL_callmeta(void* L, int index, string name);
 
 		[LibraryImport(LUAU_COMBINED)]
 		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
@@ -436,11 +452,11 @@ namespace Luau.Native {
 		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
 		internal static partial int lua_lessthan(void* L, int a, int b);
 
+		// Xan's API
+
 		[LibraryImport(LUAU_COMBINED, StringMarshalling = StringMarshalling.Utf8)]
 		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
 		internal static partial int xan_getFunctionName(void* L, int idx, byte* result, int maxLength);
-
-		// Xan's API
 
 		[LibraryImport(LUAU_COMBINED)]
 		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]

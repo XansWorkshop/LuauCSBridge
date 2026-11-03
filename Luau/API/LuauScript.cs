@@ -49,10 +49,9 @@ namespace Luau.API {
 				data.Name = name;
 			}
 
-			_state.SetupForCSharpInterop();
 			additionalSetup?.Invoke(_state);
 			_state.SandboxGlobals();
-			_state.CompileAndLoad(name, sourceCode);
+			_state.CompileAndLoad(name, sourceCode.Trim());
 		}
 
 		/// <summary>
@@ -69,7 +68,6 @@ namespace Luau.API {
 
 			string src = File.ReadAllText(ProjectSettings.GlobalizePath(resource));
 
-			_state.SetupForCSharpInterop();
 			additionalSetup?.Invoke(_state);
 			_state.SandboxGlobals();
 			_state.CompileAndLoad("@" + resource, src);
@@ -89,7 +87,7 @@ namespace Luau.API {
 			try {
 				return _state.Resume();
 			} catch (LuauStatusException exception) {
-				GD.PrintErr($"[ERROR] {exception.Message}\n{exception.LuauStackTrace}");
+				GD.PrintErr($"[ERROR] {exception.Message}");
 				return exception.Status;
 			}
 		}

@@ -8,10 +8,14 @@
     <RootNamespace>$(empty)</RootNamespace>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|AnyCPU'">
-    <DefineConstants>$(DefineConstants);GENERATE_DEBUGGING_ASSEMBLY;USE_SAFE_ALTERNATIVES_FOR_ILVERIFY</DefineConstants>
+    <DefineConstants>$(DefineConstants);GENERATE_DEBUGGING_ASSEMBLY;USE_SAFE_ALTERNATIVES_FOR_ILVERIFY;CONSTRUCTORS_USE_CALL</DefineConstants>
   </PropertyGroup>
-  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='ExportDebug|AnyCPU'" />
-  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='ExportRelease|AnyCPU'" />
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='ExportDebug|AnyCPU'">
+    <DefineConstants>$(DefineConstants);CONSTRUCTORS_USE_CALL</DefineConstants>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='ExportRelease|AnyCPU'">
+    <DefineConstants>$(DefineConstants);CONSTRUCTORS_USE_CALL</DefineConstants>
+  </PropertyGroup>
   <ItemGroup>
     <None Include="Include\LuauNative.dll">
       <CopyToOutputDirectory>Always</CopyToOutputDirectory>

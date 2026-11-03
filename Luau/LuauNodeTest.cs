@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
@@ -32,56 +33,31 @@ namespace Luau {
 
 		public override unsafe void _Ready() {
 
-			LuauEvent evt = new LuauEvent("The Event");
+			ManagedClass a = new ManagedClass();
 
 			LuauScript script = new LuauScript("@LuauScript.luau",
 				@"
-				event:Connect(function (a, b, c)
-					print(a)
-					print(b)
-					print(c)
-				end)
-				local function NamedFunction(a, b, c)
-				end
-				local function DoOtherThing()
-					error('lol')
-				end
-				local function DoThing()
-					DoOtherThing()
-				end
-				event:Connect(function() DoThing() end)
-				event:Connect(NamedFunction)
+local testInstance = ManagedClass()
+for ordinal, value in testInstance do
+	print(ordinal, value)
+end
 				",
 				delegate (LuauState state) {
-					state.PushManaged(evt);
-					state.SetGlobal("event");
-					state.PushCSFunction(ManagedClass.SomeOtherConnection);
-					LuauFunctionHandle function = state.ToFunction(-1)!;
-					state.Pop();
-
-					evt.Connect(function);
+					//state.PushManaged(a, true);
+					//state.SetGlobal("test");
 				}
 			);
 
 			if (script.Execute() == LuauStatus.OK) {
 				try {
-					evt.Invoke(script.State, static delegate (LuauState state, object? data) {
-						state.PushNumber(1);
-						state.PushNumber(2);
-						state.PushNumber(3);
-					});
+					
 				} catch (AggregateException) { }
 			}
 		}
 
 
-		[ExposeToLuau]
-		public class ManagedClass {
-
-			[LuauMethod]
-			public static void SomeOtherConnection(int a, int b, int c) {
-				GD.Print(a + b + c);
-			}
+		[ExposeToLuau(EnumerableType = typeof(IEnumerable<string>))]
+		public class ManagedClass : IEnumerable<string> {
 
 			[LuauProperty]
 			public string MyProperty { get; set; } = "Some Default Value";
@@ -144,6 +120,31 @@ namespace Luau {
 
 			[LuauConstructor]
 			public ManagedClass() { }
+
+			public IEnumerator<string> GetEnumerator() {
+				for (int i = 0; i < 10; i++) {
+					yield return $"String {i}";
+				}
+			}
+
+			IEnumerator IEnumerable.GetEnumerator() {
+				return GetEnumerator();
+			}
+		}
+
+		[ExposeToLuau]
+		public enum TestStdEnum {
+			None, A, B, C
+		}
+
+		[ExposeToLuau, Flags]
+		public enum TestFlagsEnum {
+
+			None,
+
+			FlagA = 1 << 0,
+			FlagB = 1 << 1,
+			FlagC = 1 << 2,
 
 		}
 

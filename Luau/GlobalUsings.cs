@@ -8,9 +8,9 @@ global using real_t = float;
 #endif
 
 #if USE_SAFE_ALTERNATIVES_FOR_ILVERIFY
-global using LUAU_C_FUNCTION = Luau.Delegates.SafeLuauCFunction;
+global using lua_State = nuint;
 #else
-global using LUAU_C_FUNCTION = Luau.Delegates.LuauFunction;
+global using unsafe lua_State = void*;
 #endif
 
 #if GENERATE_DEBUGGING_ASSEMBLY
