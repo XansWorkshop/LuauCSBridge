@@ -153,9 +153,10 @@ namespace Luau.Interop.Wrapper {
 				if (iterDebugMethod != null) {
 					IteratorHelpers.EmitCompleteEnumIterMetamethod(iterDebugMethod.GetILGenerator(), enumType);
 				}
-				result[writeHead++] = tostringAdapter.CreateDelegate<LuauCFunction>();
-				result[writeHead++] = indexAdapter.CreateDelegate<LuauCFunction>();
-				result[writeHead++] = iterAdapter.CreateDelegate<LuauCFunction>();
+				// VITAL: ++ first!
+				result[++writeHead] = tostringAdapter.CreateDelegate<LuauCFunction>();
+				result[++writeHead] = indexAdapter.CreateDelegate<LuauCFunction>();
+				result[++writeHead] = iterAdapter.CreateDelegate<LuauCFunction>();
 
 				return result;
 			}
@@ -379,9 +380,7 @@ namespace Luau.Interop.Wrapper {
 						il.Emit(OpCodes.Cgt_Un);
 						il.Emit(OpCodes.Call, LUAU_STATE_PUSH_BOOLEAN);
 					} else {
-						il.Emit(OpCodes.Conv_I);
-						il.Emit(OpCodes.Ldc_I4, enumType.TypeTag);
-						il.Emit(OpCodes.Call, LUAU_STATE_PUSH_LIGHT_USERDATA_TAGGED);
+						il.Emit(OpCodes.Call, LUAU_STATE_PUSH_ENUM_I64.MakeGenericMethod(enumType.ResolvedType));
 					}
 
 					il.Emit(OpCodes.Ldc_I4_1);
@@ -435,7 +434,12 @@ namespace Luau.Interop.Wrapper {
 					// On an instance, two property names are valid, otherwise we try to get one of the named methods.
 					{
 						LocalBuilder selfLocal = il.DeclareNamedLocal(enumType.ResolvedType, "self");
-						TypeHelpers.EmitLuauToCSharpConversion(il, stateLocal, selfLocal, enumType, null, "self", 1);
+						//TypeHelpers.EmitLuauToCSharpConversion(il, stateLocal, selfLocal, enumType, null, "self", 1);
+						// ^ Above: We avoid this to dramatically reduce code complexity, since we already did our type checking above.
+						il.Emit(OpCodes.Ldloc, stateLocal);
+						il.Emit(OpCodes.Ldc_I4_1);
+						il.Emit(OpCodes.Call, LUAU_STATE_TO_ENUM.MakeGenericMethod(enumType.ResolvedType));
+						il.Emit(OpCodes.Stloc, selfLocal);
 
 						Label isNotPropNameMatch = GeneralUtilities.EmitStringNotEqualsJump(il, desiredPropertyLocal, "Name");
 						il.Emit(OpCodes.Ldloc, stateLocal);
@@ -461,7 +465,7 @@ namespace Luau.Interop.Wrapper {
 							il.Emit(OpCodes.Ldloc, stateLocal);
 							il.Emit(OpCodes.Ldc_I4_1);
 							il.Emit(OpCodes.Ldstr, indexableName);
-							il.Emit(OpCodes.Call, LUAU_STATE_RAW_GET_FIELD);
+							il.Emit(OpCodes.Call, LUAU_STATE_GET_METATABLE_FIELD);
 							// ^ This field is guaranteed to exist in this case, so no need to check it.
 							il.Emit(OpCodes.Ldc_I4_1);
 							il.EmitAutoReturn();
@@ -489,9 +493,7 @@ namespace Luau.Interop.Wrapper {
 							Label isNotPropNameMatch = GeneralUtilities.EmitStringNotEqualsJump(il, desiredPropertyLocal, name);
 							il.Emit(OpCodes.Ldloc, stateLocal);
 							il.Emit(OpCodes.Ldc_I8, value64);
-							il.Emit(OpCodes.Conv_I);
-							il.Emit(OpCodes.Ldc_I4, enumType.TypeTag);
-							il.Emit(OpCodes.Call, LUAU_STATE_PUSH_LIGHT_USERDATA_TAGGED);
+							il.Emit(OpCodes.Call, LUAU_STATE_PUSH_ENUM_I64.MakeGenericMethod(enumType.ResolvedType));
 							il.Emit(OpCodes.Ldc_I4_1);
 							il.EmitAutoReturn();
 

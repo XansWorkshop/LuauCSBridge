@@ -330,15 +330,23 @@ namespace Luau.Interop.Wrapper {
 					// Ironically, in base Luau, you can just have __iter return pairs({some hardcoded table}) for this.
 					// But I don't know if that's doable here.
 					if (!state.IsTable(1)) {
+						state.DumpStackValues();
 						throw new InvalidOperationException($"INTERNAL ERROR: Array wasn't a table?! {THIS_IS_IMPOSSIBLE}");
 					}
-					if (!state.IsInteger(2)) {
+					if (!state.IsNumberOrInteger(2)) {
+						state.DumpStackValues();
 						throw new InvalidOperationException($"INTERNAL ERROR: Accumulator wasn't an integer?! {THIS_IS_IMPOSSIBLE}");
 					}
 
-
 					long accumulator = state.ToInteger(2);
-					bool hasNext = accumulator < state.ObjLen(1);
+
+					// Stack 1 is the names/values bound array. {{name, name, name}, {value, value, value}}
+					// To figure out how many more we have, we need to get the length of the names array.
+					// Or the values array. Doesn't matter, they are the same.
+					state.RawGetI(1, 1);
+					bool hasNext = accumulator < state.ObjLen(-1);
+					state.Pop();
+
 					if (hasNext) {
 						accumulator++;
 
@@ -355,7 +363,6 @@ namespace Luau.Interop.Wrapper {
 						state.PushInteger(accumulator);
 						state.Replace(1); // Put accumulator into 1
 						
-
 						// Trim the stack
 						state.SetTop(3);
 
@@ -368,7 +375,7 @@ namespace Luau.Interop.Wrapper {
 						// return nil, nil, nil
 					}
 
-					return 2;
+					return 3;
 				} finally {
 					state.ExitLock();
 				}

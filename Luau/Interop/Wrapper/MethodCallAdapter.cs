@@ -76,11 +76,6 @@ namespace Luau.Interop.Wrapper {
 		[AllowNull] private static List<AdaptedMethod> INDEXED_LOOKUP_WIP = [];
 
 		/// <summary>
-		/// Stores every single member, by type.
-		/// </summary>
-		private static readonly Dictionary<Type, ImmutableArray<(string, AdaptedMethod)>> ALL_MEMBERS = [];
-
-		/// <summary>
 		/// A type array containing one element of either <see cref="size_t"/> or <see cref="void"/>* depending on if safe IL types are enabled.
 		/// </summary>
 		private static readonly Type[] LUAU_STATE_CTOR_TYPE_ARRAY = [typeof(lua_State)];
@@ -297,6 +292,11 @@ namespace Luau.Interop.Wrapper {
 		/// A reference to the <see cref="LuauState.PushEnum{TEnum}(TEnum)"/> method.
 		/// </summary>
 		private static readonly MethodInfo LUAU_STATE_PUSH_ENUM;
+
+		/// <summary>
+		/// A reference to the <see cref="LuauState.PushEnum{TEnum}(long)"/> method.
+		/// </summary>
+		private static readonly MethodInfo LUAU_STATE_PUSH_ENUM_I64;
 
 		/// <summary>
 		/// A reference to the <see cref="LuauState.PushCSFunction(Delegate)"/> method.
@@ -725,7 +725,8 @@ namespace Luau.Interop.Wrapper {
 			LUAU_STATE_PUSH_STRING = typeof(LuauState).GetMethod(nameof(LuauState.PushString))!;
 			LUAU_STATE_PUSH_MANAGED = typeof(LuauState).GetMethod(nameof(LuauState.PushManaged))!;
 			LUAU_STATE_PUSH_UNMANAGED = typeof(LuauState).GetMethod(nameof(LuauState.PushUnmanaged))!;
-			LUAU_STATE_PUSH_ENUM = typeof(LuauState).GetMethod(nameof(LuauState.PushEnum))!;
+			LUAU_STATE_PUSH_ENUM = typeof(LuauState).GetMethods().FirstOrDefault(mtd => mtd.Name == nameof(LuauState.PushEnum) && mtd.GetGenericArguments().Length == 1 && mtd.GetParameters()[0].ParameterType.IsGenericMethodParameter)!;
+			LUAU_STATE_PUSH_ENUM_I64 = typeof(LuauState).GetMethods().FirstOrDefault(mtd => mtd.Name == nameof(LuauState.PushEnum) && mtd.GetParameters()[0].ParameterType == typeof(long))!;
 			LUAU_STATE_PUSH_DELEGATE = typeof(LuauState).GetMethod(nameof(LuauState.PushCSFunction), [typeof(Delegate)])!;
 			LUAU_STATE_PUSH_METHOD_INFO = typeof(LuauState).GetMethod(nameof(LuauState.PushCSFunction), [typeof(MethodInfo)])!;
 			LUAU_STATE_PUSH_CONSTRUCTOR_INFO = typeof(LuauState).GetMethod(nameof(LuauState.PushCSFunction), [typeof(ConstructorInfo)])!;
@@ -825,14 +826,9 @@ namespace Luau.Interop.Wrapper {
 		/// Given member information acquired by <see cref="MetatableBuilder"/>, this will translate every member that is applicable
 		/// into a C function, which can be used to build a metatable. The returned list has the names of the metatable field,
 		/// and the corresponding C function.
-		/// <para/>
-		/// The result of this method is cached.
 		/// </summary>
 		/// <param name="members"></param>
-		internal static ImmutableArray<(string, AdaptedMethod)> GetAllMembers(Type type, MetatableBuilder.WrappedMembersCache members) {
-			if (ALL_MEMBERS.TryGetValue(type, out var result)) {
-				return result;
-			}
+		internal static List<(string, AdaptedMethod)> GetAllMembers(Type type, MetatableBuilder.WrappedMembersCache members) {
 			try {
 				bool hasILError = false;
 				if (members.Type == typeof(void)) return [];
@@ -876,9 +872,7 @@ namespace Luau.Interop.Wrapper {
 
 				if (hasILError) throw new InvalidProgramException();
 
-				result = returnValues.ToImmutableArray();
-				//return ALL_MEMBERS[type] = result;
-				return result;
+				return returnValues;
 			} catch (InvalidProgramException) {
 #if GENERATE_DEBUGGING_ASSEMBLY
 				_ = DYNAMIC_TYPE.CreateType();

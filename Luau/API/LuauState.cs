@@ -306,7 +306,6 @@ namespace Luau {
 			if (readType == LuauType.Nil) {
 				CORE_STATE.NewArray(128); // Kind of arbitrary.
 				int storageTable = CORE_STATE.GetTop();
-				int nextStorageIndexLua = 1;
 
 				for (int tag = 1; tag < tagCount; tag++) {
 					Type type = LuauTypeToIDBinding.GetTypeByTag(tag);
@@ -341,8 +340,9 @@ namespace Luau {
 							value64 = unchecked((long)Convert.ChangeType(value, typeof(long))!);
 						}
 						CORE_STATE.PushLightUserdataTagged((void*)value64, tag);
+						CORE_STATE.GetGlobalSharedUserdataMetatable(tag);
+						CORE_STATE.SetMetatable(-2);
 						CORE_STATE.RawSetI(valuesStorage, i + 1);
-
 					}
 
 					CORE_STATE.SetReadOnly(namesStorage, true);
@@ -352,7 +352,7 @@ namespace Luau {
 					CORE_STATE.RawSetI(thisEnumStorage, 2); // pop valuesStorage
 
 					CORE_STATE.SetReadOnly(thisEnumStorage, true);
-					CORE_STATE.RawSetI(storageTable, nextStorageIndexLua++); // pop thisEnumStorage
+					CORE_STATE.RawSetI(storageTable, tag); // pop thisEnumStorage
 				}
 
 				CORE_STATE.SetReadOnly(storageTable, true);
@@ -1277,6 +1277,23 @@ namespace Luau {
 				int tag = LuauTypeToIDBinding.GetTagByType(typeof(TEnum), true);
 				ulong value64 = value.EnumAsUInt64();
 				PushLightUserdataTagged(checked((void*)value64), tag);
+				GetGlobalSharedUserdataMetatable(tag);
+				SetMetatable(-2);
+			}
+		}
+
+		/// <summary>
+		/// Pushes a C# <see langword="enum"/> value onto the stack. This is basically a checked call to <see cref="PushLightUserdataTagged(void*, int)"/>
+		/// which casts the <paramref name="value"/> to <see cref="ulong"/> and uses it as the value for the pointer (since that's just <see cref="size_t"/>).
+		/// </summary>
+		/// <typeparam name="TEnum"></typeparam>
+		/// <param name="value"></param>
+		public void PushEnum<TEnum>(long value64) where TEnum : unmanaged, Enum {
+			lock (_stateLock) {
+				int tag = LuauTypeToIDBinding.GetTagByType(typeof(TEnum), true);
+				PushLightUserdataTagged(checked((void*)value64), tag);
+				GetGlobalSharedUserdataMetatable(tag);
+				SetMetatable(-2);
 			}
 		}
 

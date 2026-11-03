@@ -61,9 +61,6 @@ namespace Luau.Interop.Wrapper {
 					il.Emit(OpCodes.Ldc_I4, (int)LuauType.Table);
 					Label isStatic = il.EmitJump(OpCodes.Beq);
 
-					il.Emit(OpCodes.Ldstr, "Instance");
-					il.Emit(OpCodes.Call, PRINT_DEBUG);
-
 					// Instance:
 					LocalBuilder valueLocal = il.DeclareNamedLocal(declaringType, "self");
 					TypeHelpers.EmitLuauToCSharpConversion(il, stateLocal, valueLocal, new TypeMetadata(declaringType), null, "self", 1);

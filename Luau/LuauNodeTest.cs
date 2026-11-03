@@ -37,9 +37,8 @@ namespace Luau {
 
 			LuauScript script = new LuauScript("@LuauScript.luau",
 				@"
-local testInstance = ManagedClass()
-for ordinal, value in testInstance do
-	print(ordinal, value)
+for ordinal, name, value in TestFlagsEnum do
+	print(ordinal, name, value)
 end
 				",
 				delegate (LuauState state) {
