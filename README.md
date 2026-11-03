@@ -15,25 +15,11 @@ The Luau-C# Bridge offers several key features that set it head and shoulders ab
 
 Adding C# types, methods, properties, and constructors to the system requires initialization. The initializer system uses a somewhat simple setup, wherein you give it `Assembly` instances, and then one or more special "Candidate Selector" predicates. These predicates filter out members in assemblies, allowing you to control your public API with granularity. These selectors can be stacked together and target their own sections of the codebase at your own desire.
 
-If you want a Luau environment to have access to C# stuff, simply call `SetupForCSharpInterop` on your `LuauState` instance and it does all the rest. Once done, members are exposed via namespace. For instance, if a type exposed to Luau is located at `YourNamespace.SomethingElse.YourClass`, then it is accessed in Luau via `YourNamespace.SomethingElse.YourClass`. Scripts can store it in a `local` for convenient access.
+C# members are exposed via namespace. For instance, if a type exposed to Luau is located at `YourNamespace.SomethingElse.YourClass`, then it is accessed in Luau via `YourNamespace.SomethingElse.YourClass`. Scripts can store it in a `local` for convenient access.
 
-## `PushCSMethod()`
+## `PushCSMethod()`, `PushManaged()`, `PushEnum()`
 
-This is a method in the C# `LuauState` object (which wraps a `lua_State`), which allows **pushing an entire C# method to the Luau stack, complete with parameter checking and type conversion.**
-
-All exposed (see above) C# methods are compatible with this system. This is probably the most complex bit of wizardry that this library has to offer, featuring **dynamic IL generation for maximum performance** (at the cost of a longer startup time and more memory usage). 
-
-The generated IL wraps the specific arguments for the given C# method precisely, converting it into a cached Luau closure seamlessly in the background with a very low cost for crossing between the Luau/C# boundary. Values are read off of the Luau stack, checked (including with strict type inheritance checks for classes), and iff all types are correct, the original C# method is called. All you have to care about is giving the system your method. It does the hard work of ensuring the types are correct, **including with type inheritance!**
-
-Nullable structs are automatically interpreted as allowing that struct type or `nil`. Likewise, for reference types, C#'s built in `[AllowNull]` attribute can be added to inform the Luau bridge that `nil` is acceptable. Note that due to the fact that it is an opaque implementation, the `?` symbol when Nullable Reference Types has been enabled **will not** be used to tell Luau if a value can be nil. You must explicitly use `[AllowNull]`.
-
-On top of this, methods are given comprehensive and useful error messages, like these examples:
-* `Method 'name_here' is an instance method and should be called on an instance of DeclaringTypeName with a ':' symbol, not a '.' symbol.`
-* `Attempt to index DeclaringTypeName with a key of type 'luau_type_name'. Properties are strings.`
-* `Invalid attempt to access static property 'name_here' from an instance. To use this property, you must use it on the DeclaringTypeName class directly."`
-* `Invalid attempt to set property 'name_here' on an instance of DeclaringTypeName. This property is read-only.`
-* `DeclaringTypeName has no such property or method named 'name_here'.`
-* And more
+The crown jewel of this system. The interoperability layer makes it possible to seamlessly push known managed types (structs and classes) into Luau, and get them out of Luau just as easily.
 
 ## Optional Parameter Support
 
@@ -72,6 +58,90 @@ C# Method :: MyCSharpClass::SomeMethod @ 0x0123456789ABCDEF
 Lua Function :: MySpecialFunction @ 0x0123456789ABCDEF
 ```
 
+## Rich API
+
+### Classes and Structs
+
+Properties can be exposed as well as methods. Properties and methods both take note as to whether or not they are static, and will raise appropriate error messages for invalid access. The same is true for read-only/write-only properties. Fields cannot be exposed at this time, but it is under consideration.
+
+### `IEnumerable<T>` to `__iter`
+
+It is possible to select one implementation of IEnumerable&lt;T&gt; to export to Luau. The interoperability layer will expose it through Luau's `__iter` metamethod:
+
+```cs
+[ExposeToLuau(EnumerableType = typeof(IEnumerable<string>))]
+public class MyClass : IEnumerable<string> {
+	[LuauConstructor]
+	public MyClass() {}
+
+	// No attribute needed here, due to it being in the expose attribute up top.
+	public IEnumerator<string> GetEnumerator() {
+		for (int i = 0; i < 3; i++) {
+			yield return $"String {i}";
+		}
+	}
+}
+```
+
+```lua
+local myInstance = MyClass() -- Call its constructor.
+for ordinal, value in myInstance do -- __iter allows this.
+	print(ordinal, value)
+end
+```
+
+Output:
+```
+String 1
+String 2
+String 3
+```
+
+### Automatic ToString
+
+The `ToString()` method (instance, returns `string`, parameterless) is exposed in every Luau class. It is possible to print the static type itself, and any instance of that type.
+
+### Operators
+
+All C# operators that have equivalent Luau counterparts can be exposed natively, i.e.
+
+```cs
+[LuauMethod]
+public static MyType operator +(MyType left, MyType right) { /* ... */ }
+```
+```lua
+local a = MyType()
+local b = MyType()
+print(a + b) -- This works, __add points to C# operator +
+```
+
+Note that due to limitations in Luau, only some comparisons are possible. `__eq` is used for inequality by inverting the result. `__lt` and `__le` (for `<` and `<=` respectively) exist, but greater counterparts do not.
+
+### Type Hierarchy
+
+The Luau types mimic the C# type hierarchy, including virtual method calls and property lookups. All Luau-exposed C# types have a `:GetType()` method and an `:IsA(type)` method.
+
+### Enums
+
+Enums are natively supported in the bridge, including flag operations. Luau does not have bitwise operators, but does expose `bit32`. However, enums can be 64 bit integers, which cannot be cleanly represented in Lua's `number` type.
+
+Enums have the following API:
+```lua
+enumValue:Combine(a, b, ...) -- Equivalent to a logical OR statement (enumValue | a | b | ...)
+enumValue:Filter(a, b, ...) -- Equivalent to a logical AND statement (enumValue & (a | b | ...))
+enumValue:HasAnyOf(a, b, ...) -- Equivalent to (enumValue & (a | b | ...)) != 0
+enumValue:HasAllOf(a, b, ...) -- Equivalent to (enumValue & (a | b | ...)) == (a | b | ...)
+enumValue:HasNoneOf(a, b, ...) -- Equivalent to (enumValue & (a | b | ...)) == 0
+enumValue:Invert() -- Equivalent to ~enumValue
+```
+
+The Enum class also supports `__iter` which can be used to iterate over every value of a specific type.
+```lua
+for ordinal, name, value in SomeEnum do
+	-- ...
+end
+```
+
 # Limitations
 
 There are some limitations to this system as well.
@@ -87,3 +157,6 @@ This is somewhat nonsensical anyway.
 ## Type Count Limitation
 
 The type tag system is used in Luau for registering C# types. The base Luau limit of 128 is very small, in this fork it's expected to be 1024 or greater. You may need to compile Luau yourself if you have too many types.
+
+# API
+
