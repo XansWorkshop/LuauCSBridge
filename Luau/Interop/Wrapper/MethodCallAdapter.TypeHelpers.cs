@@ -6,10 +6,12 @@ using System.Linq;
 using System.Numerics;
 using System.Reflection;
 using System.Reflection.Emit;
+using System.Reflection.Metadata;
 using System.Runtime.CompilerServices;
 using System.Runtime.Intrinsics;
 using System.Text;
 
+using Luau.API;
 using Luau.API.Types;
 using Luau.Delegates;
 using Luau.Native;
@@ -124,6 +126,7 @@ namespace Luau.Interop.Wrapper {
 				if (resolvedType.IsGenericType) {
 					if (resolvedType.IsConstructedGenericType && resolvedType.GetGenericTypeDefinition() == typeof(Nullable<>)) {
 						isNullableStruct = true;
+						resolvedType = resolvedType.GetGenericArguments()[0];
 					}
 					if (resolvedType.GetGenericArguments().Any(static genericArgument => genericArgument.IsGenericParameter)) {
 						throw new NotSupportedException($"The parameter type {parameterType} resolved to {resolvedType}, however this resolved type itself has generic parameters that are not resolved. You must use a fully constructed generic type.");
@@ -373,8 +376,10 @@ namespace Luau.Interop.Wrapper {
 
 					// The complicated one.
 					LuauType correctUDType = typeMeta.ResolvedType.IsEnum ? LuauType.LightUserdata : LuauType.Userdata;
+					LuauType wrongUDType = typeMeta.ResolvedType.IsEnum ? LuauType.Userdata : LuauType.LightUserdata;
 					bool isExtendable = !typeMeta.ResolvedType.IsValueType && !typeMeta.ResolvedType.IsSealed;
 
+					/*
 					EmitAutomaticInitialValueCheck(
 						il,
 						stateLocal,
@@ -388,6 +393,7 @@ namespace Luau.Interop.Wrapper {
 						[correctUDType],
 						typeMeta.ResolvedType.Name
 					);
+					*/
 
 					il.Emit(OpCodes.Ldloc, stateLocal);
 					luauStackIndex.EmitLoad(il);
@@ -402,6 +408,7 @@ namespace Luau.Interop.Wrapper {
 					il.Emit(OpCodes.Ldloc, stackValueType);
 					il.Emit(OpCodes.Ldc_I4, (int)LuauType.None);
 					Label testForStaticType = il.EmitJump(OpCodes.Bne_Un);
+					EmitPrintDebug(il, "None???");
 					GeneralUtilities.EmitInvalidTypeError(il, stateLocal, typeMeta.ResolvedType.Name, luauStackIndex, parameterName, isExtendable);
 
 					// Test to see if we passed in the static type itself rather than a value or instance of that type.
@@ -414,12 +421,22 @@ namespace Luau.Interop.Wrapper {
 					GeneralUtilities.EmitInvalidTypeError(il, stateLocal, instancePrefix + typeMeta.ResolvedType.Name, luauStackIndex, parameterName, isExtendable, $"the static class declaration of {typeMeta.ResolvedType}");
 
 					// Test to see if we passed in the correct class
+
+					// BELOW IS NO LONGER TRUE BECAUSE THE TYPE CHECK ROUTINE WAS REMOVED HERE ////////////////////////////////////////////////////////
 					// n.b. IT IS NOT POSSIBLE to pass in the wrong kind of userdata (i.e. light in place of standard or standard in place of light).
 					// Likewise, it is not possible for a non-(light)userdata type to make it this far into the code.
 					// At this point, we have a valid class. The question now is if it's the *right* class.
+					/////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+					///
+					il.MarkLabel(testForInstanceType);
+					il.Emit(OpCodes.Ldloc, stackValueType);
+					il.Emit(OpCodes.Ldc_I4, (int)correctUDType);
+					Label testForCorrectUDType = il.EmitJump(OpCodes.Beq);
+					EmitPrintDebug(il, "Not UD?...");
+					GeneralUtilities.EmitInvalidTypeError(il, stateLocal, typeMeta.ResolvedType.Name, luauStackIndex, parameterName, isExtendable);
 
 					// Null was already handled.
-					il.MarkLabel(testForInstanceType);
+					il.MarkLabel(testForCorrectUDType);
 					il.Emit(OpCodes.Ldloc, stateLocal);
 					luauStackIndex.EmitLoad(il);
 					if (typeMeta.ResolvedType.IsEnum) {
@@ -427,6 +444,7 @@ namespace Luau.Interop.Wrapper {
 						il.Emit(OpCodes.Ldc_I4, typeMeta.TypeTag);
 						Label isMatchedTypeID = il.EmitJump(OpCodes.Beq);
 
+						EmitPrintDebug(il, "Mismatched type ID...");
 						GeneralUtilities.EmitInvalidTypeError(il, stateLocal, typeMeta.ResolvedType.Name, luauStackIndex, parameterName, isExtendable);
 
 						il.MarkLabel(isMatchedTypeID);
@@ -436,13 +454,18 @@ namespace Luau.Interop.Wrapper {
 
 					} else {
 						il.Emit(OpCodes.Call, LUAU_STATE_TO_MANAGED.MakeGenericMethod(typeMeta.ResolvedType));
-						il.Emit(OpCodes.Dup);
-						Label isNotNull = il.EmitJump(OpCodes.Brtrue); // brtrue checks null since null is 0. This is documented.
+						if (!typeMeta.ResolvedType.IsValueType) {
+							// It can't be null if it's a value type. But it will be null if it's not, since that method
+							// uses "as" to cast, which returns null if it's invalid.
+							il.Emit(OpCodes.Dup);
+							Label isNotNull = il.EmitJump(OpCodes.Brtrue); // brtrue checks null since null is 0. This is documented.
 
-						il.Emit(OpCodes.Pop);
-						GeneralUtilities.EmitInvalidTypeError(il, stateLocal, typeMeta.ResolvedType.Name, luauStackIndex, parameterName, isExtendable);
+							il.Emit(OpCodes.Pop);
+							EmitPrintDebug(il, "Mismatched class...");
+							GeneralUtilities.EmitInvalidTypeError(il, stateLocal, typeMeta.ResolvedType.Name, luauStackIndex, parameterName, isExtendable);
 
-						il.MarkLabel(isNotNull);
+							il.MarkLabel(isNotNull);
+						}
 					}
 					EmitStoreInVariable(il, convertedValueStorageLocal, typeMeta);
 
@@ -513,129 +536,13 @@ namespace Luau.Interop.Wrapper {
 						return default(Vector128<float>);
 					} else if (type.IsEnum) {
 						object? defaultUnderlying = DefaultParameterValueOf(type.GetEnumUnderlyingType());
-						// I don't want a boxed enum.
+						// I don't want a boxed enum, I want a boxed value.
 						return defaultUnderlying; //Convert.ChangeType(defaultUnderlying, type);
 					} else {
 						throw new NotSupportedException($"The type {type} is not supported by Luau so it is not accounted for by this method.");
 					}
 				}
 			}
-
-			/// <summary>
-			/// Emits IL that pushes the appropriate value onto the stack representing the default value for
-			/// a parameter of the given <paramref name="type"/>.
-			/// </summary>
-			/// <param name="type"></param>
-			/// <returns></returns>
-			internal static void EmitDefaultParameterValueOf(ILGenerator il, Type type) {
-				if (!type.IsValueType) {
-					il.Emit(OpCodes.Ldnull);
-				} else {
-					if (type == typeof(bool)) {
-						il.Emit(OpCodes.Ldc_I4_0);
-					} else if (type == typeof(sbyte)) {
-						il.Emit(OpCodes.Ldc_I4_0);
-					} else if (type == typeof(byte)) {
-						il.Emit(OpCodes.Ldc_I4_0);
-					} else if (type == typeof(short)) {
-						il.Emit(OpCodes.Ldc_I4_0);
-					} else if (type == typeof(ushort)) {
-						il.Emit(OpCodes.Ldc_I4_0);
-					} else if (type == typeof(int)) {
-						il.Emit(OpCodes.Ldc_I4_0);
-					} else if (type == typeof(uint)) {
-						il.Emit(OpCodes.Ldc_I4_0);
-					} else if (type == typeof(long)) {
-						il.Emit(OpCodes.Ldc_I4_0);
-					} else if (type == typeof(ulong)) {
-						il.Emit(OpCodes.Ldc_I4_0);
-					} else if (type == typeof(float)) {
-						il.Emit(OpCodes.Ldc_R4, 0.0f);
-					} else if (type == typeof(double)) {
-						il.Emit(OpCodes.Ldc_R8, 0.0D);
-					} else if (type == typeof(Vector2) || type == typeof(Vector3) || type == typeof(Vector4) || type == typeof(Vector128<float>)) {
-						
-					} else if (type.IsEnum) {
-						EmitDefaultParameterValueOf(il, type.GetEnumUnderlyingType());
-					} else {
-						throw new NotSupportedException($"The type {type} is not supported by Luau so it is not accounted for by this method.");
-					}
-				}
-			}
-
-			/*
-			/// <summary>
-			/// Emits the IL that checks the first argument on the call stack for method calls. Depending on the type of the first argument,
-			/// this will raise an appropriate error message alerting the user of an incorrect static/instance invocation.
-			/// </summary>
-			/// <param name="il">The <see cref="ILGenerator"/> to write to.</param>
-			/// <param name="methodName">The name of the method being called.</param>
-			/// <param name="expectingType">The <see cref="Type"/> that should be the first argument on the stack. Can be an enum type.</param>
-			/// <param name="isStatic">If true, the type must be static. Otherwise, the first argument must be an instance of the type.</param>
-			internal static void EmitFirstArgumentStaticCheck(ILGenerator il, LocalBuilder stateLocal, string methodName, Type expectingType, bool isStatic) {
-				LocalBuilder firstArgTypeLocal = il.GetSharedNamedLocal(typeof(LuauType), "firstArgumentType", false);
-				Label endOfRoutine = il.DefineLabel();
-				il.Emit(OpCodes.Ldloc, stateLocal);
-				il.Emit(OpCodes.Ldc_I4_1);
-				il.Emit(OpCodes.Ldc_I4, isStatic ? 0 : 1); // allowInheritance
-				il.Emit(OpCodes.Call, LUAU_STATE_GET_MATCHING_CLASS_VALUE_TYPE);
-				il.Emit(OpCodes.Stloc, firstArgTypeLocal);
-
-				if (isStatic) {
-					// For a static method call, we want arg1 to be whatever the first parameter of the method is.
-					// If the first argument is the table itself, we did `StaticType:StaticMethod()` (: instead of .)
-					// If the first argument is a userdata of this table, we did 'instance:StaticMethod()'
-					// If the first argument is 
-
-
-					// We want a table. If it's a table in this scenario, it's already OK.
-					il.Emit(OpCodes.Ldloc, firstArgTypeLocal);
-					il.Emit(OpCodes.Ldc_I4, (int)LuauType.Table);
-					il.Emit(OpCodes.Beq, endOfRoutine);
-
-					// Otherwise, an appropriate error must be raised.
-					// If there's a userdata or lightuserdata on the stack, we did something:StaticMethod()
-					il.Emit(OpCodes.Ldloc, firstArgTypeLocal);
-					il.Emit(OpCodes.Ldc_I4, (int)LuauType.Userdata);
-					Label isUserdataOrLight = il.EmitJump(OpCodes.Beq);
-
-					il.Emit(OpCodes.Ldloc, firstArgTypeLocal);
-					il.Emit(OpCodes.Ldc_I4, (int)LuauType.LightUserdata);
-					il.Emit(OpCodes.Beq, isUserdataOrLight);
-					Label isGarbageType = il.EmitJump(OpCodes.Br);
-
-					il.MarkLabel(isUserdataOrLight);
-					GeneralUtilities.EmitStaticInstanceInvocationError(
-						il,
-						stateLocal,
-						methodName,
-						expectingType.Name,
-						isStatic,
-						false,
-						true,
-						false
-					);
-
-					il.MarkLabel(isGarbageType);
-					// If the type is not applicable at all, that's a mixup.
-					GeneralUtilities.EmitStaticInstanceInvocationError(
-						il,
-						stateLocal,
-						methodName,
-						expectingType.Name,
-						isStatic,
-						true,
-						false,
-						false
-					);
-
-				} else {
-
-				}
-
-				il.MarkLabel(endOfRoutine);
-			}
-			*/
 
 			#region Private Stuff
 
@@ -684,7 +591,7 @@ namespace Luau.Interop.Wrapper {
 				il.MarkLabel(ok);
 			}
 
-			#endregion
+#endregion
 
 			#region Value Storage (Luau => C#)
 
@@ -709,7 +616,7 @@ namespace Luau.Interop.Wrapper {
 					il.Emit(OpCodes.Bne_Un, valueNotNull);
 
 					// Value is nil. Do we have a default?
-					if (parameterDefaultValue != DBNull.Value) {
+					if (parameterDefaultValue != null) {
 
 						// Yes, but is that default Nullable<T>?
 						if (typeMeta.IsNullableStruct) {
@@ -728,11 +635,11 @@ namespace Luau.Interop.Wrapper {
 							}
 						}
 
-						if (parameterDefaultValue == null) {
+						//if (parameterDefaultValue == null) {
 							// The default value is null, as in a null literal, not missing.
-							il.Emit(OpCodes.Ldnull);
+							//il.Emit(OpCodes.Ldnull);
 
-						} else if (parameterDefaultValue is string defaultString) {
+						if (parameterDefaultValue is string defaultString) {
 							// Strings can have defaults
 							il.Emit(OpCodes.Ldstr, defaultString);
 
@@ -822,7 +729,7 @@ namespace Luau.Interop.Wrapper {
 				if (typeMeta.GenericCastType != null) {
 					il.Emit(OpCodes.Castclass, typeMeta.GenericCastType);
 				}
-				if (typeMeta.IsNullableStruct) il.Emit(OpCodes.Newobj, typeMeta.ResolvedType.GetConstructor(typeMeta.ResolvedType.GetGenericArguments())!);
+				if (typeMeta.IsNullableStruct) il.Emit(OpCodes.Newobj, typeof(Nullable<>).MakeGenericType(typeMeta.ResolvedType).GetConstructor([typeMeta.ResolvedType])!);
 				il.Emit(OpCodes.Stloc, convertedValueStorage);
 			}
 
@@ -904,8 +811,11 @@ namespace Luau.Interop.Wrapper {
 					il.Emit(OpCodes.Call, LUAU_STATE_PUSH_ENUM.MakeGenericMethod(currentReturnValueType));
 
 				} else {
+					if (csValueStorageLocal.LocalType.IsValueType) {
+						il.Emit(OpCodes.Box, csValueStorageLocal.LocalType);
+					}
 					il.Emit(OpCodes.Ldc_I4_1);
-					il.Emit(OpCodes.Call, LUAU_STATE_PUSH_MANAGED/*.MakeGenericMethod(currentReturnValueType)*/);
+					il.Emit(OpCodes.Call, LUAU_STATE_PUSH_MANAGED);
 				}
 			}
 
@@ -1132,9 +1042,9 @@ namespace Luau.Interop.Wrapper {
 				int length = allowedTypes.Length;
 				if (length == 0) throw new InvalidOperationException("Must have at least one allowed type.");
 				StringBuilder sb = new StringBuilder();
-				if (length > 1) sb.Append('(');
 				bool didNumberAlready = false;
 				bool didUserdataAlready = false;
+				List<string> typesStrings = [];
 				for (int i = 0; i < length; i++) {
 					LuauType type = allowedTypes[i];
 					if (type is LuauType.Number or LuauType.Integer) {
@@ -1145,17 +1055,24 @@ namespace Luau.Interop.Wrapper {
 						if (didUserdataAlready) continue;
 						didUserdataAlready = true;
 					}
-					sb.Append(type.ToString().ToLower());
-					if (i < (length - 1)) {
-						sb.Append(" | ");
-					}
+					typesStrings.Add(LuauState.TypeNameOfStatic(type));
 				}
-				if (length > 1) sb.Append(')');
+				if (typesStrings.Count > 0) {
+					if (typesStrings.Count > 1) {
+						sb.Append('(');
+					}
+					sb.Append(string.Join(" | ", typesStrings));
+					if (typesStrings.Count > 1) {
+						sb.Append(')');
+					}
+				} else {
+					sb.Append("<error type>");
+				}
 				if (nullable) sb.Append('?');
 				return sb.ToString();
 			}
 
-			#endregion
+#endregion
 		}
 
 	}

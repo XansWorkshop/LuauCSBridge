@@ -4,7 +4,7 @@ using System.Text;
 
 using Luau.Native;
 
-namespace Luau {
+namespace Luau.API {
 
 	/// <summary>
 	/// An <see cref="Exception"/> type which wraps a <see cref="LuauStatus"/>

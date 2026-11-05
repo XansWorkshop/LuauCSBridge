@@ -1,0 +1,120 @@
+using System;
+using System.CodeDom.Compiler;
+using System.Collections.Generic;
+using System.IO;
+using System.Text;
+
+using Luau.API.Types;
+
+namespace Luau.API {
+
+	/// <summary>
+	/// Common functions and globals to add to Luau.
+	/// </summary>
+	public static unsafe partial class ExtendedGlobals {
+
+		//public static int Require(lua_State L) {
+		//	using LuauState state = new LuauState(L);
+		//}
+
+		/// <summary>
+		/// Observes and prints the contents of the table at the specified <paramref name="index"/> on the Luau stack. 
+		/// References are handled and displayed as paths, so cyclic tables are supported. Returns <see langword="null"/> if 
+		/// the object on the stack is not a table.
+		/// </summary>
+		/// <param name="state">The <see cref="LuauState"/> to read the table from.</param>
+		/// <param name="index">The index of the table on the stack to print.</param>
+		/// <returns></returns>
+		public static string? DumpTable(LuauState state, int index) {
+			state.EnterLock();
+			try {
+				if (!state.IsTable(index)) return null;
+				using BufferTextWriter sw = new BufferTextWriter();
+				using IndentedTextWriter writer = new IndentedTextWriter(sw, "\t");
+				DumpTable(state, index, writer, []);
+				return sw.ToString();
+			} finally {
+				state.ExitLock();
+			}
+		}
+
+		private static void DumpTable(LuauState state, int index, IndentedTextWriter writer, HashSet<size_t> knownTables) {
+			state.EnterLock();
+			try {
+				if (!state.IsTable(index)) return;
+				using LuauTableHandle handle = state.ToTable(index)!;
+				writer.WriteLine(handle);
+				writer.Indent++;
+				foreach ((object key, object? value) in handle) {
+					writer.Write('[');
+					writer.Write(key);
+					writer.Write(']');
+					writer.Write(':');
+					if (value is LuauTableHandle table) {
+						if (!knownTables.Add(table.Address)) {
+							writer.WriteLine(table.ToString());
+						} else {
+							table.PushToStack(state);
+							DumpTable(state, -1, writer, knownTables);
+							state.Pop();
+						}
+					} else if (value is LuauFunctionHandle function) {
+						writer.WriteLine(function.ToString());
+					} else if (value is LuauUnknownUserdataHandle userdata) {
+						writer.WriteLine(userdata.ToString());
+					} else if (value is null) {
+						writer.WriteLine("nil");
+					} else {
+						writer.WriteLine(value.ToString() ?? string.Empty);
+					}
+				}
+				writer.Indent--;
+			} finally {
+				state.ExitLock();
+			}
+		}
+
+
+		/// <summary>
+		/// A helper class which implements <see cref="TextWriter"/>. It writes using Unicde and, unlike a traditional
+		/// <see cref="StringWriter"/>, will not shit the bed when encountering a \0 NUL (this is caused by the C side
+		/// of <see cref="StringBuilder"/> which uses <c>const char*</c>, a null terminated string).
+		/// </summary>
+		private sealed class BufferTextWriter : TextWriter {
+			public override Encoding Encoding { get; } = Encoding.Unicode;
+			private readonly MemoryStream _backingStream = new MemoryStream();
+
+			/// <summary>
+			/// Unicode supplements for control characters.
+			/// </summary>
+			private static readonly char[] SUBSTITUTES = [
+				'␀', '␁', '␂', '␃', '␄', '␅', '␆', '␇', '␈', '\0', '\0',
+				'␋', '␌', '\0', '␎', '␏', '␐', '␑', '␒', '␓', '␔', '␕',
+				'␖', '␗', '␘', '␙', '␚', '␛', '␜', '␝', '␞', '␟',
+			];
+
+			public override void Write(char value) {
+				uint value32 = value;
+				if (value32 < SUBSTITUTES.Length) {
+					char replacement = SUBSTITUTES[value32];
+					if (replacement != '\0') value = replacement;
+				} else if (value == '\x7F') {
+					value = '␡';
+				}
+				_backingStream.WriteByte((byte)((value >>> 0) & 0xFF));
+				_backingStream.WriteByte((byte)((value >>> 8) & 0xFF));
+			}
+
+			public override string ToString() {
+				return Encoding.GetString(_backingStream.ToArray());
+			}
+
+			protected override void Dispose(bool disposing) {
+				base.Dispose(disposing);
+				_backingStream.Dispose();
+			}
+
+			
+		}
+	}
+}

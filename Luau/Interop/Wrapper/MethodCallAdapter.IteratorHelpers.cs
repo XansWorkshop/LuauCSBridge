@@ -6,6 +6,7 @@ using System.Reflection.Emit;
 using System.Runtime.InteropServices;
 using System.Text;
 
+using Luau.API;
 using Luau.Native;
 
 namespace Luau.Interop.Wrapper {
@@ -13,7 +14,7 @@ namespace Luau.Interop.Wrapper {
 		/// <summary>
 		/// Methods which assist in the creation of iterators, for the <c>__iter</c> metamethod.
 		/// </summary>
-		private static class IteratorHelpers {
+		private static unsafe class IteratorHelpers {
 			const string THIS_IS_IMPOSSIBLE = "This should be impossible! The fact that this has happened indicates something has gone FATALLY WRONG with the engine itself! Please report this bug immediately, and provide your script!";
 
 
@@ -294,7 +295,7 @@ namespace Luau.Interop.Wrapper {
 						accumulator++;
 
 						state.PushInteger(accumulator);
-						state.PushAny(enumerator.Current, true);
+						state.PushObject(enumerator.Current, true);
 						state.Replace(2);
 						state.Replace(1);
 						// return accumulator, enumerator

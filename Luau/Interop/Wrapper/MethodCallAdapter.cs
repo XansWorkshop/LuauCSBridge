@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Collections.Concurrent;
 using System.Collections.Frozen;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -19,6 +20,7 @@ using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics;
 using System.Runtime.Loader;
 using System.Text;
+using System.Threading;
 using System.Xml.Linq;
 
 using Luau.API;
@@ -26,6 +28,8 @@ using Luau.API.Types;
 using Luau.Delegates;
 using Luau.Interop.Attributes;
 using Luau.Native;
+
+using static Luau.Interop.Wrapper.MethodCallAdapter;
 
 using GD = Godot.GD;
 using StringName = Godot.StringName;
@@ -68,12 +72,14 @@ namespace Luau.Interop.Wrapper {
 		/// <summary>
 		/// The sgaging version of <see cref="MDTOKEN_LOOKUP"/>.
 		/// </summary>
-		[AllowNull] private static Dictionary<int, AdaptedMethod> MDTOKEN_LOOKUP_PENDING = [];
+		[AllowNull] private static ConcurrentDictionary<int, AdaptedMethod> MDTOKEN_LOOKUP_PENDING = [];
 
 		/// <summary>
 		/// The staging version of <see cref="INDEXED_LOOKUP"/>.
 		/// </summary>
-		[AllowNull] private static List<AdaptedMethod> INDEXED_LOOKUP_WIP = [];
+		[AllowNull] private static AdaptedMethod[] INDEXED_LOOKUP_WIP = new AdaptedMethod[128];
+
+		private static readonly Lock INDEXED_LOOKUP_RESIZE_LOCK = new Lock();
 
 		/// <summary>
 		/// A type array containing one element of either <see cref="size_t"/> or <see cref="void"/>* depending on if safe IL types are enabled.
@@ -150,11 +156,6 @@ namespace Luau.Interop.Wrapper {
 		/// A reference to the <see cref="LuauState.TypeOf(int)"/> method.
 		/// </summary>
 		private static readonly MethodInfo LUAU_STATE_TYPE_OF;
-
-		/// <summary>
-		/// A reference to the <see cref="LuauState.TypeNameOf(LuauType)"/> method.
-		/// </summary>
-		private static readonly MethodInfo LUAU_STATE_TYPE_NAME_OF_ENUM;
 
 		/// <summary>
 		/// A reference to the <see cref="LuauState.RichTypeNameOf(int)"/> method.
@@ -454,11 +455,6 @@ namespace Luau.Interop.Wrapper {
 		private static readonly MethodInfo LUAU_STATE_DUMP_STACK_VALUES;
 
 		/// <summary>
-		/// A reference to the <see cref="LuauState.RepresentsSameCSType"/> method.
-		/// </summary>
-		private static readonly MethodInfo LUAU_STATE_REPRESENTS_SAME_CSHARP_TYPE;
-
-		/// <summary>
 		/// A reference to the <see cref="LuauState.RawGetField(int, string)"/> method.
 		/// </summary>
 		private static readonly MethodInfo LUAU_STATE_RAW_GET_FIELD;
@@ -608,7 +604,7 @@ namespace Luau.Interop.Wrapper {
 		private static readonly MethodInfo ERROR_DEBUG;
 
 		/// <summary>
-		/// A reference to the <see cref="PrintDebug(string)"/> method.
+		/// A reference to the <see cref="PrintDebug"/> method.
 		/// </summary>
 		private static readonly MethodInfo PRINT_DEBUG;
 
@@ -675,7 +671,6 @@ namespace Luau.Interop.Wrapper {
 			LUAU_STATE_GET_TOP = typeof(LuauState).GetMethod(nameof(LuauState.GetTop))!;
 			LUAU_STATE_POP = typeof(LuauState).GetMethod(nameof(LuauState.Pop))!;
 			LUAU_STATE_TYPE_OF = typeof(LuauState).GetMethod(nameof(LuauState.TypeOf))!;
-			LUAU_STATE_TYPE_NAME_OF_ENUM = typeof(LuauState).GetMethod(nameof(LuauState.TypeNameOf))!;
 			LUAU_STATE_RICH_TYPE_NAME_OF = typeof(LuauState).GetMethod(nameof(LuauState.RichTypeNameOf))!;
 			LUAU_STATE_TO_INTEGER = typeof(LuauState).GetMethod(nameof(LuauState.ToInteger))!;
 			LUAU_STATE_TO_NUMBER = typeof(LuauState).GetMethod(nameof(LuauState.ToNumber))!;
@@ -694,7 +689,7 @@ namespace Luau.Interop.Wrapper {
 			LUAU_STATE_OBJLEN = typeof(LuauState).GetMethod(nameof(LuauState.ObjLen))!;
 
 			LUAU_STATE_GET_METATABLE = typeof(LuauState).GetMethod(nameof(LuauState.GetMetatable))!;
-			LUAU_STATE_GET_METATABLE_FIELD = typeof(LuauState).GetMethod(nameof(LuauState.GetMetatableField))!;
+			LUAU_STATE_GET_METATABLE_FIELD = typeof(LuauState).GetMethod(nameof(LuauState.GetMetatableField), [typeof(int), typeof(string)])!;
 
 			LUAU_STATE_RAWEQUAL = typeof(LuauState).GetMethod(nameof(LuauState.RawEqual))!;
 			LUAU_STATE_LESS_THAN = typeof(LuauState).GetMethod(nameof(LuauState.LessThan))!;
@@ -702,13 +697,12 @@ namespace Luau.Interop.Wrapper {
 			LUAU_STATE_GREATER_THAN = typeof(LuauState).GetMethod(nameof(LuauState.GreaterThan))!;
 			LUAU_STATE_GREATER_EQUAL = typeof(LuauState).GetMethod(nameof(LuauState.GreaterThanOrEqual))!;
 
-			LUAU_STATE_RAW_GET_FIELD = typeof(LuauState).GetMethod(nameof(LuauState.RawGetField))!;
-			LUAU_STATE_GET_FIELD = typeof(LuauState).GetMethod(nameof(LuauState.GetField))!;
+			LUAU_STATE_RAW_GET_FIELD = typeof(LuauState).GetMethod(nameof(LuauState.RawGetField), [typeof(int), typeof(string)])!;
+			LUAU_STATE_GET_FIELD = typeof(LuauState).GetMethod(nameof(LuauState.GetField), [typeof(int), typeof(string)])!;
 
 			LUAU_STATE_PUSH_CLASS_METATABLE_FOR_TYPE = typeof(LuauState).GetMethod(nameof(LuauState.PushClassMetatableForType))!;
 			LUAU_STATE_GET_CLASS_VALUE_TYPE = typeof(LuauState).GetMethod(nameof(LuauState.GetClassValueType))!;
 			LUAU_STATE_GET_MATCHING_CLASS_VALUE_TYPE = typeof(LuauState).GetMethod(nameof(LuauState.GetMatchingClassValueType))!;
-			LUAU_STATE_REPRESENTS_SAME_CSHARP_TYPE = typeof(LuauState).GetMethod(nameof(LuauState.RepresentsSameCSType))!;
 
 #if USE_SAFE_ALTERNATIVES_FOR_ILVERIFY
 			LUAU_STATE_TO_USERDATA_TAGGED = typeof(LuauState).GetMethod(nameof(LuauState.ToUserdataTaggedSafe))!;
@@ -722,7 +716,7 @@ namespace Luau.Interop.Wrapper {
 			LUAU_STATE_PUSH_NUMBER = typeof(LuauState).GetMethod(nameof(LuauState.PushNumber))!;
 			LUAU_STATE_PUSH_INTEGER = typeof(LuauState).GetMethod(nameof(LuauState.PushInteger))!;
 			LUAU_STATE_PUSH_BOOLEAN = typeof(LuauState).GetMethod(nameof(LuauState.PushBoolean))!;
-			LUAU_STATE_PUSH_STRING = typeof(LuauState).GetMethod(nameof(LuauState.PushString))!;
+			LUAU_STATE_PUSH_STRING = typeof(LuauState).GetMethod(nameof(LuauState.PushString), [typeof(string)])!;
 			LUAU_STATE_PUSH_MANAGED = typeof(LuauState).GetMethod(nameof(LuauState.PushManaged))!;
 			LUAU_STATE_PUSH_UNMANAGED = typeof(LuauState).GetMethod(nameof(LuauState.PushUnmanaged))!;
 			LUAU_STATE_PUSH_ENUM = typeof(LuauState).GetMethods().FirstOrDefault(mtd => mtd.Name == nameof(LuauState.PushEnum) && mtd.GetGenericArguments().Length == 1 && mtd.GetParameters()[0].ParameterType.IsGenericMethodParameter)!;
@@ -789,7 +783,7 @@ namespace Luau.Interop.Wrapper {
 #if LUAU_ALWAYS_PRINT_ERRORS
 			ERROR_DEBUG = typeof(LuauState).GetMethod(nameof(LuauState.RichError))!;
 #else
-			ERROR_DEBUG = typeof(LuauState).GetMethod(nameof(LuauState.Error))!;
+			ERROR_DEBUG = typeof(LuauState).GetMethod(nameof(LuauState.Error), [typeof(string)])!;
 #endif
 			PRINT_DEBUG = typeof(MethodCallAdapter).GetMethod(nameof(PrintDebug), BindingFlags.Static | BindingFlags.NonPublic)!;
 			LUAU_STATE_DUMP_STACK_VALUES = typeof(LuauState).GetMethod(nameof(LuauState.DumpStackValues))!;
@@ -804,10 +798,10 @@ namespace Luau.Interop.Wrapper {
 
 		}
 
-		internal static void PrintDebug(string message) => GD.Print(message);
+		internal static void PrintDebug(object message) => GD.Print(message);
 
 		/// <summary>
-		/// Emits <see cref="PrintDebug(string)"/> with a convenience for strings that involve literals and variables.
+		/// Emits <see cref="PrintDebug"/> with a convenience for strings that involve literals and variables.
 		/// </summary>
 		/// <param name="il"></param>
 		/// <param name="text"></param>
@@ -821,6 +815,26 @@ namespace Luau.Interop.Wrapper {
 			return new ReadOnlySpan<byte>((void*)ptr, length);
 		}
 #endif
+
+		/// <summary>
+		/// A helper method which allows adding things to the indexed lookup in parallel, ensuring a
+		/// deterministic order without locking (other than to resize the array).
+		/// </summary>
+		/// <param name="method"></param>
+		private static void AddToIndexedLookup(AdaptedMethod method) {
+			if (method.Adapter.Method.Name.StartsWith("<LUAU_BRIDGE>", StringComparison.Ordinal)) {
+				string hex = method.Adapter.Method.Name[14..22];
+				int ordinal = int.Parse(hex, System.Globalization.NumberStyles.HexNumber);
+				if (ordinal >= INDEXED_LOOKUP_WIP.Length) {
+					lock (INDEXED_LOOKUP_RESIZE_LOCK) {
+						if (ordinal >= INDEXED_LOOKUP_WIP.Length) {
+							Array.Resize(ref INDEXED_LOOKUP_WIP, INDEXED_LOOKUP_WIP.Length << 1);
+						}
+					}
+				}
+				INDEXED_LOOKUP_WIP[ordinal] = method;
+			}
+		}
 
 		/// <summary>
 		/// Given member information acquired by <see cref="MetatableBuilder"/>, this will translate every member that is applicable
@@ -837,7 +851,7 @@ namespace Luau.Interop.Wrapper {
 				if (members.Constructor != null) {
 					AdaptedMethod? ctor = GenerateAdapter(members.Constructor, ref hasILError, MDTOKEN_LOOKUP_PENDING);
 					if (hasILError) throw new InvalidProgramException($"Member {members.Constructor} failed to translate due to malformed IL.");
-					INDEXED_LOOKUP_WIP.Add(ctor!);
+					AddToIndexedLookup(ctor!);
 #if CONSTRUCTORS_USE_CALL
 					returnValues.Add(("__call", ctor!));
 #else
@@ -852,7 +866,7 @@ namespace Luau.Interop.Wrapper {
 
 						AdaptedMethod? function = GenerateAdapter(method.Method, ref hasILError, MDTOKEN_LOOKUP_PENDING);
 						if (hasILError) throw new InvalidProgramException($"Member {method.Method} failed to translate due to malformed IL.");
-						INDEXED_LOOKUP_WIP.Add(function!);
+						AddToIndexedLookup(function!);
 						returnValues.Add((function!.PrettyName, function));
 					} else {
 						AdaptedMethod function = new AdaptedMethod {
@@ -860,13 +874,13 @@ namespace Luau.Interop.Wrapper {
 							Original = null,
 							PrettyName = method.Name
 						};
-						INDEXED_LOOKUP_WIP.Add(function!);
+						AddToIndexedLookup(function!);
 						returnValues.Add((function!.PrettyName, function));
 					}
 				}
 				foreach (KeyValuePair<string, AdaptedMethod> binding in GenerateMetamethodsAndUtils(members.Type, members.Properties, members.Methods, ref hasILError)) {
 					if (hasILError) throw new InvalidProgramException($"Metamethod for {members.Type} failed to translate due to malformed IL.");
-					INDEXED_LOOKUP_WIP.Add(binding.Value);
+					AddToIndexedLookup(binding.Value);
 					returnValues.Add((binding.Key, binding.Value));
 				}
 
@@ -892,13 +906,15 @@ namespace Luau.Interop.Wrapper {
 			if (MDTOKEN_LOOKUP != null) {
 				throw new InvalidOperationException("Attempt to freeze twice.");
 			}
-			INDEXED_LOOKUP = INDEXED_LOOKUP_WIP.ToImmutableArray();
+			INDEXED_LOOKUP = INDEXED_LOOKUP_WIP.AsSpan(0, _nextAllocatedMethodIndex).ToImmutableArray();
 			MDTOKEN_LOOKUP = MDTOKEN_LOOKUP_PENDING.ToFrozenDictionary();
 			INDEXED_LOOKUP_WIP = null;
 			MDTOKEN_LOOKUP_PENDING = null;
 
+#if GENERATE_DEBUGGING_ASSEMBLY
 			_ = DYNAMIC_TYPE.CreateType();
 			GenerateAssembly(true);
+#endif
 		}
 
 		/// <summary>
@@ -964,7 +980,7 @@ namespace Luau.Interop.Wrapper {
 		/// <param name="method">The method to wrap.</param>
 		/// <param name="hasILError">Will be set to true if compilation fails.</param>
 		/// <returns></returns>
-		private static AdaptedMethod? GenerateAdapter(MethodInfo method, ref bool hasILError, Dictionary<int, AdaptedMethod> cache) {
+		private static AdaptedMethod? GenerateAdapter(MethodInfo method, ref bool hasILError, ConcurrentDictionary<int, AdaptedMethod> cache) {
 			return GeneratorImplementations.GenerateClassMethodAdapter(method, ref _nextAllocatedMethodIndex, ref hasILError, cache);
 		}
 
@@ -978,7 +994,7 @@ namespace Luau.Interop.Wrapper {
 		/// <param name="constructor">The constructor to wrap.</param>
 		/// <param name="hasILError">Will be set to true if compilation fails.</param>
 		/// <returns></returns>
-		private static AdaptedMethod? GenerateAdapter(ConstructorInfo constructor, ref bool hasILError, Dictionary<int, AdaptedMethod> cache) {
+		private static AdaptedMethod? GenerateAdapter(ConstructorInfo constructor, ref bool hasILError, ConcurrentDictionary<int, AdaptedMethod> cache) {
 			return GeneratorImplementations.GenerateClassConstructorAdapter(constructor, ref _nextAllocatedMethodIndex, ref hasILError, cache);
 		}
 

@@ -71,8 +71,8 @@ namespace Luau.Interop.Wrapper {
 
 				if (testersToUse.Count > 0) {
 					foreach (Type type in assembly.GetTypes()) {
-						if (type.IsByRefLike) {
-							throw new NotSupportedException("You cannot use ref structs in Luau as they require heap allocation via GCHandle to exist as userdata (both of which are not supported by ref structs). See: https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/builtin-types/ref-struct");
+						if (!LuauCompliance.IsLuauCompatibleTypeRaw(type, false)) {
+							continue;
 						}
 						bool canUse = false;
 						for (int i = 0; i < testersToUse.Count; i++) {

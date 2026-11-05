@@ -24,11 +24,7 @@ namespace Luau {
 	public partial class LuauNodeTest : Node {
 
 		public LuauNodeTest() {
-			LuauMasterInitializer.Initialize(
-				[typeof(LuauMasterInitializer).Assembly], // Assemblies to load C# types from to convert
-				[new LuauMemberCandidacyByAttribute()] // "Candidacy Testers" are used to choose what types and methods get converted.
-
-			);
+			LuauMasterInitializer.InitializeAuto(null);
 		}
 
 		public override unsafe void _Ready() {
@@ -37,14 +33,9 @@ namespace Luau {
 
 			LuauScript script = new LuauScript("@LuauScript.luau",
 				@"
-for ordinal, name, value in TestFlagsEnum do
-	print(ordinal, name, value)
-end
-				",
-				delegate (LuauState state) {
-					//state.PushManaged(a, true);
-					//state.SetGlobal("test");
-				}
+using(Luau.API.Types)
+print(LuauEvent)
+"
 			);
 
 			if (script.Execute() == LuauStatus.OK) {
@@ -131,22 +122,22 @@ end
 			}
 		}
 
-		[ExposeToLuau]
-		public enum TestStdEnum {
-			None, A, B, C
-		}
 
-		[ExposeToLuau, Flags]
-		public enum TestFlagsEnum {
+	}
 
-			None,
+	[ExposeToLuau]
+	public enum TestStdEnum {
+		None, A, B, C
+	}
 
-			FlagA = 1 << 0,
-			FlagB = 1 << 1,
-			FlagC = 1 << 2,
+	[ExposeToLuau, Flags]
+	public enum TestFlagsEnum {
 
-		}
+		None,
 
+		FlagA = 1 << 0,
+		FlagB = 1 << 1,
+		FlagC = 1 << 2,
 
 	}
 }

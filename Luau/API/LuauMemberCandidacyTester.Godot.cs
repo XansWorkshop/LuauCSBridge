@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Reflection;
 using System.Text;
 
@@ -21,7 +22,10 @@ namespace Luau.API {
 
 		/// <inheritdoc/>
 		public override bool ShouldUseType(Type type) {
-			return type.IsAssignableTo(typeof(GodotObject)) || type == typeof(StringName);
+			if (type.IsPublic && !type.IsNestedPublic) {
+				return type.IsAssignableTo(typeof(GodotObject)) || type == typeof(StringName) || type.IsEnum || type.IsValueType;
+			}
+			return false;
 		}
 
 		/// <inheritdoc/>
@@ -32,11 +36,15 @@ namespace Luau.API {
 		/// <inheritdoc/>
 		public override bool ShouldUseMethod(MethodInfo method) {
 			if (!method.IsPublic) return false;
-			if (!LuauCompliance.IsValidMethod(method, false)) return false;
 			if (method.DeclaringType == null) return false;
+			if (method.Name[0] == '_') return false; // Godot uses this for user-overridable implementations, which have public counterparts for general use.
 
 			Type? methodName = method.DeclaringType.GetNestedType("MethodName");
 			if (methodName == null) return false;
+
+			// Check for hiding. Godot hides its Get/Set implementations which backs its automatically generated properties.
+			EditorBrowsableAttribute? attr = method.GetCustomAttribute<EditorBrowsableAttribute>();
+			if (attr != null && attr.State == EditorBrowsableState.Never) return false;
 
 			FieldInfo? containerField = methodName.GetField(method.Name);
 			if (containerField == null) return false;
@@ -48,12 +56,6 @@ namespace Luau.API {
 
 		/// <inheritdoc/>
 		public override void ShouldUseProperty(PropertyInfo property, out bool shouldUseGetter, out bool shouldUseSetter) {
-			// Never use properties in Godot.
-			// In GodotSharp, properties are generated from the pre-existing godot Get/Set methods which have the exact naming scheme
-			// as the Luau generated properties. This causes a collision where the same method collides with itself.
-			shouldUseGetter = false;
-			shouldUseSetter = false;
-			/*
 			MethodInfo? getter = property.GetMethod;
 			MethodInfo? setter = property.SetMethod;
 
@@ -70,9 +72,8 @@ namespace Luau.API {
 			StringName? realName = containerField.GetValue(null) as StringName;
 			if (realName == null) return;
 
-			shouldUseGetter = getter != null && getter.IsPublic && MethodCallAdapter.IsValidMethod(getter);
-			shouldUseSetter = setter != null && setter.IsPublic && MethodCallAdapter.IsValidMethod(setter);
-			*/
+			shouldUseGetter = getter != null && getter.IsPublic && LuauCompliance.IsValidMethod(getter, false);
+			shouldUseSetter = setter != null && setter.IsPublic && LuauCompliance.IsValidMethod(setter, false);
 		}
 	}
 }

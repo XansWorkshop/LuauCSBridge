@@ -35,6 +35,8 @@ namespace Luau.API.Types {
 
 		private readonly int _hash;
 
+		private readonly size_t _address;
+
 		/// <summary>
 		/// The <see cref="LuauState"/> that owns this function.
 		/// </summary>
@@ -48,20 +50,25 @@ namespace Luau.API.Types {
 		public bool IsValid => _state != null && _state.IsLive && _ref != 0;
 
 		/// <summary>
+		/// The address of this function in unmanaged memory.
+		/// </summary>
+		public size_t Address => _address;
+
+		/// <summary>
 		/// Creates a new <see cref="LuauFunctionHandle"/> referencing the provided value at <paramref name="index"/> on the given
 		/// <see cref="LuauState"/>'s stack.
 		/// </summary>
 		/// <param name="state">The state which has the function to store.</param>
 		/// <param name="index">The stack index that the function lives on in this state.</param>
-		internal LuauFunctionHandle(LuauState state, int index) {
+		internal unsafe LuauFunctionHandle(LuauState state, int index) {
 			state.EnterLock();
 			try {
 				if (state.IsFunction(index)) {
 					state.PushValue(index);
 					_ref = state.Ref();
-
-					_name = state.GetFunctionName(index) ?? "<anonymous function>";
-					_hash = HashCode.Combine(state.GetHashCode(), _ref);
+					_address = (size_t)state.ToPointer(index);
+					_name = state.ToStringRich(index, true);
+					_hash = HashCode.Combine(_address);
 					_state = state;
 					state.IncreaseRefCount();
 				} else {

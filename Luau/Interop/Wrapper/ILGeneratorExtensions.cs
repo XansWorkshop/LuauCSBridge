@@ -15,7 +15,8 @@ namespace Luau.Interop.Wrapper {
 
 		private static readonly ConditionalWeakTable<ILGenerator, CustomFields> CUSTOM_FIELDS = [];
 
-		private static bool? _debugInfoSupported = null;
+		[ThreadStatic]
+		private static Type? UNSUPPORTED_ILGEN_TYPE;
 
 		/// <summary>
 		/// To be used for subroutine/helper IL generator methods which needs to store something in a local variable, but where said local variable
@@ -60,12 +61,14 @@ namespace Luau.Interop.Wrapper {
 		/// <returns></returns>
 		public static LocalBuilder DeclareNamedLocal(this ILGenerator @this, Type type, string name, bool pinned = false) {
 			LocalBuilder local = @this.DeclareLocal(type, pinned);
-			if (_debugInfoSupported == null || _debugInfoSupported == true) {
-				try {
-					local.SetLocalSymInfo(name);
-				} catch {
-					_debugInfoSupported = false;
+			Type genType = @this.GetType();
+			if (UNSUPPORTED_ILGEN_TYPE == null) {
+				if (genType.Name == "DynamicILGenerator") {
+					UNSUPPORTED_ILGEN_TYPE = genType;
 				}
+			}
+			if (genType != UNSUPPORTED_ILGEN_TYPE) {
+				local.SetLocalSymInfo(name);
 			}
 			return local;
 		}
@@ -129,6 +132,17 @@ namespace Luau.Interop.Wrapper {
 			return target;
 		}
 
+		/// <summary>
+		/// Intended to be used with an inline <see langword="static"/> <see langword="delegate"/> as a convenience for inline method calls,
+		/// which reduces the amount of IL that gets generated.
+		/// </summary>
+		/// <typeparam name="TMethod"></typeparam>
+		/// <param name="this"></param>
+		/// <param name="method"></param>
+		public static void EmitCallStaticDelegate<TMethod>(this ILGenerator @this, TMethod method) where TMethod : Delegate {
+			@this.Emit(OpCodes.Call, method.Method);
+		}
+
 		private class CustomFields {
 
 			/// <summary>
@@ -142,5 +156,11 @@ namespace Luau.Interop.Wrapper {
 			public Stack<(Label, LocalBuilder)> ExceptionBlocks { get; } = [];
 
 		}
+		private class BoxedBool {
+
+			public bool value;
+
+		}
 	}
+
 }

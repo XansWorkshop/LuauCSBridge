@@ -1,7 +1,9 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
+using System.Runtime.Intrinsics.X86;
 using System.Text;
 
 using Luau.Native;
@@ -14,9 +16,6 @@ namespace Luau.API.Types {
 	/// into the mix). For this reason, this is instead a handle, which keeps a reference to the <see cref="LuauState"/> that
 	/// declared the table, as well as a reference to the table itself.
 	/// <para/>
-	/// <strong>Note:</strong> Using the represented table requires manual interaction with the Luau stack; there is no way to wrap it into
-	/// a C# delegate at this time (such an implementation would impose significant performance drawbacks).
-	/// <para/>
 	/// Disposing of this instance will free the reference to the table and to the <see cref="LuauState"/>. If this was the last thing
 	/// keeping the <see cref="LuauState"/> alive, it may allow the state to be closed.
 	/// <para/>
@@ -25,7 +24,7 @@ namespace Luau.API.Types {
 	/// even if the tables are raw-equal). If a table has been disposed, it is equal to nothing, not even itself, similarly to <see cref="float.NaN"/> 
 	/// (with the notable exception of equality with <see langword="null"/> by reference still being correct).
 	/// </summary>
-	public sealed class LuauTableHandle : IDisposable, IEquatable<LuauTableHandle> {
+	public sealed class LuauTableHandle : IDisposable, IEquatable<LuauTableHandle>, IEnumerable<(object key, object? value)> {
 
 		private int _ref;
 
@@ -34,6 +33,8 @@ namespace Luau.API.Types {
 		private readonly string _name;
 
 		private readonly int _hash;
+
+		private readonly size_t _address;
 
 		/// <summary>
 		/// The <see cref="LuauState"/> that owns this table.
@@ -44,8 +45,13 @@ namespace Luau.API.Types {
 		/// Returns <see langword="true"/> if this <see cref="LuauTableHandle"/> is valid, which means its state is alive,
 		/// and the reference is not nil.
 		/// </summary>
-		[MemberNotNullWhen(true, nameof(State))]
+		[MemberNotNullWhen(true, nameof(State), nameof(_state))]
 		public bool IsValid => _state != null && _state.IsLive && _ref != 0;
+
+		/// <summary>
+		/// Returns the address of this table in unmanaged memory.
+		/// </summary>
+		public size_t Address => _address;
 
 		/// <summary>
 		/// Creates a new <see cref="LuauTableHandle"/> referencing the provided value at <paramref name="index"/> on the given
@@ -53,20 +59,19 @@ namespace Luau.API.Types {
 		/// </summary>
 		/// <param name="state">The state which has the table to store.</param>
 		/// <param name="index">The stack index that the table lives on in this state.</param>
-		internal LuauTableHandle(LuauState state, int index) {
+		internal unsafe LuauTableHandle(LuauState state, int index) {
 			state.EnterLock();
 			try {
-				if (state.IsFunction(index)) {
+				if (state.IsTable(index)) {
 					state.PushValue(index);
 					_ref = state.Ref();
-					unsafe {
-						_name = $"table @ 0x{(nint)state.ToPointer(index):X16}";
-					}
-					_hash = HashCode.Combine(state.GetHashCode(), _ref);
+					_address = (size_t)state.ToPointer(index);
+					_name = $"table @ 0x{_address:X16}";
+					_hash = HashCode.Combine(_address);
 					_state = state;
 					state.IncreaseRefCount();
 				} else {
-					throw new ArgumentException($"Stack index {index} in state {state} is not a function.");
+					throw new ArgumentException($"Stack index {index} in state {state} is not a table.");
 				}
 			} finally {
 				state.ExitLock();
@@ -107,110 +112,50 @@ namespace Luau.API.Types {
 			}
 		}
 
-		/*
 		/// <summary>
-		/// Attempts to read the contents of this table as an array. This uses <see cref="LuauState.ObjLen(int)"/>,
-		/// which reads the real length of the table itself. This ignores <c>__len</c> when defined.
+		/// Returns the length of this table. 
+		/// <para/>
+		/// If <paramref name="allowCustomLength"/> is <see langword="false"/>, standard Lua semantics apply. In this case, the length of the array 
+		/// is the highest integer index that is continuous down to index [1] (Lua arrays start at 1, not 0). So for example, {"a", "b", nil, "d"} 
+		/// has a length of 2.
+		/// <para/>
+		/// If <paramref name="allowCustomLength"/> is <see langword="true"/>, and if the table has a <c>__len</c> metatable field, then that field
+		/// determines the length of the table and overrides all other data. Note that this should be used with caution, as any numeric value can be
+		/// placed here, including out-of-range values or excessively large values.
 		/// </summary>
-		/// <typeparam name="T">The type of value that must be within the table. For reference types, derived types are supported.</typeparam>
-		/// <param name="allowNilValues">If <see langword="true"/>, <c>nil</c> is allowed, and is interpreted as <see langword="default"/>.</param>
-		/// <param name="useRawAccess">If <see langword="true"/>, <see cref="LuauState.RawGetI"/> is used to get the table value. This can perform significantly better, but does not respect <c>__index</c>.</param>
-		/// <exception cref="ObjectDisposedException">This table is not valid.</exception>
-		public T?[] ToArrayRaw<T>(bool allowNilValues = false, bool useRawAccess = false) {
-			ObjectDisposedException.ThrowIf(_state == null, this);
-			_state.EnterLock();
-			try {
-				if (!_state.CheckStack(1)) {
-					throw new LuauStatusException(LuauStatus.ErrorAllocFailed, "Unable to allocate the necessary Luau stack space to iterate over the array.", null);
-				}
-				_state.GetRef(_ref);
-				int length = _state.ObjLen(-1);
-				return ToArrayImpl<T>(length, allowNilValues, useRawAccess);
-			} finally {
-				_state.ExitLock();
-			}
-		}
-
-		/// <summary>
-		/// Attempts to read the contents of this table as an array. This uses <see cref="LuauState.ObjLenOverridable(int)"/>,
-		/// which allows the user to declare the length of their table via <c>__len</c>, which might be used for malicious purposes. 
-		/// Set <paramref name="maxLength"/> accordingly!
-		/// </summary>
-		/// <typeparam name="T">The type of value that must be within the table. For reference types, derived types are supported.</typeparam>
-		/// <param name="maxLength">The maximum length of the returned table. <strong>Care must be taken when setting this value.</strong> This is your protection against malicious user-provided data!</param>
-		/// <param name="allowNilValues">If <see langword="true"/>, <c>nil</c> is allowed, and is interpreted as <see langword="default"/>.</param>
-		/// <param name="useRawAccess">If <see langword="true"/>, <see cref="LuauState.RawGetI"/> is used to get the table value. This can perform significantly better, but does not respect <c>__index</c>.</param>
-		/// <exception cref="ObjectDisposedException">This table is not valid.</exception>
-		public T?[] ToArrayUnsafe<T>(int maxLength, bool allowNilValues = false, bool useRawAccess = false) {
-			ObjectDisposedException.ThrowIf(_state == null, this);
-			_state.EnterLock();
-			try {
-				if (!_state.CheckStack(1)) {
-					throw new LuauStatusException(LuauStatus.ErrorAllocFailed, "Unable to allocate the necessary Luau stack space to iterate over the array.", null);
-				}
-				_state.GetRef(_ref);
-				int length = _state.ObjLenOverridable(-1);
-				length = int.Clamp(length, 0, maxLength);
-				return ToArrayImpl<T>(length, allowNilValues, useRawAccess);
-			} finally {
-				_state.ExitLock();
-			}
-		}
-		*/
-
-#warning TODO: Add methods to convert tables to arrays/dictionaries. This is possible, but tedious and out of scope at the moment.
-
-#if false
-
-		/// <summary>
-		/// Reads values from a Luau table. This can read all supported Luau types.
-		/// </summary>
-		/// <typeparam name="T"></typeparam>
-		/// <param name="maxLength"></param>
-		/// <param name="allowNilValues"></param>
-		/// <param name="useRawAccess"></param>
+		/// <param name="allowCustomLength"></param>
 		/// <returns></returns>
-		/// <exception cref="LuauStatusException"></exception>
-		/// <exception cref="ArgumentException"></exception>
-		[StackTraceHidden]
-		private T?[] ToArrayImpl<T>(int? maxLength, bool allowNilValues, bool useRawAccess) {
-			if (maxLength.HasValue && maxLength.Value == 0) return [];
-
-			if (!useRawAccess) {
-				// When using standard Get(), two stack spaces are needed.
-				if (!_state!.CheckStack(3)) {
-					throw new LuauStatusException(LuauStatus.ErrorAllocFailed, "Unable to allocate the necessary Luau stack space to iterate over the array.", null);
-				}
-			} else {
-				// But RawGetI() has its index passed in as a method parameter.
-				if (!_state!.CheckStack(2)) {
-					throw new LuauStatusException(LuauStatus.ErrorAllocFailed, "Unable to allocate the necessary Luau stack space to iterate over the array.", null);
-				}
-			}
-
-			int length;
-			if (maxLength.HasValue) {
-
-			}
-
-			for (int i = 0; i < length; i++) {
-				int luauIndex = i + 1;
-				if (useRawAccess) {
-					LuauType readValue = _state.RawGetI(-1, luauIndex);
-					switch (readValue) {
-						case LuauType.Nil:
-							if (allowNilValues) continue;
-							throw new ArgumentException($"Unexpected nil value at table index {luauIndex}.");
-						case LuauType.Number:
-							
-					}
+		public int GetLength(bool allowCustomLength) {
+			ObjectDisposedException.ThrowIf(_state == null, this);
+			_state.EnterLock();
+			try {
+				int ret;
+				_state.GetRef(_ref);
+				if (allowCustomLength) {
+					ret = _state.ObjLenOverridable(-1);
 				} else {
-
+					ret = _state.ObjLen(-1);
 				}
+				_state.Pop();
+				return ret;
+			} finally {
+				_state.ExitLock();
 			}
 		}
 
-#endif
+		/// <summary>
+		/// Returns a <see cref="TableEnumerator"/> which can be used to iterate over this table like <c>pairs</c> does in Lua.
+		/// </summary>
+		/// <param name="allowIterMetamethod">If <see langword="true"/> the <c>__iter</c> metamethod will be used instead of <c>pairs</c>, when available.</param>
+		/// <returns></returns>
+		public TableEnumerator GetEnumerator(bool allowIterMetamethod = false) {
+			// if (allowIterMetamethod) throw new NotImplementedException("__iter usage is not yet implemented.");
+			return new TableEnumerator(this);
+		}
+
+		IEnumerator<(object key, object? value)> IEnumerable<(object key, object? value)>.GetEnumerator() => GetEnumerator(true);
+
+		IEnumerator IEnumerable.GetEnumerator() => GetEnumerator(true);
 
 		public void Dispose() {
 			GC.SuppressFinalize(this);
@@ -244,7 +189,10 @@ namespace Luau.API.Types {
 		/// <inheritdoc/>
 		public override int GetHashCode() => _hash;
 
-		/// <inheritdoc/>
+		/// <summary>
+		/// Outputs the address of this table, like <c>table @ 0x0123456789ABCDEF</c>
+		/// </summary>
+		/// <returns></returns>
 		public override string ToString() => _name;
 
 		/// <inheritdoc/>
@@ -265,6 +213,29 @@ namespace Luau.API.Types {
 			}
 		}
 
+		/// <summary>
+		/// The same as using <see cref="LuauState.RawEqual(int, int)"/> on this table and the other.
+		/// Raw equality is Luau's equivalent of C# reference equality.
+		/// </summary>
+		/// <param name="other"></param>
+		/// <returns></returns>
+		public bool RawEquals(LuauTableHandle? other) {
+			if (other is null) return false;
+			if (_state != other._state) return false;
+			if (_state == null) return false; // A destroyed function is never equal to anything.
+			_state.EnterLock();
+			try {
+				_state.CheckStack(2);
+				_state.GetRef(_ref);
+				_state.GetRef(other._ref);
+				bool equal = _state.RawEqual(-1, -2);
+				_state.Pop(2);
+				return equal;
+			} finally {
+				_state.ExitLock();
+			}
+		}
+
 		/// <nodoc/>
 		public static bool operator ==(LuauTableHandle? left, LuauTableHandle? right) {
 			if (left is null && right is null) return true;
@@ -274,5 +245,87 @@ namespace Luau.API.Types {
 
 		/// <nodoc/>
 		public static bool operator !=(LuauTableHandle? left, LuauTableHandle? right) => !(left == right);
+
+		/// <summary>
+		/// An enumerator which enumerates over the contents of this table.
+		/// </summary>
+		public struct TableEnumerator : IEnumerator<(object key, object? value)> {
+
+			public readonly (object key, object? value) Current => _current;
+			readonly object IEnumerator.Current => _current;
+
+			private (object key, object? value) _current;
+
+			private readonly LuauTableHandle _table;
+
+			private readonly LuauState _state;
+
+			private int _luauRefOfCurrent;
+
+			internal TableEnumerator(LuauTableHandle table) {
+				_table = table;
+				_state = table._state!;
+				_state.IncreaseRefCount();
+			}
+
+			public bool MoveNext() {
+				ObjectDisposedException.ThrowIf(_table._state != _state, this);
+				_state.EnterLock();
+				try {
+					if (_luauRefOfCurrent == LuauState.LUA_REFNIL) {
+						// Make a dummy table to store the key/value.
+						// This is Luau's copy of _current. This prevents the need to extract the value from Luau
+						// and then push it back onto the Luau stack from C# (which is slower than just keeping it there as it is)
+						_state.NewArray(2);
+						_luauRefOfCurrent = _state.Ref();
+					}
+
+					// Push table, then get key from the last value of _current
+					_table.PushToStack();
+					_state.GetRef(_luauRefOfCurrent);
+					_state.RawGetI(-1, 1); // On the first iteration this will be nil, which is how iteration is started.
+					_state.Replace(-2); // Replace the _luauRefOfCurrent table on the stack so its after the iterated table.
+
+					if (_state.Next(-2)) {
+						// Key and value were pushed onto the stack.
+						int keyIdx = _state.ToAbsStackIndex(-2);
+						int valueIdx = _state.ToAbsStackIndex(-1);
+						_current = (
+							_state.ToObject(keyIdx)!,
+							_state.ToObject(valueIdx)
+						);
+
+						// Store in Luau's copy of _current:
+						_state.GetRef(_luauRefOfCurrent);
+						int luauCurrentIdx = _state.GetTop();
+						_state.PushValue(keyIdx);
+						_state.RawSetI(luauCurrentIdx, 1);
+						_state.PushValue(valueIdx);
+						_state.RawSetI(luauCurrentIdx, 2);
+						_state.Pop();
+
+						// Pop the array, key, and value off of the stack.
+						_state.Pop(3);
+						return true;
+					} else {
+						_current = default;
+						_state.Pop(); // Remove array
+						return false;
+					}
+				} finally {
+					_state.ExitLock();
+				}
+			}
+
+			public void Reset() {
+				throw new NotSupportedException();
+			}
+
+			public readonly void Dispose() {
+				_state.Unref(_luauRefOfCurrent);
+				_state.DecrementRefCount();
+			}
+
+		}
 	}
 }

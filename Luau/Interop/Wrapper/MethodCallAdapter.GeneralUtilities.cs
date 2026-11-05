@@ -1,7 +1,10 @@
 using System;
 using System.Collections.Generic;
+using System.Reflection;
 using System.Reflection.Emit;
 using System.Text;
+
+using Luau.API;
 
 namespace Luau.Interop.Wrapper {
 	partial class MethodCallAdapter {
@@ -150,107 +153,6 @@ namespace Luau.Interop.Wrapper {
 					}
 					parts.Add(memberName);
 					parts.Add("'.");
-				}
-				EmitManyStrings(il, parts);
-				il.Emit(OpCodes.Call, ERROR_DEBUG);
-				il.EmitAutoReturn();
-			}
-
-			/// <summary>
-			/// Emits the IL that raises the common form of error for a property or method being accessed in the wrong context (i.e. instance member accessed
-			/// statically, static member accessed through an instance). Grammar is modified based on the type and expected usage.
-			/// <para/>
-			/// <strong>This method is terminal</strong>. It emits the IL to return/leave.
-			/// </summary>
-			/// <param name="il">The <see cref="ILGenerator"/> to emit to.</param>
-			/// <param name="stateLocal">The <see cref="LocalBuilder"/> storing the <see cref="LuauState"/>.</param>
-			/// <param name="memberName">The name of the property or method, either in a local variable or in a constant string.</param>
-			/// <param name="declaringTypeName">The name of the type that is being indexed.</param>
-			/// <param name="memberIsStatic">If true, the member is static (and so the error assumes it was accessed via an instance). If false, it the other way around.</param>
-			/// <param name="evidentlyUsedColon">If true, the access appears to have been using ':' instead of '.'</param>
-			[Obsolete("Bad design, not generally appliable anyway.")]
-			internal static void EmitStaticInstanceInvocationError(ILGenerator il, LocalBuilder stateLocal, ConstOrLocal<string> memberName, ConstOrLocal<string> declaringTypeName, bool memberIsStatic, bool accessIsStatic, bool evidentlyUsedColon, bool memberIsProperty) {
-				il.Emit(OpCodes.Ldloc, stateLocal);
-				List<ConstOrLocal<string>> parts = [
-					memberIsProperty ? "Property '" : "Method '",
-					memberName,
-					"' is "
-				];
-				const string VALID_SYNTAX_FALSE_POSITIVE = "If you can see this though, there is a programming error in the engine: This message is encountered only when the syntax is correct. Which isn't an error. Yet here we are.";
-				const string IMPOSSIBLE_PROP_ACCESS = "If you can see this though, there is a programming error in the engine: This message implies you somehow used ':' to access a property which is impossible because that's a syntax error. Or you accessed the metatable.";
-
-				if (memberIsStatic) {
-					if (accessIsStatic) {
-						if (evidentlyUsedColon) {
-							if (memberIsProperty) {
-								parts.Add($"static. {IMPOSSIBLE_PROP_ACCESS}");
-							} else {
-								parts.Add($"static. Calling using a colon ':' is for instance methods; You should be using a period '.' instead.");
-							}
-						} else {
-							parts.Add($"static. {VALID_SYNTAX_FALSE_POSITIVE}");
-						}
-					} else {
-						if (evidentlyUsedColon) {
-							if (memberIsProperty) {
-								parts.Add($"static. {IMPOSSIBLE_PROP_ACCESS}");
-							} else {
-								// Technically we could also point out "oh, and remember to use . instead of :" but that's a bit much.
-								parts.Add($"static. It cannot be called on an instance of this type. You should instead call it on the ");
-								parts.Add(declaringTypeName);
-								parts.Add(" table itself.");
-							}
-						} else {
-							if (memberIsProperty) {
-								parts.Add("static. It cannot be referenced from an instance of this type. You should access it from the ");
-								parts.Add(declaringTypeName);
-								parts.Add(" table itself.");
-							} else {
-								// Same here. "Oh, and you should use ':' on future instance method calls" is confusing *and* a bit much.
-								parts.Add($"static. It cannot be called on an instance of this type. You should instead call it on the ");
-								parts.Add(declaringTypeName);
-								parts.Add(" table itself.");
-							}
-						}
-					}
-				} else {
-					if (accessIsStatic) {
-						if (evidentlyUsedColon) {
-							if (memberIsProperty) {
-								parts.Add($"an instance property. {IMPOSSIBLE_PROP_ACCESS}");
-							} else {
-								parts.Add("an instance method. It cannot be called on the ");
-								parts.Add(declaringTypeName);
-								parts.Add(" table itself. You must call this on an instance of this type.");
-							}
-						} else {
-							if (memberIsProperty) {
-								parts.Add("an instance property. It cannot be referenced on the ");
-								parts.Add(declaringTypeName);
-								parts.Add(" table itself. You must reference it on an instance of this type.");
-							} else {
-								// Yes, the same message as two blocks up, since technically that would be this one
-								// and some reminder to use '.' on static methods, but that's a bit much.
-								parts.Add("an instance method. It cannot be called on the ");
-								parts.Add(declaringTypeName);
-								parts.Add(" table itself. You must call this on an instance of this type.");
-							}
-						}
-					} else {
-						if (evidentlyUsedColon) {
-							if (memberIsProperty) {
-								parts.Add($"an instance property. {IMPOSSIBLE_PROP_ACCESS}");
-							} else {
-								parts.Add($"an instance method. {VALID_SYNTAX_FALSE_POSITIVE}");
-							}
-						} else {
-							if (memberIsProperty) {
-								parts.Add($"an instance property. {VALID_SYNTAX_FALSE_POSITIVE}");
-							} else {
-								parts.Add($"an instance method. Calling using a period '.' is for static methods; You should be using a colon ':' instead.");
-							}
-						}
-					}
 				}
 				EmitManyStrings(il, parts);
 				il.Emit(OpCodes.Call, ERROR_DEBUG);

@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Text;
 
+using Luau.API;
+
 namespace Luau.Native {
 	/// <summary>
 	/// Represents the status of a lua load or call.

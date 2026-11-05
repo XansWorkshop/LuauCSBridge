@@ -130,6 +130,7 @@ namespace Luau.Interop.Wrapper {
 						EmitCompleteFlagsEnumMethod(debugMethod.GetILGenerator(), enumType, kind);
 					}
 					result[i] = adapter.CreateDelegate<LuauCFunction>();
+					DynamicMethodCleaner.DestroyILGenerator(adapter);
 				}
 
 				// Equals, ToString, Index, Iterate
@@ -157,6 +158,10 @@ namespace Luau.Interop.Wrapper {
 				result[++writeHead] = tostringAdapter.CreateDelegate<LuauCFunction>();
 				result[++writeHead] = indexAdapter.CreateDelegate<LuauCFunction>();
 				result[++writeHead] = iterAdapter.CreateDelegate<LuauCFunction>();
+
+				DynamicMethodCleaner.DestroyILGenerator(tostringAdapter);
+				DynamicMethodCleaner.DestroyILGenerator(indexAdapter);
+				DynamicMethodCleaner.DestroyILGenerator(iterAdapter);
 
 				return result;
 			}

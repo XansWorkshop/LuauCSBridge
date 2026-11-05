@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Data;
@@ -7,6 +8,7 @@ using System.Reflection;
 using System.Reflection.Emit;
 using System.Text;
 
+using Luau.API;
 using Luau.Delegates;
 using Luau.Interop.Attributes;
 using Luau.Native;
@@ -28,7 +30,7 @@ namespace Luau.Interop.Wrapper {
 			/// <param name="methodID">A numeric value which is used to store the method ID. This is part of its generated name and is used to find the method from Luau, for debugging.</param>
 			/// <param name="hasILError">If set to <see langword="true"/> by this method, the <see cref="DynamicMethod"/> failed to compile due to an <see cref="InvalidProgramException"/>, indicating some mistake was made. This is primarily for development.</param>
 			/// <param name="lookup">The temporary lookup binding the method to its generated counterpart.</param>
-			internal static AdaptedMethod? GenerateClassMethodAdapter(MethodInfo method, ref int methodID, ref bool hasILError, Dictionary<int, AdaptedMethod> lookup) {
+			internal static AdaptedMethod? GenerateClassMethodAdapter(MethodInfo method, ref int methodID, ref bool hasILError, ConcurrentDictionary<int, AdaptedMethod> lookup) {
 				(DynamicMethod adapter, MethodBuilder? debuggingCopy) = CoreFunctions.MakeLuauStateMethods(method, ref methodID, null);
 
 				Type? declaringType = method.DeclaringType;
@@ -60,11 +62,13 @@ namespace Luau.Interop.Wrapper {
 				}
 
 				try {
-					return lookup[method.MetadataToken] = new AdaptedMethod {
+					AdaptedMethod result = lookup[method.MetadataToken] = new AdaptedMethod {
 						Original = method,
 						PrettyName = method.Name,
 						Adapter = adapter.CreateDelegate<LuauCFunction>()
 					};
+					DynamicMethodCleaner.DestroyILGenerator(adapter);
+					return result;
 				} catch (InvalidProgramException) {
 					hasILError = true;
 					return null;
@@ -81,7 +85,7 @@ namespace Luau.Interop.Wrapper {
 			/// <param name="methodID">A numeric value which is used to store the method ID. This is part of its generated name and is used to find the method from Luau, for debugging.</param>
 			/// <param name="hasILError">If set to <see langword="true"/> by this method, the <see cref="DynamicMethod"/> failed to compile due to an <see cref="InvalidProgramException"/>, indicating some mistake was made. This is primarily for development.</param>
 			/// <param name="lookup">The temporary lookup binding the constructor to its generated counterpart.</param>
-			internal static AdaptedMethod? GenerateClassConstructorAdapter(ConstructorInfo ctor, ref int methodID, ref bool hasILError, Dictionary<int, AdaptedMethod> lookup) {
+			internal static AdaptedMethod? GenerateClassConstructorAdapter(ConstructorInfo ctor, ref int methodID, ref bool hasILError, ConcurrentDictionary<int, AdaptedMethod> lookup) {
 				(DynamicMethod adapter, MethodBuilder? debuggingCopy) = CoreFunctions.MakeLuauStateMethods(ctor, ref methodID, null);
 
 				Type? declaringType = ctor.DeclaringType;
@@ -107,11 +111,13 @@ namespace Luau.Interop.Wrapper {
 				}
 
 				try {
-					return lookup[ctor.MetadataToken] = new AdaptedMethod {
+					AdaptedMethod result = lookup[ctor.MetadataToken] = new AdaptedMethod {
 						Original = ctor,
 						PrettyName = declaringType.Name,
 						Adapter = adapter.CreateDelegate<LuauCFunction>(),
 					};
+					DynamicMethodCleaner.DestroyILGenerator(adapter);
+					return result;
 				} catch (InvalidProgramException) {
 					hasILError = true;
 					return null;
@@ -163,12 +169,23 @@ namespace Luau.Interop.Wrapper {
 					// At this point, every parameter has been pushed into its local in methodCallArgs
 					// They all need to be pushed to the stack.
 					for (int paramIndex = 0; paramIndex < parameters.Count; paramIndex++) {
-						il.Emit(OpCodes.Ldloc, methodCallArgs[paramIndex]);
+						if (paramIndex == 0 && !callable.IsStatic && callable is MethodInfo) {
+							il.Emit(OpCodes.Ldloca, methodCallArgs[paramIndex]);
+							// For the first parameter, load by reference if we are going to use callvirt.
+						} else {
+							il.Emit(OpCodes.Ldloc, methodCallArgs[paramIndex]);
+						}
 					}
 
 					// Now call the method, or invoke the constructor:
 					if (callable is MethodInfo info) {
-						il.Emit(OpCodes.Call, info);
+						if (info.IsStatic) {
+							il.Emit(OpCodes.Call, info);
+						} else {
+							// This is why we ldloca up above.
+							il.Emit(OpCodes.Constrained, callable.DeclaringType!);
+							il.Emit(OpCodes.Callvirt, info);
+						}
 					} else if (callable is ConstructorInfo ctor) {
 						il.Emit(OpCodes.Newobj, ctor);
 					} else {
@@ -274,6 +291,11 @@ namespace Luau.Interop.Wrapper {
 							Adapter = iterAdapter.CreateDelegate<LuauCFunction>()
 						};
 					}
+
+					DynamicMethodCleaner.DestroyILGenerator(indexAdapter);
+					DynamicMethodCleaner.DestroyILGenerator(newindexAdapter);
+					DynamicMethodCleaner.DestroyILGenerator(tostringAdapter);
+					if (iterAdapter != null) DynamicMethodCleaner.DestroyILGenerator(iterAdapter);
 					return (indexAdapted, newindexAdapted, tostringAdapted, iterAdapted);
 				} catch (InvalidProgramException) {
 					hasILError = true;
@@ -305,7 +327,7 @@ namespace Luau.Interop.Wrapper {
 
 						if (property.Getter == null) {
 							il.Emit(OpCodes.Ldloc, stateLocal);
-							GeneralUtilities.EmitManyStrings(il, "Property '", desiredPropertyName, "' is write-only. You can change it, but you cannot see its value.");
+							GeneralUtilities.EmitManyStrings(il, "Property '", desiredPropertyName, "' is write-only. You can change it, but you cannot get its value.");
 							il.Emit(OpCodes.Call, ERROR_DEBUG);
 							il.EmitAutoReturn();
 
@@ -343,124 +365,23 @@ namespace Luau.Interop.Wrapper {
 						il.MarkLabel(notMatchingName);
 					}
 
-					// Now methods.
-					for (int i = 0; i < methods.Length; i++) {
-						MetatableBuilder.MethodBinding method = methods[i];
-						if (method.IsPropertyAccessor) continue;
+					// EDIT: Previously, methods used to do explicit name checks like properties, and raise an exception for invalid static/instance access.
+					// While this worked quite well and ensured proper code usage, it came with two severe drawbacks:
+					// 1.	When using flattened hierarchy mode (avoids __index function chains which are slow in Lua), this bloats the IL *severely*.
+					// 2.	It is not possible to get a reference to the function i.e. local instFunc = SomeClass.InstanceMethod
+					//		because it would see accessing `InstanceMethod` on `SomeClass` and raise an error.
 
-						Label notMatchingName = GeneralUtilities.EmitStringNotEqualsJump(il, desiredPropertyName, method.Name);
+					// So the best alternative is simply to just try to access the method directly.
+					il.Emit(OpCodes.Ldloc, stateLocal);
+					il.Emit(OpCodes.Ldc_I4_1);
+					il.Emit(OpCodes.Ldloc, desiredPropertyName);
+					il.Emit(OpCodes.Call, LUAU_STATE_GET_METATABLE_FIELD);
+					Label missingMember = il.EmitJump(OpCodes.Brfalse);
 
-						if (method.Method != null) {
-							il.Emit(OpCodes.Ldloc, isStaticAccess);
-						}
-						if (method.Method == null || method.Method.IsStatic) {
-							Label correctAccess = default;
-							if (method.Method != null) {
-								correctAccess = il.EmitJump(OpCodes.Brtrue);
-								il.Emit(OpCodes.Ldloc, stateLocal);
-								GeneralUtilities.EmitManyStrings(il, "Method '", desiredPropertyName, $"' is a static method. You must call it from the actual {declaringType.ResolvedType.Name} table itself, not on an instance of this type.");
-								il.Emit(OpCodes.Call, ERROR_DEBUG);
-								il.EmitAutoReturn();
-							}
+					il.Emit(OpCodes.Ldc_I4_1);
+					il.EmitAutoReturn();
 
-							if (method.Method != null) {
-								il.MarkLabel(correctAccess);
-							}
-							il.Emit(OpCodes.Ldloc, stateLocal);
-							il.Emit(OpCodes.Ldc_I4_1);
-							il.Emit(OpCodes.Ldstr, method.Name);
-							il.Emit(OpCodes.Call, LUAU_STATE_GET_METATABLE_FIELD);
-							// ^ The metatable stores everything in C# types.
-							Label present = il.EmitJump(OpCodes.Brtrue);
-							il.Emit(OpCodes.Ldloc, stateLocal);
-							if (method.Method != null) {
-								il.Emit(OpCodes.Ldstr, "CRITICAL: Valid static method was not found when indexing C# class?!");
-							} else {
-								il.Emit(OpCodes.Ldstr, $"CRITICAL: Missing synthetic method {method.Name}?!");
-							}
-							il.Emit(OpCodes.Call, ERROR_DEBUG);
-							il.EmitAutoReturn();
-
-							il.MarkLabel(present);
-						} else {
-							Label correctAccess = il.EmitJump(OpCodes.Brfalse);
-							il.Emit(OpCodes.Ldloc, stateLocal);
-							GeneralUtilities.EmitManyStrings(il, "Method '", desiredPropertyName, $"' is an instance method. You must call it on instance of this type, not from the actual {declaringType.ResolvedType.Name} table itself.");
-							il.Emit(OpCodes.Call, ERROR_DEBUG);
-							il.EmitAutoReturn();
-
-							il.MarkLabel(correctAccess);
-							il.Emit(OpCodes.Ldloc, stateLocal);
-							il.Emit(OpCodes.Ldc_I4_1);
-							il.Emit(OpCodes.Ldstr, method.Name);
-							il.Emit(OpCodes.Call, LUAU_STATE_GET_METATABLE_FIELD);
-							// ^ The metatable stores everything in C# types.
-							Label present = il.EmitJump(OpCodes.Brtrue);
-							il.Emit(OpCodes.Ldloc, stateLocal);
-							il.Emit(OpCodes.Ldstr, "CRITICAL INTERNAL ERROR: Valid instance method was not found when indexing C# class?!");
-							il.Emit(OpCodes.Call, ERROR_DEBUG);
-							il.EmitAutoReturn();
-
-							il.MarkLabel(present);
-						}
-
-						// Return the literal function that was resolved.
-						il.Emit(OpCodes.Ldc_I4_1);
-						il.EmitAutoReturn();
-
-						il.MarkLabel(notMatchingName);
-					}
-
-					// Okay wait!! Inheritance.
-					if (declaringType.ResolvedType != typeof(object) && !declaringType.ResolvedType.IsValueType) {
-						il.Emit(OpCodes.Ldloc, stateLocal);
-						il.Emit(OpCodes.Ldc_I4_1);
-						il.Emit(OpCodes.Ldstr, "__super");
-						il.Emit(OpCodes.Call, LUAU_STATE_GET_METATABLE_FIELD);
-						Label noBaseType = il.EmitJump(OpCodes.Brfalse);
-
-						// Resolve super table
-						il.Emit(OpCodes.Ldloc, stateLocal);
-						il.Emit(OpCodes.Dup);
-						il.Emit(OpCodes.Ldc_I4_M1);
-						il.Emit(OpCodes.Call, LUAU_STATE_TO_INTEGER);
-						il.Emit(OpCodes.Conv_I4);
-						il.Emit(OpCodes.Ldloc, stateLocal);
-						il.Emit(OpCodes.Ldc_I4_M1);
-						il.Emit(OpCodes.Call, LUAU_STATE_POP);
-						il.Emit(OpCodes.Call, LUAU_STATE_PUSH_CLASS_METATABLE_FOR_TYPE);
-
-						// Get __index from the super table.
-						il.Emit(OpCodes.Ldloc, stateLocal);
-						il.Emit(OpCodes.Ldc_I4_M1);
-						il.Emit(OpCodes.Ldstr, "__index");
-						il.Emit(OpCodes.Call, LUAU_STATE_RAW_GET_FIELD);
-
-						// Push the arguments back onto the stack:
-						il.Emit(OpCodes.Ldloc, stateLocal);
-						il.Emit(OpCodes.Ldc_I4_1);
-						il.Emit(OpCodes.Call, LUAU_STATE_PUSH_VALUE);
-
-						il.Emit(OpCodes.Ldloc, stateLocal);
-						il.Emit(OpCodes.Ldc_I4_2);
-						il.Emit(OpCodes.Call, LUAU_STATE_PUSH_VALUE);
-
-						// Invoke using call, not pcall. Errors should propagate.
-						il.Emit(OpCodes.Ldloc, stateLocal);
-						il.Emit(OpCodes.Ldc_I4_2);
-						il.Emit(OpCodes.Ldc_I4_1);
-						il.Emit(OpCodes.Call, LUAU_STATE_CALL);
-
-						// This isn't so bad. If we do the base invocation, we stay in Luau.
-						// Even though this function is meant to return a C# value, it only does so if it finds a result.
-						// Down here, it asks the parent type purely from within Luau, so no conversion occurs until
-						// we actually have the result.
-
-						il.Emit(OpCodes.Ldc_I4_1);
-						il.EmitAutoReturn();
-
-						il.MarkLabel(noBaseType);
-					}
+					il.MarkLabel(missingMember);
 
 					GeneralUtilities.EmitRaiseNoSuchMemberError(il, stateLocal, desiredPropertyName, declaringType.ResolvedType, null);
 				}
@@ -528,56 +449,6 @@ namespace Luau.Interop.Wrapper {
 						}
 
 						il.MarkLabel(notMatchingName);
-					}
-
-					// Okay wait!! Inheritance.
-					if (declaringType.ResolvedType != typeof(object) && !declaringType.ResolvedType.IsValueType) {
-						il.Emit(OpCodes.Ldloc, stateLocal);
-						il.Emit(OpCodes.Ldc_I4_1);
-						il.Emit(OpCodes.Ldstr, "__super");
-						il.Emit(OpCodes.Call, LUAU_STATE_GET_METATABLE_FIELD);
-						Label noBaseType = il.EmitJump(OpCodes.Brfalse);
-
-						// Resolve super table
-						il.Emit(OpCodes.Ldloc, stateLocal);
-						il.Emit(OpCodes.Dup);
-						il.Emit(OpCodes.Ldc_I4_M1);
-						il.Emit(OpCodes.Call, LUAU_STATE_TO_INTEGER);
-						il.Emit(OpCodes.Conv_I4);
-						il.Emit(OpCodes.Ldloc, stateLocal);
-						il.Emit(OpCodes.Ldc_I4_M1);
-						il.Emit(OpCodes.Call, LUAU_STATE_POP);
-						il.Emit(OpCodes.Call, LUAU_STATE_PUSH_CLASS_METATABLE_FOR_TYPE);
-
-						// Get __newindex from the super table.
-						il.Emit(OpCodes.Ldloc, stateLocal);
-						il.Emit(OpCodes.Ldc_I4_M1);
-						il.Emit(OpCodes.Ldstr, "__newindex");
-						il.Emit(OpCodes.Call, LUAU_STATE_RAW_GET_FIELD);
-
-						// Push the arguments back onto the stack:
-						il.Emit(OpCodes.Ldloc, stateLocal);
-						il.Emit(OpCodes.Ldc_I4_1);
-						il.Emit(OpCodes.Call, LUAU_STATE_PUSH_VALUE);
-
-						il.Emit(OpCodes.Ldloc, stateLocal);
-						il.Emit(OpCodes.Ldc_I4_2);
-						il.Emit(OpCodes.Call, LUAU_STATE_PUSH_VALUE);
-
-						il.Emit(OpCodes.Ldloc, stateLocal);
-						il.Emit(OpCodes.Ldc_I4_3);
-						il.Emit(OpCodes.Call, LUAU_STATE_PUSH_VALUE);
-
-						// Invoke using call, not pcall. Errors should propagate.
-						il.Emit(OpCodes.Ldloc, stateLocal);
-						il.Emit(OpCodes.Ldc_I4_3);
-						il.Emit(OpCodes.Ldc_I4_1);
-						il.Emit(OpCodes.Call, LUAU_STATE_CALL);
-
-						il.Emit(OpCodes.Ldc_I4_0);
-						il.EmitAutoReturn();
-
-						il.MarkLabel(noBaseType);
 					}
 
 					GeneralUtilities.EmitRaiseNoSuchMemberError(il, stateLocal, desiredPropertyName, declaringType.ResolvedType, null);

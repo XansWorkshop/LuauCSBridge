@@ -20,6 +20,11 @@ namespace Luau.API {
 		public string Name { get; set; } = string.Empty;
 
 		/// <summary>
+		/// The script associated with this state, if one is associated with it.
+		/// </summary>
+		public LuauScript? Script { get; set; }
+
+		/// <summary>
 		/// Stores the string being printed.
 		/// </summary>
 		public StringBuilder PrintBuffer { get; } = new StringBuilder();
@@ -34,6 +39,11 @@ namespace Luau.API {
 		/// The amount of things that hold a reference to a <see cref="LuauState"/>.
 		/// </summary>
 		public int RefCount { get; private set; }
+
+		/// <summary>
+		/// The parent of this <see cref="LuauState"/>, if this is a child thread.
+		/// </summary>
+		public LuauState? Parent { get; init; }
 
 		/// <summary>
 		/// The actual storage for <see cref="StoreCustomData(string, string, object?)"/>
@@ -84,7 +94,7 @@ namespace Luau.API {
 		/// <summary>
 		/// Called by the <see cref="LuauState"/> constructor. This increments the reference count and, if <see langword="null"/>, sets <see cref="StateLock"/>.
 		/// </summary>
-		internal void Initialize() {
+		internal void InitializeReference() {
 			RefCount++;
 			StateLock ??= new Lock();
 		}

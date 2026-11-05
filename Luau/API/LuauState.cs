@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.Diagnostics.Contracts;
 using System.Drawing;
 using System.Dynamic;
@@ -18,18 +19,19 @@ using System.Runtime.Intrinsics;
 using System.Security.Principal;
 using System.Text;
 using System.Threading;
+using System.Threading.Tasks;
+using System.Xml.Linq;
 
 using Godot;
 
-using Luau.API;
 using Luau.API.Types;
 using Luau.Delegates;
 using Luau.Interop;
 using Luau.Interop.Wrapper;
 using Luau.Native;
 
-namespace Luau {
-
+namespace Luau.API {
+	using Range = System.Range;
 	using unsafe USERDATA_DTOR = delegate* unmanaged<void*, void*, void>;
 
 	/// <summary>
@@ -37,21 +39,29 @@ namespace Luau {
 	/// managed code, as well as tracking the existence of this state and its held references for disposal.
 	/// <para/>
 	/// <strong>This object MUST BE EXPLICITLY DISPOSED.</strong> This object getting garbage collected is considered an error case!
+	/// <para/>
+	/// For a dedicated instance, consider using <see cref="LuauScript"/>
 	/// </summary>
 	public unsafe sealed partial class LuauState : IDisposable, IEquatable<LuauState> {
 
 		/// <summary>
-		/// Used as part of the custom type registry in <see cref="SetupForCSharpInterop"/>. This is in <see cref="LUA_REGISTRYINDEX"/>
+		/// Used as part of the custom type registry for C#. This is in <see cref="LUA_REGISTRYINDEX"/>
 		/// and stores every metatable.
 		/// </summary>
 		public const string REGISTRY_TYPE_CACHE_NAME = "LUAU_CS_BRIDGE_METATABLE_CACHE";
 
 		/// <summary>
-		/// Used as part of the custom type registry in <see cref="SetupForCSharpInterop"/>. This is in <see cref="LUA_REGISTRYINDEX"/>
+		/// Used as part of the custom type registry for C#. This is in <see cref="LUA_REGISTRYINDEX"/>
 		/// and stores a dictionary from type IDs to a pair of arrays, the first of which stores every enum value name, and the second
 		/// of which stores every enum value itself.
 		/// </summary>
 		public const string REGISTRY_ENUM_CACHE_NAME = "LUAU_CS_BRIDGE_ENUM_VALUE_CACHE";
+
+		/// <summary>
+		/// Used as part of the custom type registry for C#. This is in <see cref="LUA_REGISTRYINDEX"/>
+		/// and stores the names of every valid root namespace, for the using() function.
+		/// </summary>
+		public const string REGISTRY_VALID_ROOT_NS_NAME = "LUAU_CS_BRIDGE_ENUM_VALUE_CACHE";
 
 		/// <summary>
 		/// This is set when Luau is invoking a function in C#. It can be used to acquire the current state invoking the function. Note that the
@@ -64,6 +74,28 @@ namespace Luau {
 		/// </summary>
 		[ThreadStatic]
 		internal static LuauState? _current;
+
+		/// <summary>
+		/// This is the main or "global" Luau state wherein the environment is configured.
+		/// </summary>
+		[AllowNull]
+		private static LuauState CORE_STATE {
+			get {
+				if (field == null) {
+					if (_quietlyReturnNullCoreState) return null!;
+					_quietlyReturnNullCoreState = true;
+					field = new LuauState();
+					_quietlyReturnNullCoreState = false;
+					NativeBindings.luaL_openlibs(field._state);
+
+					EarlyEnvironmentSetup(field);
+				}
+				return field;
+			}
+		}
+		private static bool _quietlyReturnNullCoreState = false;
+
+		private static int _originalGlobalsTableRef = 0;
 
 		/// <summary>
 		/// The maximum amount of type tags that can be uniquely made for userdatas.
@@ -90,7 +122,8 @@ namespace Luau {
 			int maxLightUserdataTags = 0;
 			int vectorComponentCount = 0;
 			int isDoublePrecision = 0;
-			NativeBindings.xan_getLuauConfig(&maxUserdataTags, &maxLightUserdataTags, &vectorComponentCount, &isDoublePrecision);
+			int idSize = 0;
+			NativeBindings.xan_getLuauConfig(&maxUserdataTags, &maxLightUserdataTags, &vectorComponentCount, &isDoublePrecision, &idSize);
 
 			MAX_USERDATA_TAGS = maxUserdataTags;
 			MAX_LIGHT_USERDATA_TAGS = maxLightUserdataTags;
@@ -142,12 +175,14 @@ namespace Luau {
 		public const int LUA_REGISTRYINDEX = -LUA_MAXCSTACK - 2000;
 
 		/// <summary>
-		/// Pseudo-Index: When used as a a stack index, this always returns the <c>_ENV</c> of the currently running C function.
+		/// Pseudo-Index: Reading this value returns a table that functions as the environment for the current running <strong>C(#) method</strong>.
+		/// In a way, it's like <c>getfenv()</c> for C.
 		/// </summary>
 		public const int LUA_ENVIRONINDEX = -LUA_MAXCSTACK - 2001;
 
 		/// <summary>
-		/// Pseudo-Index: When used as a stack index, this always returns the globals table.
+		/// Pseudo-Index: When used as a a stack index, this references the global table <c>_G</c>. Note that due to sandboxing this table is actually
+		/// unique per <see cref="LuauState"/>. Use <see cref="LUA_REGISTRYINDEX"/> if shared data is required from the C side.
 		/// </summary>
 		public const int LUA_GLOBALSINDEX = -LUA_MAXCSTACK - 2002;
 
@@ -156,11 +191,6 @@ namespace Luau {
 		/// see <see cref="SHARED_LOCK_REFS"/>.
 		/// </summary>
 		private readonly Lock _stateLock;
-
-		/// <summary>
-		/// If this state is that of a thread, this is the parent state which is running this one.
-		/// </summary>
-		public LuauState? ParentThread { get; private set; }
 
 		/// <summary>
 		/// Determines if this state is valid, that is, not disposed, and either running or yielding.
@@ -185,8 +215,6 @@ namespace Luau {
 		/// </summary>
 		private static bool _isRegistryPrepared = false;
 
-		internal static readonly LuauState CORE_STATE = new LuauState();
-
 		/// <summary>
 		/// Create a new, blank Luau state.
 		/// </summary>
@@ -202,17 +230,13 @@ namespace Luau {
 
 			LuauCustomThreadData data = new LuauCustomThreadData();
 			GCHandle handle = GCHandle.Alloc(data);
-			if (NativeBindings.lua_getthreaddata(_state) != null) {
-				;
-			}
 			NativeBindings.lua_setthreaddata(_state, (void*)GCHandle.ToIntPtr(handle));
 
-			data.Initialize();
+			data.InitializeReference();
 			_stateLock = data.StateLock;
 
-			if (CORE_STATE == null) {
-				// We only need to do this once.
-				NativeBindings.luaL_openlibs(_state);
+			if (CORE_STATE != null) {
+				SandboxThread();
 			}
 		}
 
@@ -228,7 +252,7 @@ namespace Luau {
 			_state = state;
 
 			LuauCustomThreadData data = GetThreadData_NoLock();
-			data.Initialize();
+			data.InitializeReference();
 			_stateLock = data.StateLock;
 		}
 
@@ -247,13 +271,17 @@ namespace Luau {
 		private LuauState(LuauState parent, void* thread) {
 			LuauCompliance.NewObjectCallback?.Invoke(this);
 			_state = thread;
-			ParentThread = parent;
 
-			LuauCustomThreadData data = GetThreadData_NoLock();
-			data.Initialize();
+			LuauCustomThreadData data = new LuauCustomThreadData {
+				Parent = parent
+			};
+			GCHandle handle = GCHandle.Alloc(data);
+			NativeBindings.lua_setthreaddata(_state, (void*)GCHandle.ToIntPtr(handle));
+
+			data.InitializeReference();
 			_stateLock = data.StateLock;
 
-			NativeBindings.luaL_openlibs(_state);
+			SandboxThread();
 		}
 
 		~LuauState() {
@@ -264,6 +292,181 @@ namespace Luau {
 		#region C#
 
 		/// <summary>
+		/// Called when initializing <see cref="CORE_STATE"/>.
+		/// </summary>
+		/// <param name="state"></param>
+		private static void EarlyEnvironmentSetup(LuauState state) {
+			state.PushValue(LUA_GLOBALSINDEX);
+			_originalGlobalsTableRef = state.Ref();
+
+			state.PushNil();
+			state.SetGlobal("getfenv");
+
+			state.PushNil();
+			state.SetGlobal("setfenv");
+
+			state.PushString("Luau: Conservatory Edition");
+			state.SetGlobal("_VERSION");
+
+			state.PushCFunction(static delegate (lua_State L) {
+				using LuauState state = new LuauState(L);
+				state.EnterLock();
+				try {
+					int top = state.GetTop();
+					LuauCustomThreadData threadData = state.GetThreadData();
+					int lineNumber = state.GetCurrentLineNumber(1);
+					StringBuilder sb = new StringBuilder(128);
+					sb.Append("[INFO] (");
+					sb.Append(threadData.Name);
+					sb.Append(':');
+					sb.Append(lineNumber);
+					sb.Append("): ");
+					for (int i = 1; i <= top; i++) {
+						sb.Append(state.ToStringRich(i, true));
+						if (i < top) {
+							sb.Append('\t');
+						}
+					}
+					GD.Print(sb.ToString());
+					return 0;
+				} finally {
+					state.ExitLock();
+				}
+			}, "print", 0);
+			state.SetGlobal("print");
+
+			state.PushCFunction(static delegate (lua_State L) {
+				using LuauState state = new LuauState(L);
+				state.EnterLock();
+				try {
+					int top = state.GetTop();
+					LuauCustomThreadData threadData = state.GetThreadData();
+					int lineNumber = state.GetCurrentLineNumber(1);
+					StringBuilder sb = new StringBuilder(128);
+					sb.Append("[WARN] (");
+					sb.Append(threadData.Name);
+					sb.Append(':');
+					sb.Append(lineNumber);
+					sb.Append("): ");
+					for (int i = 1; i <= top; i++) {
+						sb.Append(state.ToStringRich(i, true));
+						if (i < top) {
+							sb.Append('\t');
+						}
+					}
+					GD.Print(sb.ToString());
+					return 0;
+				} finally {
+					state.ExitLock();
+				}
+			}, "warn", 0);
+			state.SetGlobal("warn");
+
+			state.GetGlobal("tostring");
+			state.SetGlobal("tostringbase");
+
+			state.PushCFunction(static delegate (lua_State L) {
+				using LuauState state = new LuauState(L);
+				state.EnterLock();
+				try {
+					state.PushString(state.ToStringRich(1, true) ?? state.ToString(1) ?? "<error!>");
+					return 1;
+				} finally {
+					state.ExitLock();
+				}
+			}, "tostringrich", 0);
+			state.SetGlobal("tostring");
+
+			state.PushCFunction(static delegate (lua_State L) {
+				using LuauState state = new LuauState(L);
+				state.EnterLock();
+				try {
+					if (state.IsTable(1)) {
+						state.PushNil();
+						while (state.Next(1)) {
+							int key = state.ToAbsStackIndex(-2);
+							int value = state.ToAbsStackIndex(-1);
+							state.PushValue(key); // Push key copy.
+							state.PushValue(value); // Push value copy.
+							state.RawSet(LUA_GLOBALSINDEX); // Set _G["TypeNameHere"] = TypeNameHere. Pops the above two off of the stack.
+							// ^ n.b. yes this is doing it with an arbitrary table. We sandboxed _G. It's fine. If someone wants to shoot themselves
+							// in the foot then they can go do it. 
+							state.Pop(); // Pop the original value off of the stack. Now only the original key remains, for the next iteration.
+						}
+						return 0;
+					}
+					if (!state.IsString(1)) return state.Error($"Invalid type for parameter 'namespace' (expected (table | string), got {state.RichTypeNameOf(1)}).");
+
+					string real = state.ToString(1)!;
+					state.Pop();
+					ReadOnlySpan<char> realSpan = real;
+					Span<Range> ranges = stackalloc Range[64];
+					int count = real.Split(ranges, '.');
+					if (count == 64) return state.Error($"The provided namespace exceeds the maximum supported depth.");
+
+					state.RawGetField(LUA_REGISTRYINDEX, REGISTRY_VALID_ROOT_NS_NAME);
+					int validNames = state.GetTop();
+
+					state.GetRef(_originalGlobalsTableRef);
+					int currentNamespace = state.GetTop();
+
+					for (int i = 0; i < count; i++) {
+						Range range = ranges[i];
+						ReadOnlySpan<char> segment = realSpan[range];
+						if (i == 0) {
+							LuauType read = state.RawGetField(validNames, segment);
+							if (read == LuauType.Nil) {
+								return state.Error($"There is no root namespace called '{segment}'.");
+							}
+
+							read = state.RawGetField(currentNamespace, segment);
+							if (read == LuauType.Nil) {
+								return state.Error($"There is no root namespace called '{segment}'.");
+							} else if (read != LuauType.Table) {
+								return state.Error("Possibly corrupted state? Not a table?");
+							} else {
+								if (state.GetMetatable(currentNamespace)) {
+									state.Pop();
+									return state.Error("This function requires a namespace, not a specific type within that namespace.");
+								}
+								state.Replace(currentNamespace);
+							}
+						} else {
+							LuauType read = state.RawGetField(currentNamespace, segment);
+							if (read == LuauType.Nil) {
+								string thusFar = real[..range.End.GetOffset(real.Length)];
+								return state.Error($"There is no namespace called '{segment}' in '{thusFar}'.");
+							} else if (read != LuauType.Table) {
+								return state.Error("Possibly corrupted state? Not a table?");
+							} else {
+								if (state.GetMetatable(currentNamespace)) {
+									state.Pop();
+									return state.Error("This function requires a namespace, not a specific type within that namespace.");
+								}
+								state.Replace(currentNamespace);
+							}
+						}
+					}
+
+					state.PushNil();
+					while (state.Next(currentNamespace)) {
+						int key = state.ToAbsStackIndex(-2);
+						int value = state.ToAbsStackIndex(-1);
+						state.PushValue(key); // Push key copy.
+						state.PushValue(value); // Push value copy.
+						state.RawSet(LUA_GLOBALSINDEX); // Set _G["TypeNameHere"] = TypeNameHere. Pops the above two off of the stack.
+						state.Pop(); // Pop the original value off of the stack. Now only the original key remains, for the next iteration.
+					}
+
+					return 0;
+				} finally {
+					state.ExitLock();
+				}
+			}, "using", 0);
+			state.SetGlobal("using");
+		}
+
+		/// <summary>
 		/// This method is responsible for ensuring the registry values exist for C# type interoperability.
 		/// It must be called by the <see cref="LuauMasterInitializer"/>.
 		/// </summary>
@@ -272,24 +475,46 @@ namespace Luau {
 			_isRegistryPrepared = true;
 
 			int tagCount = LuauTypeToIDBinding.GetTagCount();
+
+			// PHASE 1: REGISTER ALL EXPOSED C# TYPES:
 			LuauType readType = CORE_STATE.RawGetField(LUA_REGISTRYINDEX, REGISTRY_TYPE_CACHE_NAME);
 			if (readType == LuauType.Nil) {
+				CORE_STATE.Pop();
 				CORE_STATE.NewArray(tagCount);
 				int storageTable = CORE_STATE.GetTop();
 
+				// Do this with multiple threads. It makes a huge difference in performance to build them like this.
+				List<(string, MethodCallAdapter.AdaptedMethod)>[] pendingMethods = new List<(string, MethodCallAdapter.AdaptedMethod)>[tagCount];
+				Parallel.For(1, tagCount, delegate (int tag) {
+					Type owner = LuauTypeToIDBinding.GetTypeByTag(tag);
+					pendingMethods[tag] = MethodCallAdapter.GetAllMembers(owner, MetatableBuilder.LOOKUP[tag]);
+				});
+
+				// Set up the namespaces. We expose all of the C# types through their namespace literals,
+				// i.e. that way I can do this:
+				// local Vector4 = System.Numerics.Vector4
+				CSharpNamespaceHierarchy globalNS = new CSharpNamespaceHierarchy {
+					name = "global::"
+				};
+
 				for (int tag = 1; tag < tagCount; tag++) {
 					// Start at 1; 0 is void
-					string name = LuauTypeToIDBinding.GetTypeByTag(tag).Name;
-					MetatableBuilder.CreateMetatable(CORE_STATE, tag);
+					Type owner = LuauTypeToIDBinding.GetTypeByTag(tag);
+					string name = owner.Name;
 
-					// Now most vitally, we need to store this metatable now so it doesn't get GCed.
-					CORE_STATE.Dup();
-					CORE_STATE.RawSetI(storageTable, tag); // Pops
+					// Make the metatable using the generated data from before.
+					MetatableBuilder.CreateMetatable(CORE_STATE, owner, tag, pendingMethods[tag]);
 
+					// Put the metatable into the storage registry that contains all metatables.
 					CORE_STATE.Dup();
-					CORE_STATE.SetGlobal(name); // Pops
+					CORE_STATE.RawSetI(storageTable, tag);
+
+					// Below: Makes no stack difference. This basically finds (or creates) "Type.Full.Namespace" in the globalNS
+					// and registers the type we are currently generating into its pending types buffer.
+					globalNS.AddClassAtNamespace(CORE_STATE, -1, owner.FullName!);
 
 					if (CORE_STATE.GetMetatable(-1)) {
+						// And now set the metatable.
 						CORE_STATE.SetGlobalSharedUserdataMetatable(tag); // Pops
 						CORE_STATE.SetGlobalSharedUserdataDtor(tag, &SharedUserdataDestructor);
 						CORE_STATE.Pop();
@@ -298,12 +523,34 @@ namespace Luau {
 					}
 				}
 
+				// Now that every type has been generated and is ready, we need to actually put the namespace hierarchy into the global scope.
+				// Also assemble a list of valid names, which is used by the using() built-in method added up above in EarlyEnvironmentSetup
+				CORE_STATE.NewTable();
+				foreach (CSharpNamespaceHierarchy topLevelNamespace in globalNS.Children) {
+					CORE_STATE.PushBoolean(true);
+					CORE_STATE.RawSetField(-2, topLevelNamespace.name); // ++first, since we start at 1.
+				}
+				CORE_STATE.SetReadOnly(-1, true);
+				CORE_STATE.RawSetField(LUA_REGISTRYINDEX, REGISTRY_VALID_ROOT_NS_NAME);
+
+				// Write the namespace hierarchy:
+				globalNS.WriteToTable(CORE_STATE, LUA_GLOBALSINDEX);
+
+				// Nullify this array so it can be collected.
+				pendingMethods = null!;
+
+				// And commit it.
 				CORE_STATE.SetReadOnly(storageTable, true);
+				if (CORE_STATE.GetTop() != storageTable) {
+					;
+				}
 				CORE_STATE.RawSetField(LUA_REGISTRYINDEX, REGISTRY_TYPE_CACHE_NAME);
 			}
 
+			// PHASE 2: REGISTER ALL EXPOSED C# ENUM CONSTANTS:
 			readType = CORE_STATE.RawGetField(LUA_REGISTRYINDEX, REGISTRY_ENUM_CACHE_NAME);
 			if (readType == LuauType.Nil) {
+				CORE_STATE.Pop();
 				CORE_STATE.NewArray(128); // Kind of arbitrary.
 				int storageTable = CORE_STATE.GetTop();
 
@@ -315,15 +562,21 @@ namespace Luau {
 					Array values = Enum.GetValues(type);
 					bool doUnsignedFirst = type.GetEnumUnderlyingType() == typeof(ulong);
 					// ^ Because every integer type can be cast checked to long, except ulong.
+					// Since values Array contains boxed Enum values, we can't unbox unless its to the correct integral type.
+					// Convert.ChangeType helps with that, and this bool determines if we try to convert to long or ulong.
 
+					// While it's here, name the type.
 					CORE_STATE.SetGlobalLightUserdataName(tag, type.Name);
 
+					// Make a container array of length 2. [1] will be the names, and [2] will be the values
 					CORE_STATE.NewArray(2);
 					int thisEnumStorage = CORE_STATE.GetTop();
 
+					// Make names array.
 					CORE_STATE.NewArray(names.Length);
 					int valuesStorage = CORE_STATE.GetTop();
 
+					// Make values array (names.Length is values.Length).
 					CORE_STATE.NewArray(names.Length);
 					int namesStorage = CORE_STATE.GetTop();
 
@@ -339,6 +592,7 @@ namespace Luau {
 						} else {
 							value64 = unchecked((long)Convert.ChangeType(value, typeof(long))!);
 						}
+
 						CORE_STATE.PushLightUserdataTagged((void*)value64, tag);
 						CORE_STATE.GetGlobalSharedUserdataMetatable(tag);
 						CORE_STATE.SetMetatable(-2);
@@ -346,26 +600,28 @@ namespace Luau {
 					}
 
 					CORE_STATE.SetReadOnly(namesStorage, true);
-					CORE_STATE.RawSetI(thisEnumStorage, 1); // pop namesStorage
+					CORE_STATE.RawSetI(thisEnumStorage, 1); // pops namesStorage
 
 					CORE_STATE.SetReadOnly(valuesStorage, true);
-					CORE_STATE.RawSetI(thisEnumStorage, 2); // pop valuesStorage
+					CORE_STATE.RawSetI(thisEnumStorage, 2); // pops valuesStorage
 
 					CORE_STATE.SetReadOnly(thisEnumStorage, true);
-					CORE_STATE.RawSetI(storageTable, tag); // pop thisEnumStorage
+					CORE_STATE.RawSetI(storageTable, tag); // pops thisEnumStorage
 				}
 
 				CORE_STATE.SetReadOnly(storageTable, true);
 				CORE_STATE.RawSetField(LUA_REGISTRYINDEX, REGISTRY_ENUM_CACHE_NAME);
 			}
+
+			CORE_STATE.SandboxCore();
 		}
 
 		/// <summary>
 		/// Pushes the class-metatable for the type associated with the provided <paramref name="tag"/> onto the Luau stack,
 		/// or <see langword="nil"/> if the tag is not valid (an invalid tag is greater than the number of known tags, or 0 for <see cref="void"/>).
 		/// <para/>
-		/// <strong>Not to be confused with <see cref="PushClassTableForType(int)"/></strong>. This pushes the metatable of the dummy class
-		/// table itself.
+		/// <strong>Not to be confused with <see cref="PushClassTableForType(int)"/></strong>. This pushes the metatable associated with a dummy empty
+		/// table.
 		/// </summary>
 		/// <param name="tag">The tag of the type, same as the userdata tag.</param>
 		public void PushClassMetatableForType(int tag) {
@@ -581,11 +837,11 @@ namespace Luau {
 
 		#endregion
 
-		#region Environment Configuration
+		#region Environment Configuration and Sandboxing
 
 		/// <summary>
-		/// This is used to inform Luau that the environment is "safe", meaning no overrides to library functions have been
-		/// made at any point. This enables Luau's optimizations for referencing these functions.
+		/// When set to true, this declares to Luau that the provided table at <paramref name="index"/> is "safe", in that
+		/// it is recursively immutable. Typically, the index should be <see cref="LUA_GLOBALSINDEX"/> or <see cref="LUA_ENVIRONINDEX"/>.
 		/// </summary>
 		/// <param name="index"></param>
 		/// <param name="enabled"></param>
@@ -596,24 +852,85 @@ namespace Luau {
 		}
 
 		/// <summary>
-		/// To be called after every global has been set up, this sandboxes the globals and engages Lua's sandbox mode,
-		/// which makes the global table immutable.
+		/// This function will freeze all tables present in the global state (<see cref="LUA_GLOBALSINDEX"/>), lock all metatables,
+		/// lock the globals table itself, and then inform Luau that the environment is safe.
+		/// <para/>
+		/// This should only really be used on <see cref="CORE_STATE"/>.
+		/// <para/>
+		/// <strong>Once called, all child state are required to use <see cref="SandboxThread"/>, otherwise it is impossible to set globals in them.</strong>
 		/// </summary>
-		public void SandboxGlobals() {
+		private void SandboxCore() {
+			// Future Xan: This is luaL_sandbox manually implemented.
+			// The only difference is your custom metatable hider, and newindex.
 			lock (_stateLock) {
-				NewTable();
-				NewTable();
-				PushValue(LUA_GLOBALSINDEX);
-				SetField(-2, "__index");
-				SetReadOnly(-1, true);
-				SetMetatable(-2);
-				Replace(LUA_GLOBALSINDEX);
-				if (ParentThread != null) {
-					NativeBindings.luaL_sandboxthread(_state);
-				} else {
-					NativeBindings.luaL_sandbox(_state);
+				PushNil();
+				while (Next(LUA_GLOBALSINDEX)) {
+					if (IsTable(-1)) {
+						SetReadOnly(-1, true);
+					}
+					Pop(1);
 				}
-				SetSafeEnv(LUA_ENVIRONINDEX, true);
+
+				// Prevent string smuggling
+				// This is a common trick used as a workaround to global states being sandboxed.
+				// Since string can have a metatable, people found out you can just shove data into that metatable and bam, free globals table
+				// since there's only one string metatable in existence.
+				PushString(string.Empty);
+				if (GetMetatable(-1)) {
+					SetReadOnly(-1, true);
+					Pop(2);
+				} else {
+					Pop();
+				}
+
+				// This is under fflag but I'll do it anyway. Same thing as string up above.
+				PushVector(Vector4.Zero);
+				if (GetMetatable(-1)) {
+					SetReadOnly(-1, true);
+					Pop(2);
+				} else {
+					Pop();
+				}
+
+				// And finally, hardlock globals and tell Luau it's safe to make assumptions about it.
+				SetReadOnly(LUA_GLOBALSINDEX, true);
+				SetSafeEnv(LUA_GLOBALSINDEX, true);
+			}
+		}
+
+		/// <summary>
+		/// This function isolates <see cref="LUA_GLOBALSINDEX"/> by creating a proxy metatable. Once performed,
+		/// all changes to the globals array are unique to just this <see cref="LuauState"/> rather than being
+		/// spread across the entire program.
+		/// </summary>
+		private void SandboxThread() {
+			// Future Xan: This is luaL_sandboxthread manually implemented.
+			// The only difference is your custom metatable hider, and newindex.
+			lock (_stateLock) {
+				if (!GetReadOnly(LUA_GLOBALSINDEX)) {
+					throw new NotSupportedException("It is not possible to sandbox a LuauState unless its top-most parent has also been sandboxed.");
+				}
+
+				NewTable();
+				int privateGlobals = GetTop();
+
+				NewTable();
+				int metatable = GetTop();
+
+				PushValue(LUA_GLOBALSINDEX);
+				SetField(metatable, "__index");
+
+				PushBoolean(false);
+				SetField(metatable, "__metatable");
+
+				PushBoolean(true);
+				RawSetField(metatable, "__xan_metatable_hidden");
+
+				SetReadOnly(metatable, true);
+				SetMetatable(privateGlobals); // Pops metatable
+
+				Replace(LUA_GLOBALSINDEX);
+				SetSafeEnv(LUA_GLOBALSINDEX, true);
 			}
 		}
 
@@ -1016,6 +1333,19 @@ namespace Luau {
 		}
 
 		/// <summary>
+		/// Pushes a <see cref="string"/> value onto the stack.
+		/// </summary>
+		/// <param name="value"></param>
+		public void PushString(ReadOnlySpan<char> value) {
+			lock (_stateLock) {
+				int byteCount = Encoding.UTF8.GetByteCount(value);
+				Span<byte> dest = byteCount < 1024 ? stackalloc byte[byteCount] : new byte[byteCount];
+				Encoding.UTF8.GetBytes(value, dest);
+				NativeBindings.lua_pushstring(_state, dest);
+			}
+		}
+
+		/// <summary>
 		/// Pushes a <see cref="bool"/> value onto the stack.
 		/// </summary>
 		/// <param name="value"></param>
@@ -1166,10 +1496,12 @@ namespace Luau {
 		/// <para/>
 		/// While likely more convenient, you should still prefer using explicit methods (i.e. use <see cref="PushString(string?)"/> if you know
 		/// for a fact that you have a string value).
+		/// <para/>
+		/// <strong>Notice:</strong> Uniquely, this allows <see cref="LuauUnknownUserdataHandle"/> to be used as well.
 		/// </summary>
 		/// <param name="instance">The instance of an object to push.</param>
 		/// <param name="strict">See <see cref="LuauTypeToIDBinding.GetTagByType(Type, bool)"/>.</param>
-		public void PushAny(object? instance, bool strict) {
+		public void PushObject(object? instance, bool strict) {
 			lock (_stateLock) {
 				if (instance is null) {
 					PushNil();
@@ -1231,6 +1563,9 @@ namespace Luau {
 				} else if (instance is LuauTableHandle table) {
 					PushTable(table);
 					return;
+				} else if (instance is LuauUnknownUserdataHandle userdataHandle) {
+					userdataHandle.PushToStack(this);
+					return;
 				} else {
 					Type instanceType = instance.GetType();
 					int tag = LuauTypeToIDBinding.GetTagByType(instanceType, strict);
@@ -1275,7 +1610,7 @@ namespace Luau {
 		public void PushEnum<TEnum>(TEnum value) where TEnum : unmanaged, Enum {
 			lock (_stateLock) {
 				int tag = LuauTypeToIDBinding.GetTagByType(typeof(TEnum), true);
-				ulong value64 = value.EnumAsUInt64();
+				ulong value64 = EnumIntConverter.EnumAsUInt64(value);
 				PushLightUserdataTagged(checked((void*)value64), tag);
 				GetGlobalSharedUserdataMetatable(tag);
 				SetMetatable(-2);
@@ -1541,17 +1876,17 @@ namespace Luau {
 		}
 
 		/// <summary>
-		/// Does the equivalent to <c>t[<paramref name="key"/>]</c>, where t is the value at the given valid <paramref name="index"/>.
+		/// Does the equivalent to <c>t[<paramref name="name"/>]</c>, where t is the value at the given valid <paramref name="index"/>.
 		/// This function pushes the value stored in the table.
 		/// This also returns the type of the value that was read.
 		/// <para/>
 		/// This may trigger <c>__index</c> if present in the metatable.
 		/// </summary>
 		/// <param name="index">The index of the table on the stack.</param>
-		/// <param name="key">The key to set in the table.</param>
-		public LuauType GetField(int index, string key) {
+		/// <param name="name">The key to set in the table.</param>
+		public LuauType GetField(int index, string name) {
 			lock (_stateLock) {
-				return (LuauType)NativeBindings.lua_getfield(_state, index, key);
+				return (LuauType)NativeBindings.lua_getfield(_state, index, name);
 			}
 		}
 
@@ -1566,6 +1901,26 @@ namespace Luau {
 		public void SetField(int index, string key) {
 			lock (_stateLock) {
 				NativeBindings.lua_setfield(_state, index, key);
+			}
+		}
+
+		/// <inheritdoc cref="GetField(int, string)"/>
+		public LuauType GetField(int index, ReadOnlySpan<char> name) {
+			lock (_stateLock) {
+				int byteCount = Encoding.UTF8.GetByteCount(name);
+				Span<byte> dest = byteCount < 1024 ? stackalloc byte[byteCount] : new byte[byteCount];
+				Encoding.UTF8.GetBytes(name, dest);
+				return (LuauType)NativeBindings.lua_getfield(_state, index, dest);
+			}
+		}
+
+		/// <inheritdoc cref="SetField(int, string)"/>
+		public void SetField(int index, ReadOnlySpan<char> name) {
+			lock (_stateLock) {
+				int byteCount = Encoding.UTF8.GetByteCount(name);
+				Span<byte> dest = byteCount < 1024 ? stackalloc byte[byteCount] : new byte[byteCount];
+				Encoding.UTF8.GetBytes(name, dest);
+				NativeBindings.lua_setfield(_state, index, dest);
 			}
 		}
 
@@ -1603,7 +1958,7 @@ namespace Luau {
 		}
 
 		/// <summary>
-		/// Does the equivalent to <c>t[<paramref name="key"/>]</c>, where <c>t</c> is the value at the given <paramref name="index"/> on the stack.
+		/// Does the equivalent to <c>t[<paramref name="name"/>]</c>, where <c>t</c> is the value at the given <paramref name="index"/> on the stack.
 		/// This function pushes the value stored in the table onto the stack. This also returns the type of the value that was read.
 		/// <para/>
 		/// This function is optimized for string keys; use it when the key is known ahead of time.
@@ -1612,14 +1967,14 @@ namespace Luau {
 		/// </summary>
 		/// <param name="index">The index of the table on the stack.</param>
 		/// <returns></returns>
-		public LuauType RawGetField(int index, string key) {
+		public LuauType RawGetField(int index, string name) {
 			lock (_stateLock) {
-				return (LuauType)NativeBindings.lua_rawgetfield(_state, index, key);
+				return (LuauType)NativeBindings.lua_rawgetfield(_state, index, name);
 			}
 		}
 
 		/// <summary>
-		/// Does the equivalent to <c>t[<paramref name="key"/>] = v</c>, where <c>t</c> is the value at the given <paramref name="index"/> on the stack, 
+		/// Does the equivalent to <c>t[<paramref name="name"/>] = v</c>, where <c>t</c> is the value at the given <paramref name="index"/> on the stack, 
 		/// and <c>v</c> is the value at the top of the stack. This function pops the value from the stack.
 		/// <para/>
 		/// This function is optimized for string keys; use it when the key is known ahead of time.
@@ -1627,9 +1982,29 @@ namespace Luau {
 		/// This <strong>does not</strong> invoke metamethods, bypassing <c>__newindex</c>.
 		/// </summary>
 		/// <param name="index">The index of the table on the stack.</param>
-		public void RawSetField(int index, string key) {
+		public void RawSetField(int index, string name) {
 			lock (_stateLock) {
-				NativeBindings.lua_rawsetfield(_state, index, key);
+				NativeBindings.lua_rawsetfield(_state, index, name);
+			}
+		}
+
+		/// <inheritdoc cref="RawGetField(int, string)"/>
+		public LuauType RawGetField(int index, ReadOnlySpan<char> name) {
+			lock (_stateLock) {
+				int byteCount = Encoding.UTF8.GetByteCount(name);
+				Span<byte> dest = byteCount < 1024 ? stackalloc byte[byteCount] : new byte[byteCount];
+				Encoding.UTF8.GetBytes(name, dest);
+				return (LuauType)NativeBindings.lua_rawgetfield(_state, index, dest);
+			}
+		}
+
+		/// <inheritdoc cref="RawSetField(int, string)"/>
+		public void RawSetField(int index, ReadOnlySpan<char> name) {
+			lock (_stateLock) {
+				int byteCount = Encoding.UTF8.GetByteCount(name);
+				Span<byte> dest = byteCount < 1024 ? stackalloc byte[byteCount] : new byte[byteCount];
+				Encoding.UTF8.GetBytes(name, dest);
+				NativeBindings.lua_rawsetfield(_state, index, dest);
 			}
 		}
 
@@ -1710,14 +2085,25 @@ namespace Luau {
 			}
 		}
 
+		/// <summary>
+		/// Returns whether the table at the provided <paramref name="index"/> on the stack is readonly.
+		/// </summary>
+		/// <param name="index">The index of the table to read on the stack.</param>
+		public bool GetReadOnly(int index) {
+			lock (_stateLock) {
+				return NativeBindings.lua_getreadonly(_state, index) != 0;
+			}
+		}
+
 		#endregion
 
 		#region Iteration and Size
 
 		/// <summary>
-		/// Pops a key from the stack, and pushes a key-value pair from the table at the given index 
-		/// (the "next" pair after the given key). If there are no more elements in the table, then 
-		/// <see cref="Next"/> returns <see langword="false"/> (and pushes nothing). 
+		/// Provided with the <paramref name="index"/> to a table on the stack, this will pop the value off of the top of the stack
+		/// (which is considered the "key"). To start iteration, use <see cref="PushNil"/> for the first key. This method returns 
+		/// whether or not an element is available. If so, the key and value are pushed onto the stack in that order. Otherwise,
+		/// nothing is pushed onto the stack. In both cases, the key provided originally is <em>always</em> popped from the stack.
 		/// </summary>
 		/// <param name="index"></param>
 		/// <returns></returns>
@@ -1798,6 +2184,21 @@ namespace Luau {
 				void* namePtr = NativeBindings.lua_typename(_state, (int)type);
 				return Marshal.PtrToStringAnsi((ssize_t)namePtr) ?? "<error type>";
 			}
+		}
+
+		/// <summary>
+		/// Returns the name of the type encoded by the <paramref name="type"/>. This only works with primitive Luau types,
+		/// so for instance a managed object will just return "userdata". See also: <see cref="RichTypeNameOf(int)"/>
+		/// </summary>
+		/// <remarks>
+		/// This is static because at present, Luau does not require access to the state to use this method. This may change
+		/// in the future, so this is considered unsafe.
+		/// </remarks>
+		/// <param name="type">The type to get the name of.</param>
+		/// <returns></returns>
+		public static string TypeNameOfStatic(LuauType type) {
+			void* namePtr = NativeBindings.lua_typename(null, (int)type);
+			return Marshal.PtrToStringAnsi((ssize_t)namePtr) ?? "<error type>";
 		}
 
 		/// <summary>
@@ -1936,7 +2337,7 @@ namespace Luau {
 		/// <param name="index">The index of the element on the stack to get the type of.</param>
 		/// <returns></returns>
 		[MethodImpl(MethodImplOptions.AggressiveInlining)]
-		public bool IsLightUserData(int index) => TypeOf(index) == LuauType.LightUserdata;
+		public bool IsLightUserdata(int index) => TypeOf(index) == LuauType.LightUserdata;
 
 		/// <summary>
 		/// Returns true if the type at the provided stack <paramref name="index"/> is a full userdata.
@@ -2127,7 +2528,7 @@ namespace Luau {
 		/// <returns></returns>
 		public void AssertIsLightUserData(string argumentName, int index, bool nullable) {
 			lock (_stateLock) {
-				if (!IsLightUserData(index)) {
+				if (!IsLightUserdata(index)) {
 					if (nullable && IsNil(index)) return;
 					throw new ArgumentException(string.Format(INVALID_TYPE_FORMAT, argumentName, TypeNameOf(LuauType.LightUserdata), nullable ? OR_NIL : EMPTY, RichTypeNameOf(index)));
 				}
@@ -2187,7 +2588,7 @@ namespace Luau {
 				if (IsUserdata(index)) {
 					int tag = GetUserdataTag(index);
 					actual = LuauTypeToIDBinding.GetTypeByTag(tag);
-				} else if (IsLightUserData(index)) {
+				} else if (IsLightUserdata(index)) {
 					int tag = GetLightUserdataTag(index);
 					actual = LuauTypeToIDBinding.GetTypeByTag(tag);
 				}
@@ -2218,7 +2619,7 @@ namespace Luau {
 				if (IsUserdata(index)) {
 					int tag = GetUserdataTag(index);
 					actual = LuauTypeToIDBinding.GetTypeByTag(tag);
-				} else if (IsLightUserData(index)) {
+				} else if (IsLightUserdata(index)) {
 					int tag = GetLightUserdataTag(index);
 					actual = LuauTypeToIDBinding.GetTypeByTag(tag);
 				}
@@ -2324,9 +2725,6 @@ namespace Luau {
 
 		/// <summary>
 		/// Try to convert or parse the stack value at the provided <paramref name="index"/> to a boolean.
-		/// This returns <see langword="false"/> iff the value is "falsy" (<see langword="nil"/> or <see langword="false"/>).
-		/// <em><strong>All other values will return <see langword="true"/></strong></em>. Use <see cref="IsBoolean"/> to filter 
-		/// for explicit <see cref="bool"/> values.
 		/// </summary>
 		/// <param name="index">The index of the value on the stack to convert to a boolean.</param>
 		/// <returns></returns>
@@ -2564,6 +2962,29 @@ namespace Luau {
 			}
 		}
 
+		/// <summary>
+		/// Arbitrarily reads a value from Lua, when possible. The unique return types are <see cref="LuauFunctionHandle"/>,
+		/// <see cref="LuauTableHandle"/>, <see cref="LuauUnknownUserdataHandle"/>, and <see cref="LuauState"/> (threads).
+		/// </summary>
+		/// <param name="index"></param>
+		public object? ToObject(int index) {
+			LuauType dataType = TypeOf(index);
+			return dataType switch {
+				LuauType.Boolean => ToBoolean(index),
+				LuauType.Number => ToNumber(index),
+				LuauType.Integer => ToInteger(index),
+				LuauType.String => ToString(index),
+				LuauType.Vector => ToVector(index),
+				LuauType.Userdata or LuauType.LightUserdata => new LuauUnknownUserdataHandle(this, index),
+				LuauType.Table => ToTable(index)!,
+				LuauType.Function => ToFunction(index)!,
+				LuauType.Buffer => ToBuffer(index),
+				LuauType.Thread => ToThread(index)!,
+				LuauType.Nil => null,
+				_ => throw new NotSupportedException($"Luau type {dataType} cannot be represented in C#.")
+			};
+		}
+
 		#endregion
 
 		#region Metatables
@@ -2583,13 +3004,23 @@ namespace Luau {
 			}
 		}
 
+		/// <inheritdoc cref="GetMetatableField(int, string)"/>
+		public bool GetMetatableField(int index, ReadOnlySpan<char> name) {
+			lock (_stateLock) {
+				int byteCount = Encoding.UTF8.GetByteCount(name);
+				Span<byte> dest = byteCount < 1024 ? stackalloc byte[byteCount] : new byte[byteCount];
+				Encoding.UTF8.GetBytes(name, dest);
+				return NativeBindings.luaL_getmetafield(_state, index, dest) != 0;
+			}
+		}
+
 		/// <summary>
-		/// The same as <see cref="GetMetatableField(int, string)"/>. This is most useful for <c>__tostring</c>,
-		/// as this pushes the object at <paramref name="index"/>, and then invokes <see cref="Call"/> with
-		/// arguments <c>1, 1</c> (passes in <c>self</c>, returns one value).
+		/// Attempts to read a metatable from the value on the stack at <paramref name="index"/>. If successful, it will attempt to
+		/// find a field in that metatable with the provided <paramref name="name"/>. If found, this will push the value at <paramref name="index"/>,
+		/// then invoke <see cref="Call"/> with arguments <c>(1, 1)</c>, leaving one result on the stack. This is most useful for <c>__tostring</c>.
 		/// <para/>
-		/// Returns <see langword="true"/> if the metamethod was located and was able to be called, or
-		/// <see langword="false"/> otherwise.
+		/// Returns <see langword="true"/> if the metamethod was located and was able to be called, and one result is pushed onto the stack.
+		/// Otherwise, <see langword="false"/> is returned and the stack is unchanged.
 		/// </summary>
 		/// <param name="index">The index of the object which contains the metatable to read from.</param>
 		/// <param name="name">The name of the metatable field to find, like "__index" or "__tostring".</param>
@@ -2601,12 +3032,12 @@ namespace Luau {
 		}
 
 		/// <summary>
-		/// The same as <see cref="GetMetatableField(int, string)"/>. This is most useful for <c>__tostring</c>,
-		/// as this pushes the object at <paramref name="index"/>, and then invokes <see cref="PCall"/> with
-		/// arguments <c>1, 1</c> (passes in <c>self</c>, returns one value).
+		/// Attempts to read a metatable from the value on the stack at <paramref name="index"/>. If successful, it will attempt to
+		/// find a field in that metatable with the provided <paramref name="name"/>. If found, this will push the value at <paramref name="index"/>,
+		/// then invoke <see cref="PCall"/> with arguments <c>(1, 1)</c>, leaving one result on the stack. This is most useful for <c>__tostring</c>.
 		/// <para/>
-		/// Returns <see langword="true"/> if the metamethod was located and was able to be called, or
-		/// <see langword="false"/> otherwise.
+		/// Returns <see langword="true"/> if the metamethod was located and was able to be called, and one result is pushed onto the stack.
+		/// Otherwise, <see langword="false"/> is returned and the stack is unchanged.
 		/// </summary>
 		/// <param name="index">The index of the object which contains the metatable to read from.</param>
 		/// <param name="name">The name of the metatable field to find, like "__index" or "__tostring".</param>
@@ -2623,41 +3054,26 @@ namespace Luau {
 			}
 		}
 
-		/// <summary>
-		/// Helper method which tries to read a named field from the metatable of the table or userdata at the provided <paramref name="tableIndex"/> in the stack.
-		/// Its primary purpose is to directly access things like <c>__tostring()</c>
-		/// <para/>
-		/// Returns <see langword="true"/> if the field was read and was not <see langword="nil"/>. In this scenario, the table or userdata at <paramref name="tableIndex"/>
-		/// is pushed onto the stack, and then the value of the field is pushed onto the stack. For meta-function calls like <c>__tostring</c>, following this method up 
-		/// with a call to <see cref="Insert"/> with an argument of <c>-2</c> is required so that the value of the field (a function) is first, and then the instance is next
-		/// for the <c>self</c> parameter of the metamethod.
-		/// <para/>
-		/// Returns <see langword="false"/> if there was no metatable, or no such field. The stack is not modified in this scenario.
-		/// </summary>
-		/// <param name="tableIndex">The index of the table which contains the metatable to read from.</param>
-		/// <param name="name">The name of the field in the metatable.</param>
-		/// <returns></returns>
-		public bool GetMetatableFieldWithInstance(int tableIndex, string name) {
+		/// <inheritdoc cref="CallMetamethod(int, string)"/>
+		public bool CallMetamethod(int index, ReadOnlySpan<char> name) {
 			lock (_stateLock) {
-				tableIndex = ToAbsStackIndex(tableIndex);
-				if (TypeOf(tableIndex) is not LuauType.Table and not LuauType.Userdata and not LuauType.LightUserdata) {
-					return false;
-				}
+				int byteCount = Encoding.UTF8.GetByteCount(name);
+				Span<byte> dest = byteCount < 1024 ? stackalloc byte[byteCount] : new byte[byteCount];
+				Encoding.UTF8.GetBytes(name, dest);
+				return NativeBindings.luaL_callmeta(_state, index, dest) != 0;
+			}
+		}
 
-				// Read the metatable itself:
-				if (!GetMetatable(tableIndex)) {
-					return false;
+		/// <inheritdoc cref="PCallMetamethod(int, string)"/>
+		public bool PCallMetamethod(int index, ReadOnlySpan<char> name) {
+			lock (_stateLock) {
+				index = ToAbsStackIndex(index);
+				if (GetMetatableField(index, name)) {
+					PushValue(index);
+					PCall(1, 1);
+					return true;
 				}
-
-				// Now read the field from the metatable:
-				LuauType field = RawGetField(-1, name);
-				if (field == LuauType.Nil) {
-					// No such field.
-					Pop(2);
-					return false;
-				}
-
-				return true;
+				return false;
 			}
 		}
 
@@ -2697,7 +3113,7 @@ namespace Luau {
 		/// <summary>
 		/// An alias to using <see cref="SetField(int, string)"/> on <see cref="LUA_GLOBALSINDEX"/>, to set a global.
 		/// <para/>
-		/// Does the equivalent to <c>_ENV[<paramref name="key"/>] = v</c>, where v is the value at the top of the stack.
+		/// Does the equivalent to <c>_G[<paramref name="key"/>] = v</c>, where v is the value at the top of the stack.
 		/// This pops the value off of the top of the stack.
 		/// <para/>
 		/// This may trigger <c>__newindex</c> if present in the metatable.
@@ -2710,13 +3126,23 @@ namespace Luau {
 		/// <summary>
 		/// An alias to using <see cref="GetField(int, string)"/> on <see cref="LUA_GLOBALSINDEX"/>, to set a global.
 		/// <para/>
-		/// Does the equivalent to <c>_ENV[<paramref name="key"/>]</c>. This function pushes the value stored in the table.
+		/// Does the equivalent to <c>_G[<paramref name="key"/>]</c>. This function pushes the value stored in the table.
 		/// This also returns the type of the value that was read.
 		/// <para/>
 		/// This may trigger <c>__index</c> if present in the metatable.
 		/// </summary>
 		/// <param name="name">The key to read.</param>
 		public LuauType GetGlobal(string name) {
+			return GetField(LUA_GLOBALSINDEX, name);
+		}
+
+		/// <inheritdoc cref="SetGlobal(string)"/>
+		public void SetGlobal(ReadOnlySpan<char> name) {
+			SetField(LUA_GLOBALSINDEX, name);
+		}
+
+		/// <inheritdoc cref="GetGlobal(string)"/>
+		public LuauType GetGlobal(ReadOnlySpan<char> name) {
 			return GetField(LUA_GLOBALSINDEX, name);
 		}
 
@@ -2991,164 +3417,6 @@ namespace Luau {
 		}
 
 		/// <summary>
-		/// Used to compare two values on the Luau stack. These values can either be a table, which is the declaration of a C# type,
-		/// or a userdata, which is an <em>instance</em> of a C# type. This is not value or reference equality checking; this is type
-		/// checking, so two completely separate instances of the same type are considered equal, as is an instance of a type considered
-		/// equal to the static type declaration itself.
-		/// <para/>
-		/// The primary use case of this method is for the custom (new)index metamethods, which are used for both static and instance
-		/// invocation/property access. Interoperability between two datatypes is important. This could be written in IL, but I'm crazy,
-		/// not a psycho.
-		/// </summary>
-		/// <param name="a">The index of the first thing to check on the stack.</param>
-		/// <param name="b">The index of the second thing to check on the stack.</param>
-		/// <returns></returns>
-		public bool RepresentsSameCSType(int a, int b) {
-			GetTypeDeclarationOf(a);
-			GetTypeDeclarationOf(b);
-			if (IsNil(-1) || IsNil(-2)) {
-				Pop(2);
-				return false;
-			}
-			bool retVal = RawEqual(-1, -2);
-			Pop(2);
-			return retVal;
-		}
-
-		/// <summary>
-		/// Provided with the index of a table or (light)userdata on the stack, this will try to discern if it represents either the
-		/// type declaration of, or is an instance of, a C# type. For the former, it will verify the table is legitimate, and if so,
-		/// will push that table onto the top of the stack. For the latter, it will verify that the userdata is an authentic instance
-		/// of its corresponding type, and if so, will push the type table onto the top of the stack.
-		/// <para/>
-		/// In both success cases, the type declaration table (like that from <see cref="PushClassMetatableForType(int)"/>) is pushed onto
-		/// the stack. If neither of the two cases are satisfied and the type was incorrect or unverifiable, <see langword="nil"/> is 
-		/// pushed onto the stack instead.
-		/// </summary>
-		/// <param name="index"></param>
-		private void GetTypeDeclarationOf(int index) {
-			lock (_stateLock) {
-				index = ToAbsStackIndex(index);
-				LuauType type = TypeOf(index);
-				if (type == LuauType.Table) {
-					// The table represents the static type.
-					// We need to verify that the table is *actually* a static type.
-					// Not some dude's attempt at setmetatable({}, SomeCSType)
-
-					// There are two checks. First is the __typetag meta-field.
-					// The second is that the table here is raw equal to the class table.
-					// The second check is what prevents someone from chaining metatables
-					// together and shimming __typetag into their own instance, because 
-					// we control what __typetag corresponds to and it will always be the real deal.
-					if (GetMetatableField(index, "__typetag")) {
-						int typeTag = (int)ToInteger(-1);
-						Pop();
-
-						PushClassMetatableForType(typeTag);
-						bool isStaticClassTable = RawEqual(-1, index);
-						if (!isStaticClassTable) {
-							// If the class table from the type tag is not equal to the table on the stack, it's bogus.
-							// Or just not a type.
-							// Push nil onto the stack, and of course get rid of the class table first.
-							Pop();
-							PushNil();
-						}
-
-						return;
-					}
-				} else if (type == LuauType.Userdata) {
-					// If it's a userdata, we have a bit more to do.
-					// So first, in the chance that we allow it, check for newproxy(true) uses.
-					if (ObjLen(index) != Unsafe.SizeOf<UserdataHandle>()) {
-						// The data stored in the userdata is not a UserdataHandle. It's not one of ours.
-						PushNil();
-						return;
-					}
-
-					UserdataHandle* handle = (UserdataHandle*)ToUserdata(index);
-					if (handle->type != UserdataType.GCHandle) {
-						// Currently unmanaged memory is not supported.
-						PushNil();
-						return;
-					}
-
-					GCHandle gcHandle = GCHandle.FromIntPtr(handle->value);
-					if (!gcHandle.IsAllocated) {
-						// Should not be possible.
-						PushNil();
-						return;
-					}
-
-					object? reference = gcHandle.Target;
-					if (reference == null) {
-						// Also should not be possible.
-						PushNil();
-						return;
-					}
-
-					Type referenceType = reference.GetType();
-					int expectedTag = LuauTypeToIDBinding.GetTagByType(referenceType, true);
-
-					if (GetMetatableField(index, "__typetag")) {
-						int typeTag = (int)ToInteger(-1);
-						Pop();
-
-						if (typeTag != expectedTag) {
-							// Garbage object. Should not be possible.
-							PushNil();
-							return;
-						}
-
-						// At this point, the userdata represented a real C# object, and its type tag matched.
-						// Technically the last test would be if the metatables are the same.
-						if (!GetMetatable(index)) {
-							// I don't know how this would be possible even with malicious code.
-							PushNil();
-							return;
-						}
-
-						// Now compare equality.
-						PushClassMetatableForType(typeTag);
-						bool isStaticClassTable = RawEqual(-1, -2);
-						if (!isStaticClassTable) {
-							// how.
-							// Anyway, rid of the class table and whatever the fuck we got, and push nil.
-							Pop(2);
-							PushNil();
-						} else {
-							// The two tables on the stack are identical so just pop one of them and let the other be the return value.
-							Pop();
-						}
-
-						return;
-					}
-				} else if (type == LuauType.LightUserdata) {
-					// This is the same as the userdata test above, except we don't access the value.
-
-					if (GetMetatableField(index, "__typetag")) {
-						int typeTag = (int)ToInteger(-1);
-						Pop();
-
-						int expectedTag = GetLightUserdataTag(index);
-						if (typeTag != expectedTag) {
-							PushNil();
-							return;
-						}
-
-						// It's not possible to manually create a lightuserdata in any case at all.
-						// With stock userdata we had newproxy() as a possible attack vector. Here, the user is SOL from the Lua side.
-						// So just push the class table and call it good.
-						PushClassMetatableForType(typeTag);
-						return;
-					}
-				}
-
-				// No metatable/__typetag field? Nil.
-				PushNil();
-			}
-		}
-
-		/// <summary>
 		/// This method observes the table or (light)userdata on the stack at the provided <paramref name="index"/>. For (light)userdatas,
 		/// this reads its metatable and other associated data to ensure that it is an authentic instance created by the corresponding C# type's
 		/// constructor. For tables, this assumes it is the static type, and verifies that the table reference is exactly identical to the
@@ -3158,7 +3426,7 @@ namespace Luau {
 		/// <list type="table">
 		/// <item>
 		/// <term><see cref="LuauType.None"/></term>
-		/// <description>Indicates the value is not applicable; it is a table or (light)userdata, but doesn't correspond to a type.</description>
+		/// <description>Indicates the value is not applicable; it is a table or (light)userdata, but doesn't correspond to a C# type.</description>
 		/// </item>
 		/// 
 		/// <item>
@@ -3198,16 +3466,26 @@ namespace Luau {
 						int typeTag = (int)ToInteger(-1);
 						Pop();
 
+						/*
 						PushClassTableForType(typeTag);
 						bool isStaticClassTableMatch = RawEqual(-1, index);
 						Pop();
+						*/
+
+						// Above: Correct, but useless. It basically made sure that the table being passed was the
+						// exact empty table used as the proxy when generating C# types.
+						// This test is not useful because the metatable is no longer accessible to Luau scripts in any way,
+						// so only checking the metatable (as done below) is sufficient to verify the type is valid.
 
 						PushClassMetatableForType(typeTag);
-						GetMetatable(index);
-						isStaticClassTableMatch &= RawEqual(-1, -2);
-						Pop(2);
+						if (GetMetatable(index)) {
+							bool isStaticClassTableMatch = RawEqual(-1, -2);
+							Pop(2);
 
-						return isStaticClassTableMatch ? LuauType.Table : LuauType.None;
+							return isStaticClassTableMatch ? LuauType.Table : LuauType.None;
+						} else {
+							return LuauType.None;
+						}
 					}
 				} else if (type == LuauType.Userdata) {
 					int mtTypeTag = 0;
@@ -3297,7 +3575,7 @@ namespace Luau {
 		/// <list type="table">
 		/// <item>
 		/// <term><see cref="LuauType.None"/></term>
-		/// <description>Indicates the value is a table or (light)userdata, but doesn't correspond to a type at all. It's just a plain table or userdata.</description>
+		/// <description>Indicates the value is a table or (light)userdata, but doesn't correspond to a C# type. It's just a plain table or userdata.</description>
 		/// </item>
 		/// 
 		/// <item>
@@ -3352,16 +3630,27 @@ namespace Luau {
 							return LuauType.Nil;
 						}
 
+						/*
 						PushClassTableForType(typeTag);
 						bool isStaticClassTableMatch = RawEqual(-1, index);
 						Pop();
+						*/
+
+						// Above: Correct, but useless. It basically made sure that the table being passed was the
+						// exact empty table used as the proxy when generating C# types.
+						// This test is not useful because the metatable is no longer accessible to Luau scripts in any way,
+						// so only checking the metatable (as done below) is sufficient to verify the type is valid.
 
 						PushClassMetatableForType(typeTag);
-						GetMetatable(index);
-						isStaticClassTableMatch &= RawEqual(-1, -2);
-						Pop(2);
+						if (GetMetatable(index)) {
+							bool isStaticClassTableMatch = RawEqual(-1, -2);
+							// ^ Used to be &=
+							Pop(2);
 
-						return isStaticClassTableMatch ? LuauType.Table : LuauType.None;
+							return isStaticClassTableMatch ? LuauType.Table : LuauType.None;
+						} else {
+							return LuauType.None;
+						}
 					}
 				} else if (type == LuauType.Userdata) {
 					int mtTypeTag = 0;
@@ -3458,6 +3747,75 @@ namespace Luau {
 
 		#endregion
 
+		#region Debugging
+
+		/// <summary>
+		/// Returns the line number of the currently running code at the provided stack depth, 
+		/// where 0 is here, and increasing values go up function calls. Typically, you'll want to use
+		/// a value of 1 for the <paramref name="stackDepth"/> to get the caller.
+		/// </summary>
+		/// <param name="stackDepth"></param>
+		/// <returns></returns>
+		public int GetCurrentLineNumber(int stackDepth) {
+			lock (_stateLock) {
+				return NativeBindings.xan_getLineNumber(_state, stackDepth);
+			}
+		}
+
+		/// <summary>
+		/// Returns the line number of the currently running code at the provided stack depth, 
+		/// where 0 is here, and increasing values go up function calls. Typically, you'll want to use
+		/// a value of 1 for the <paramref name="stackDepth"/> to get the caller.
+		/// </summary>
+		/// <param name="stackDepth">How far down the stack to go to get information.</param>
+		/// <param name="what">Used to select what information should be gathered. You should generally gather only what is strictly necessary.</param>
+		/// <param name="existing">An existing instance of <see cref="DebugInfo"/> to avoid allocating a new one.</param>
+		/// <returns></returns>
+		public DebugInfo GetDebugInfo(int stackDepth, DebugInfoKind what, DebugInfo? existing = null) {
+			lock (_stateLock) {
+				Span<byte> whatBytes = stackalloc byte[7];
+				whatBytes.Fill(byte.MaxValue); // Can't use 0, that stops it.
+				whatBytes[^1] = 0; // Which, on that note, stop it at the end.
+
+				if (what.HasFlag(DebugInfoKind.FunctionName)) {
+					whatBytes[0] = (byte)'n';
+				}
+				if (what.HasFlag(DebugInfoKind.SourceCodeInfo)) {
+					whatBytes[1] = (byte)'s';
+				}
+				if (what.HasFlag(DebugInfoKind.LineNumber)) {
+					whatBytes[2] = (byte)'l';
+				}
+				if (what.HasFlag(DebugInfoKind.VM)) {
+					whatBytes[3] = (byte)'p';
+				}
+				if (what.HasFlag(DebugInfoKind.Upvalues)) {
+					whatBytes[4] = (byte)'u';
+				}
+				if (what.HasFlag(DebugInfoKind.Arguments)) {
+					whatBytes[5] = (byte)'a';
+				}
+
+				lua_Debug instance = default;
+				existing ??= new DebugInfo();
+				NativeBindings.lua_getinfo(_state, stackDepth, whatBytes, &instance);
+				existing.FunctionName = Marshal.PtrToStringUTF8((ssize_t)instance.name);
+				existing.CurrentCodeKind = Marshal.PtrToStringUTF8((ssize_t)instance.what);
+				existing.Source = Marshal.PtrToStringUTF8((ssize_t)instance.source);
+				existing.ShortSource = Marshal.PtrToStringUTF8((ssize_t)instance.short_src);
+				existing.LineDefined = instance.linedefined;
+				existing.CurrentLine = instance.currentline;
+				existing.ProtoID = instance.protoid;
+				existing.BytecodeID = instance.bytecodeid;
+				existing.UpvalueCount = instance.nupvals;
+				existing.ParameterCount = instance.nparams;
+				existing.IsVarargFunction = instance.isvararg != 0;
+				existing.Userdata = instance.userdata;
+				existing.StackInformation = Marshal.PtrToStringUTF8((ssize_t)instance.ssbuf);
+				return existing;
+			}
+		}
+
 		/// <summary>
 		/// A custom version of <see cref="ToString(int)"/> that has unique behavior for non-string types,
 		/// like functions and C# type references.
@@ -3472,68 +3830,77 @@ namespace Luau {
 					index = ToAbsStackIndex(index);
 					if (IsNil(index)) {
 						return "nil";
-					}
-
-					LuauType type = TypeOf(index);
-					string typeName = TypeNameOf(type);
-					if (GetMetatableField(index, "__type")) {
-						typeName = ToString(-1) ?? typeName;
-						Pop();
-					}
-
-					string? stringRepresentation = null;
-					if (GetMetatableField(index, "__typetag")) {
-						// C# Type:
-						int typeID = (int)ToInteger(-1);
-						Pop();
-
-						PushClassMetatableForType(typeID);
-						GetTypeDeclarationOf(index);
-
-						if (RawEqual(-1, -2)) {
-							stringRepresentation = typeName ?? "<? ERROR ?>";
-							typeName = "C# Type";
+					} else if (IsBoolean(index)) {
+						return ToBoolean(index) ? "true" : "false";
+					} else if (IsNumber(index)) {
+						return ToNumber(index).ToString("R");
+					} else if (IsInteger(index)) {
+						return ToInteger(index).ToString();
+					} else if (IsVector(index)) {
+						return ToVector(index).ToString();
+					} else if (IsThread(index)) {
+						LuauState thread = ToThread(index)!;
+						if (thread == CORE_STATE) {
+							return "Luau :: CORE STATE";
 						} else {
-							stringRepresentation = "<? CRITICAL ERROR; TYPE TAG MISMATCH ?>";
-							typeName = "<? CRITICAL ERROR; TYPE TAG MISMATCH ?>";
+							LuauCustomThreadData threadData = thread.GetThreadData();
+							return $"Luau :: {threadData.Name}";
 						}
-						Pop(2);
-
-					} else {
-						if (type == LuauType.Function) {
-							void* ptr = ToPointer(index);
-							string? functionName = GetFunctionName(index);
-							if (functionName != null && MethodCallAdapter.TryGetFunctionByName(functionName, out MethodCallAdapter.AdaptedMethod? adaptedMethod)) {
-								if (adaptedMethod.Original != null) {
-									stringRepresentation = $"C# Method :: {adaptedMethod.Original.DeclaringType?.Name ?? "<?>"}::{adaptedMethod.PrettyName} @ 0x{((nint)ptr):X16}";
-								} else {
-									stringRepresentation = $"Synthetic Method :: {adaptedMethod.PrettyName} @ 0x{((nint)ptr):X16}";
+					} else if (IsBuffer(index)) {
+						int length = ObjLen(index);
+						return $"byte[{length}] @ 0x{((size_t)ToPointer(index)):X16}";
+					} else if (IsTable(index)) {
+						if (GetMetatableField(index, "__typetag")) {
+							int typeTag = (int)ToInteger(-1);
+							Pop();
+							PushClassMetatableForType(typeTag);
+							if (GetMetatable(index)) {
+								bool isStaticClassTableMatch = RawEqual(-1, -2);
+								Pop(2);
+								if (isStaticClassTableMatch) {
+									return $"C# Type :: {LuauTypeToIDBinding.GetTypeByTag(typeTag).FullName}";
 								}
+							}
+						}
+
+						return $"table @ 0x{((size_t)ToPointer(index)):X16}";
+					} else if (IsFunction(index)) {
+						void* ptr = ToPointer(index);
+						string? functionName = GetFunctionName(index);
+						if (functionName != null && MethodCallAdapter.TryGetFunctionByName(functionName, out MethodCallAdapter.AdaptedMethod? adaptedMethod)) {
+							if (adaptedMethod.Original != null) {
+								return $"C# Method :: {adaptedMethod.Original.DeclaringType?.FullName ?? "<?>"}::{adaptedMethod.PrettyName} @ 0x{((nint)ptr):X16}";
 							} else {
-								if (ptr == null) {
-									stringRepresentation = $"Lua Function :: {functionName ?? "<nil, somehow?>"} @  <? ERROR NO ADDRESS ?>";
-								} else {
-									if (string.IsNullOrWhiteSpace(functionName)) {
-										functionName = "<anonymous function>";
-									}
-									stringRepresentation = $"Lua Function :: {functionName} @ 0x{(nint)ptr:X16}";
-								}
+								return $"Synthetic Method :: {adaptedMethod.PrettyName} @ 0x{((size_t)ptr):X16}";
 							}
 						} else {
-							void* ptr = ToPointer(index);
-							if (type == LuauType.Userdata || type == LuauType.LightUserdata || type == LuauType.Thread || type == LuauType.Buffer || type == LuauType.Table) {
-								stringRepresentation = $"{type} at 0x{((nint)ptr):X16}";
+							if (ptr == null) {
+								return $"Lua Function :: {functionName ?? "<nil, somehow?>"} @  <? ERROR NO ADDRESS ?>";
+							} else {
+								if (string.IsNullOrWhiteSpace(functionName)) {
+									functionName = "<anonymous function>";
+								}
+								return $"Lua Function :: {functionName} @ 0x{(size_t)ptr:X16}";
 							}
 						}
+					} else if (IsUserdata(index)) {
+						void* ptr = ToPointer(index);
+						return ToString(index, true) ?? $"userdata @ 0x{(size_t)ptr:X16}";
+					} else if (IsLightUserdata(index)) {
+						void* ptr = ToPointer(index);
+						return ToString(index, true) ?? $"0x{(size_t)ptr:X16}"; // Just the address alone, since that's what light userdata is.
+					} else {
+						return ToString(index, true) ?? $"<unhandled type {TypeOf(index)}>";
 					}
-					stringRepresentation ??= ToString(index, useMetamethod);
-					return $"{typeName} :: {stringRepresentation ?? "<?>"}";
 				} finally {
 					SetTop(top); // Reset the stack state in case something shits the bed mid-edit.
 				}
 			}
 		}
 
+		/// <summary>
+		/// Dumps the actual values of everything on the Luau stack into the Godot log file.
+		/// </summary>
 		public void DumpStackValues() {
 			lock (_stateLock) {
 				StringBuilder result = new StringBuilder("DUMPING STACK VALUES:");
@@ -3542,6 +3909,23 @@ namespace Luau {
 				for (int i = top; i >= 1; i--) {
 					result.Append($"[{i:D4}] ");
 					result.AppendLine(ToStringRich(i, false));
+				}
+				GD.Print(result.ToString());
+			}
+		}
+
+		/// <summary>
+		/// Dumps the actual values of everything on the Luau stack into the Godot log file.
+		/// This avoids <see cref="ToStringRich(int, bool)"/> and instead uses <see cref="ToObject(int)"/>.
+		/// </summary>
+		public void DumpStackValuesUsingObject() {
+			lock (_stateLock) {
+				StringBuilder result = new StringBuilder("DUMPING STACK VALUES:");
+				result.AppendLine();
+				int top = GetTop();
+				for (int i = top; i >= 1; i--) {
+					result.Append($"[{i:D4}] ");
+					result.AppendLine(ToObject(i)?.ToString() ?? "nil");
 				}
 				GD.Print(result.ToString());
 			}
@@ -3560,12 +3944,31 @@ namespace Luau {
 			return NativeBindings.luaL_errorL(_state, message);
 		}
 
+		/// <inheritdoc cref="Error(string)"/>
+		public int Error(ReadOnlySpan<char> message) {
+			// No locking necessary here (it may deadlock other threads)
+			int byteCount = Encoding.UTF8.GetByteCount(message);
+			Span<byte> dest = byteCount < 1024 ? stackalloc byte[byteCount] : new byte[byteCount];
+			Encoding.UTF8.GetBytes(message, dest);
+			return NativeBindings.luaL_errorL(_state, dest);
+		}
+
 		/// <summary>
 		/// The same as <see cref="Error"/> but this logs to Godot as well.
 		/// </summary>
 		/// <param name="message"></param>
 		/// <returns></returns>
 		public int RichError(string message) {
+			// No locking necessary here (it may deadlock other threads)
+			string? trace = DebugTrace();
+			if (trace != null) {
+				GD.PrintErr($"[ERROR]: {message}\n{trace}");
+			}
+			return Error(message);
+		}
+
+		/// <inheritdoc cref="RichError(string)"/>
+		public int RichError(ReadOnlySpan<char> message) {
 			// No locking necessary here (it may deadlock other threads)
 			string? trace = DebugTrace();
 			if (trace != null) {
@@ -3585,15 +3988,28 @@ namespace Luau {
 			}
 		}
 
-		public void Getfenv(int idx) {
+		/// <summary>
+		/// Pushes the environment of the thread or function at the provided <paramref name="index"/> onto the stack.
+		/// The environment is where local variables are stored, and is the current scope in Lua code.
+		/// <para/>
+		/// To access the environment of the currently running C function, use <see cref="PushValue"/> with an argument
+		/// of <see cref="LUA_ENVIRONINDEX"/>, not this.
+		/// </summary>
+		/// <param name="index"></param>
+		public void GetFEnv(int index) {
 			lock (_stateLock) {
-				NativeBindings.lua_getfenv(_state, idx);
+				NativeBindings.lua_getfenv(_state, index);
 			}
 		}
 
-		public int Setfenv(int idx) {
+		/// <summary>
+		/// Replaces the environment of the thread or function at the provided <paramref name="index"/>
+		/// with that from the table that is at the top of the Luau stack. Pops the value off of the stack.
+		/// </summary>
+		/// <param name="index"></param>
+		public int SetFEnv(int index) {
 			lock (_stateLock) {
-				return NativeBindings.lua_setfenv(_state, idx);
+				return NativeBindings.lua_setfenv(_state, index);
 			}
 		}
 
@@ -3607,21 +4023,9 @@ namespace Luau {
 			}
 		}
 
-		/// <summary>
-		/// Enters the state lock, preventing other threads from running any operations.
-		/// </summary>
-		internal void EnterLock() {
-			_stateLock.Enter();
-		}
+		#endregion
 
-		/// <summary>
-		/// Exits the state lock, allowing other threads to run operations.
-		/// </summary>
-		internal void ExitLock() {
-			_stateLock.Exit();
-		}
-
-		#region C#
+		#region C# Methods/IO
 
 		#region Methods
 
@@ -3787,7 +4191,7 @@ namespace Luau {
 		/// <returns></returns>
 		public TEnum ToEnum<TEnum>(int index) where TEnum : unmanaged, Enum {
 			lock (_stateLock) {
-				if (IsLightUserData(index)) {
+				if (IsLightUserdata(index)) {
 					long valueI64 = (long)ToLightUserdata(index);
 					switch (sizeof(TEnum)) {
 						case 1:
@@ -3822,7 +4226,7 @@ namespace Luau {
 		public Enum? ToEnum(Type enumType, int index) {
 			if (!enumType.IsEnum) throw new ArgumentException("The provided type is not an enum type.", nameof(enumType));
 			lock (_stateLock) {
-				if (IsLightUserData(index)) {
+				if (IsLightUserdata(index)) {
 					long valueI64 = (long)ToLightUserdata(index);
 					return (Enum)Convert.ChangeType(valueI64, enumType);
 				}
@@ -3832,10 +4236,23 @@ namespace Luau {
 
 		#endregion
 
-
-
 		#endregion
 
+		#region Core
+
+		/// <summary>
+		/// Enters the state lock, preventing other threads from running any operations.
+		/// </summary>
+		internal void EnterLock() {
+			_stateLock.Enter();
+		}
+
+		/// <summary>
+		/// Exits the state lock, allowing other threads to run operations.
+		/// </summary>
+		internal void ExitLock() {
+			_stateLock.Exit();
+		}
 		/// <summary>
 		/// Used to increment the reference count of this state, preventing it from being destroyed. Use <see cref="DecrementRefCount"/>
 		/// when you are done with it.
@@ -3844,7 +4261,7 @@ namespace Luau {
 		/// </summary>
 		public void IncreaseRefCount() {
 			lock (_stateLock) {
-				GetThreadData_NoLock().Initialize();
+				GetThreadData_NoLock().InitializeReference();
 			}
 		}
 
@@ -3904,6 +4321,266 @@ namespace Luau {
 
 		/// <nodoc/>
 		public static bool operator !=(LuauState? left, LuauState? right) => !(left == right);
+
+		#endregion
+
+		private class CSharpNamespaceHierarchy {
+
+			public required string name;
+
+			private readonly Dictionary<string, CSharpNamespaceHierarchy> _children = [];
+
+			private readonly Dictionary<string, int> _classRefs = [];
+
+			public IEnumerable<CSharpNamespaceHierarchy> Children => _children.Values;
+
+			public CSharpNamespaceHierarchy GetOrAddChild(string name) {
+				if (!_children.TryGetValue(name, out CSharpNamespaceHierarchy? child)) {
+					child = new CSharpNamespaceHierarchy {
+						name = name
+					};
+					_children[name] = child;
+				}
+				return child;
+			}
+			
+			/// <summary>
+			/// Given the state and the index to the class on the stack, this creates a reference to it and stores it
+			/// internally so that it can be added when <see cref="WriteToTable(LuauState, int)"/> is called.
+			/// <para/>
+			/// This will automatically find and create child instances to reflect upon the path in the provided full name.
+			/// </summary>
+			/// <param name="state"></param>
+			/// <param name="index"></param>
+			/// <returns></returns>
+			public int AddClassAtNamespace(LuauState state, int index, string typeFullName) {
+				// Don't replace + with anything. I actually want that to be in its name
+				// So that way someone has to do: local alias = Name.Space["Type+Inner"]
+
+				string[] parts = typeFullName.Split('.');
+				CSharpNamespaceHierarchy current = this;
+				for (int i = 0; i < parts.Length - 1; i++) {
+					current = current.GetOrAddChild(parts[i]);
+				}
+				return current.AddClass(state, index, parts[^1]);
+			}
+
+			/// <summary>
+			/// Given the state and the index to the class on the stack, this creates a reference to it and stores it
+			/// internally so that it can be added when <see cref="WriteToTable(LuauState, int)"/> is called.
+			/// </summary>
+			/// <param name="state"></param>
+			/// <param name="index"></param>
+			/// <returns></returns>
+			public int AddClass(LuauState state, int index, string name) {
+				state.EnterLock();
+				try {
+					state.PushValue(index);
+					int @ref = state.Ref();
+					_classRefs.Add(name, @ref);
+					return @ref;
+				} finally {
+					state.ExitLock();
+				}
+			}
+
+			/// <summary>
+			/// Writes this namespace to the table by writing each nested table.
+			/// <para/>
+			/// <strong>THIS IS DESTRUCTIVE.</strong> Once called, this cannot be called again.
+			/// </summary>
+			/// <param name="state"></param>
+			/// <param name="index"></param>
+			public void WriteToTable(LuauState state, int index) {
+				state.EnterLock();
+				try {
+					index = state.ToAbsStackIndex(index);
+					state.PushValue(index);
+					int targetTable = state.GetTop();
+					if (!state.IsTable(-1)) {
+						throw new InvalidOperationException($"The provided index must reference a table. Got {state.RichTypeNameOf(-1)}.");
+					}
+
+					// Special case: The global namespace should add its contents directly to the desired table, not create a new "global" table.
+					// Default the read type to Table (to prevent creating a new container) and only change it + read the subtable if it's not global.
+					LuauType read = LuauType.Table;
+					if (name != "global::") {
+						read = state.RawGetField(-1, name);
+					} else {
+						state.Dup();
+					}
+					if (read is LuauType.Nil or LuauType.Table) {
+						int thisNamespace = state.GetTop();
+						bool canFreeze = false;
+						if (read == LuauType.Nil) {
+							state.Pop(); // Get rid of the nil value
+
+							state.NewDictionary(_children.Count + _classRefs.Count);
+							state.Dup();
+							state.RawSetField(targetTable, name);
+							canFreeze = true;
+						}
+						foreach (CSharpNamespaceHierarchy child in _children.Values) {
+							child.WriteToTable(state, thisNamespace);
+						}
+						foreach ((string className, int classref) in _classRefs) {
+							state.GetRef(classref);
+							state.RawSetField(thisNamespace, className);
+							state.Unref(classref);
+						}
+						if (canFreeze) {
+							state.SetReadOnly(thisNamespace, true);
+						}
+						_children.Clear();
+						_classRefs.Clear();
+						state.Pop();
+					} else {
+						throw new InvalidOperationException($"Field {name} was {state.TypeNameOf(read)}?");
+					}
+					state.Pop();
+				} finally {
+					state.ExitLock();
+				}
+			}
+		}
+
+		/// <summary>
+		/// Represents debugging information acquired by <see cref="GetDebugInfo(int, string)"/>.
+		/// </summary>
+		public class DebugInfo {
+			/// <summary>
+			/// The name of the current function.
+			/// <para/>
+			/// <strong>Exposed by:</strong> <see cref="DebugInfoKind.FunctionName"/>
+			/// </summary>
+			public string? FunctionName { get; internal set; }
+
+			/// <summary>
+			/// The current kind of code running. "Lua", "C", "main", or "tail".
+			/// <para/>
+			/// <strong>Exposed by:</strong> <see cref="DebugInfoKind.SourceCodeInfo"/>
+			/// </summary>
+			public string? CurrentCodeKind { get; internal set; }
+
+			/// <summary>
+			/// The name of the source file.
+			/// <para/>
+			/// <strong>Exposed by:</strong> <see cref="DebugInfoKind.SourceCodeInfo"/>
+			/// </summary>
+			public string? Source { get; internal set; }
+
+			/// <summary>
+			/// A truncated version of the source file.
+			/// <para/>
+			/// <strong>Exposed by:</strong> <see cref="DebugInfoKind.SourceCodeInfo"/>
+			/// </summary>
+			public string? ShortSource { get; internal set; }
+
+			/// <summary>
+			/// Unknown, document this. Something to do with line numbers?
+			/// Line explicitly defined by something?
+			/// <para/>
+			/// <strong>Exposed by:</strong> <see cref="DebugInfoKind.SourceCodeInfo"/>
+			/// </summary>
+			public int LineDefined { get; internal set; }
+
+			/// <summary>
+			/// The line number that the debug information was captured at.
+			/// <para/>
+			/// <strong>Exposed by:</strong> <see cref="DebugInfoKind.LineNumber"/>
+			/// </summary>
+			public int CurrentLine { get; internal set; }
+
+			/// <summary>
+			/// Globally unique within the Luau VM, used for closures. This is 0 for C functions.
+			/// <para/>
+			/// <strong>Exposed by:</strong> <see cref="DebugInfoKind.VM"/>
+			/// </summary>
+			public int ProtoID { get; internal set; }
+
+			/// <summary>
+			/// The index of the proto within its bytecode module. This is -1 for C functions.
+			/// <para/>
+			/// <strong>Exposed by:</strong> <see cref="DebugInfoKind.VM"/>
+			/// </summary>
+			public int BytecodeID { get; internal set; }
+
+			/// <summary>
+			/// The number of available upvalues.
+			/// <para/>
+			/// <strong>Exposed by:</strong> <see cref="DebugInfoKind.Upvalues"/>
+			/// </summary>
+			public byte UpvalueCount { get; internal set; }
+
+			/// <summary>
+			/// The number of available function parameters.
+			/// <para/>
+			/// <strong>Exposed by:</strong> <see cref="DebugInfoKind.Arguments"/>
+			/// </summary>
+			public byte ParameterCount { get; internal set; }
+
+			/// <summary>
+			/// Whether or not this is a varargs function.
+			/// <para/>
+			/// <strong>Exposed by:</strong> <see cref="DebugInfoKind.Arguments"/>
+			/// </summary>
+			public bool IsVarargFunction { get; internal set; }
+
+			/// <summary>
+			/// Only valid in code being run by lua_callhook.
+			/// </summary>
+			public void* Userdata { get; internal set; }
+
+			/// <summary>
+			/// The buffer storing the stack source information (stack trace?)
+			/// </summary>
+			public string? StackInformation { get; internal set; }
+		}
+
+
+		/// <summary>
+		/// Used to select what kinds of debugging information is extracted.
+		/// </summary>
+		public enum DebugInfoKind { 
+
+			/// <summary>
+			/// Get no information.
+			/// </summary>
+			None,
+			
+			/// <summary>
+			/// Acquire the name of the function being executed.
+			/// </summary>
+			FunctionName = 1 << 0,
+
+			/// <summary>
+			/// Acquire information about the source code.
+			/// </summary>
+			SourceCodeInfo = 1 << 1,
+
+			/// <summary>
+			/// Acquire the current line number.
+			/// </summary>
+			LineNumber = 1 << 2,
+
+			/// <summary>
+			/// Acquire information about the internal VM details.
+			/// </summary>
+			VM = 1 << 3,
+
+			/// <summary>
+			/// Acquire information about upvalues.
+			/// </summary>
+			Upvalues = 1 << 4,
+
+			/// <summary>
+			/// Acquire information about the executing function's arguments.
+			/// </summary>
+			Arguments = 1 << 5
+		
+		}
+
+
 
 	}
 }

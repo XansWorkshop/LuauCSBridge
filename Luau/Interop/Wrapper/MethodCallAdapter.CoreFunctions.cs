@@ -6,6 +6,8 @@ using System.Reflection.Emit;
 using System.Text;
 using System.Xml.Linq;
 
+using Luau.API;
+
 namespace Luau.Interop.Wrapper {
 	partial class MethodCallAdapter {
 
@@ -20,8 +22,7 @@ namespace Luau.Interop.Wrapper {
 			/// <param name="methodName"></param>
 			/// <returns></returns>
 			internal static string GenerateName(ref int methodID, string declaringTypeFullName, string methodName) {
-				string name = $"<LUAU_BRIDGE>_{methodID:X8}_{declaringTypeFullName}::{methodName}";
-				methodID++;
+				string name = $"<LUAU_BRIDGE>_{methodID++:X8}_{declaringTypeFullName}::{methodName}";
 				return name;
 			}
 

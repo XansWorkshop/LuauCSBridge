@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Text;
 
+using Luau.API;
 using Luau.Native;
 
 namespace Luau.Interop.Wrapper {
@@ -10,7 +11,7 @@ namespace Luau.Interop.Wrapper {
 		/// <summary>
 		/// Stores the actual code for every synthetic method.
 		/// </summary>
-		private static class SyntheticMethods {
+		private static unsafe class SyntheticMethods {
 
 			/// <summary>
 			/// Luau method, returns the static type table when called on an instance.
