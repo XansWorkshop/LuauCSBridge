@@ -29,30 +29,12 @@ using Luau.Delegates;
 using Luau.Interop.Attributes;
 using Luau.Native;
 
-using static Luau.Interop.Wrapper.MethodCallAdapter;
-
-using GD = Godot.GD;
-using StringName = Godot.StringName;
-using Variant = Godot.Variant;
-
 namespace Luau.Interop.Wrapper {
 
 	/// <summary>
 	/// A utility which wraps a C# method call in code that allows Lua to interact with it.
 	/// </summary>
 	internal static unsafe partial class MethodCallAdapter {
-
-#if false
-		private static readonly Dictionary<int, (MethodBase, MethodBuilder?, DynamicMethod)> PENDING_CACHE = [];
-		private static readonly Dictionary<Type, ((MethodBuilder?, DynamicMethod) __index, (MethodBuilder?, DynamicMethod) __newindex)> PENDING_METAMETHOD_CACHE = [];
-		private static readonly Dictionary<Type, (MethodBuilder?, DynamicMethod)[]> PENDING_ENUM_METHOD_CACHE = [];
-		
-		[AllowNull] private static FrozenDictionary<int, LuauCFunction> CACHE;
-		[AllowNull] private static FrozenDictionary<Type, (LuauCFunction __index, LuauCFunction __newindex)> METAMETHOD_CACHE;
-		[AllowNull] private static FrozenDictionary<Type, ImmutableArray<LuauCFunction>> ENUM_METHOD_CACHE;
-
-		private static bool _hasInitialized;
-#endif
 
 		/// <summary>
 		/// Used for the <see cref="INDEXED_LOOKUP"/> to add an ordinal onto the name of every function.
@@ -101,10 +83,12 @@ namespace Luau.Interop.Wrapper {
 		/// </summary>
 		private static readonly ConstructorInfo CTOR_LUAU_STATE;
 
+#if ENABLE_GODOT_STRINGNAME
 		/// <summary>
 		/// A reference to the <see cref="Godot.StringName(string)"/> constructor.
 		/// </summary>
 		private static readonly ConstructorInfo CTOR_STRINGNAME_FROM_STRING;
+#endif
 
 		/// <summary>
 		/// A reference to the <see cref="InvalidOperationException(string?)"/> constructor.
@@ -143,7 +127,7 @@ namespace Luau.Interop.Wrapper {
 		private static readonly ConstructorInfo CTOR_READ_ONLY_SPAN_BYTE;
 #endif
 
-		#endregion
+#endregion
 
 		#region LuauState Methods
 
@@ -518,10 +502,12 @@ namespace Luau.Interop.Wrapper {
 		/// </summary>
 		private static readonly MethodInfo OBJECT_TO_STRING;
 
+#if ENABLE_GODOT_STRINGNAME
 		/// <summary>
 		/// A reference to the <see cref="StringName.ToString()"/> method.
 		/// </summary>
 		private static readonly MethodInfo STRINGNAME_TO_STRING;
+#endif
 
 		/// <summary>
 		/// A reference to the <see cref="string.Concat(string?, string?)"/> method.
@@ -604,11 +590,6 @@ namespace Luau.Interop.Wrapper {
 		private static readonly MethodInfo ERROR_DEBUG;
 
 		/// <summary>
-		/// A reference to the <see cref="PrintDebug"/> method.
-		/// </summary>
-		private static readonly MethodInfo PRINT_DEBUG;
-
-		/// <summary>
 		/// A reference to the <see cref="Vector.AsVector2(Vector4)"/> method.
 		/// </summary>
 		private static readonly MethodInfo AS_VECTOR2;
@@ -633,7 +614,7 @@ namespace Luau.Interop.Wrapper {
 		/// </summary>
 		private static readonly MethodInfo AS_VECTOR128F;
 
-		#endregion
+#endregion
 
 		#region Fields
 
@@ -657,7 +638,9 @@ namespace Luau.Interop.Wrapper {
 
 		static MethodCallAdapter() {
 			CTOR_LUAU_STATE = typeof(LuauState).GetConstructor(BindingFlags.Instance | BindingFlags.NonPublic, LUAU_STATE_CTOR_TYPE_ARRAY)!;
+#if ENABLE_GODOT_STRINGNAME
 			CTOR_STRINGNAME_FROM_STRING = typeof(StringName).GetConstructor(BindingFlags.Instance | BindingFlags.Public, [typeof(string)])!;
+#endif
 			CTOR_INVALID_OPERATION_EXCEPTION = typeof(InvalidOperationException).GetConstructor([typeof(string)])!;
 			CTOR_ARGUMENT_NULL_EXCEPTION = typeof(ArgumentNullException).GetConstructor([typeof(string)])!;
 			CTOR_ARGUMENT_NULL_EXCEPTION_2 = typeof(ArgumentNullException).GetConstructor([typeof(string), typeof(string)])!;
@@ -755,7 +738,9 @@ namespace Luau.Interop.Wrapper {
 			SIZE_OF = typeof(Unsafe).GetMethod(nameof(Unsafe.SizeOf))!;
 			ENUM_TO_STRING = typeof(Enum).GetMethod(nameof(Enum.ToString), BindingFlags.DeclaredOnly | BindingFlags.Instance | BindingFlags.Public, Type.EmptyTypes)!;
 			OBJECT_TO_STRING = typeof(object).GetMethod(nameof(ToString), BindingFlags.DeclaredOnly | BindingFlags.Instance | BindingFlags.Public, Type.EmptyTypes)!;
+#if ENABLE_GODOT_STRINGNAME
 			STRINGNAME_TO_STRING = typeof(StringName).GetMethod(nameof(StringName.ToString), BindingFlags.DeclaredOnly | BindingFlags.Instance | BindingFlags.Public)!;
+#endif
 			STRING_CONCAT_2 = typeof(string).GetMethod(nameof(string.Concat), BindingFlags.Public | BindingFlags.Static, [typeof(string), typeof(string)])!;
 			STRING_CONCAT_3 = typeof(string).GetMethod(nameof(string.Concat), BindingFlags.Public | BindingFlags.Static, [typeof(string), typeof(string), typeof(string)])!;
 			STRING_CONCAT_4 = typeof(string).GetMethod(nameof(string.Concat), BindingFlags.Public | BindingFlags.Static, [typeof(string), typeof(string), typeof(string), typeof(string)])!;
@@ -785,7 +770,6 @@ namespace Luau.Interop.Wrapper {
 #else
 			ERROR_DEBUG = typeof(LuauState).GetMethod(nameof(LuauState.Error), [typeof(string)])!;
 #endif
-			PRINT_DEBUG = typeof(MethodCallAdapter).GetMethod(nameof(PrintDebug), BindingFlags.Static | BindingFlags.NonPublic)!;
 			LUAU_STATE_DUMP_STACK_VALUES = typeof(LuauState).GetMethod(nameof(LuauState.DumpStackValues))!;
 
 			LUAU_STATE_CURRENT = typeof(LuauState).GetField(nameof(LuauState._current), BindingFlags.Static | BindingFlags.NonPublic)!;
@@ -796,18 +780,6 @@ namespace Luau.Interop.Wrapper {
 			DYNAMIC_TYPE = DYNAMIC_MODULE.DefineType("LuauTranslationLayer");
 #endif
 
-		}
-
-		internal static void PrintDebug(object message) => GD.Print(message);
-
-		/// <summary>
-		/// Emits <see cref="PrintDebug"/> with a convenience for strings that involve literals and variables.
-		/// </summary>
-		/// <param name="il"></param>
-		/// <param name="text"></param>
-		private static void EmitPrintDebug(ILGenerator il, params List<ConstOrLocal<string>> text) {
-			GeneralUtilities.EmitManyStrings(il, text);
-			il.Emit(OpCodes.Call, PRINT_DEBUG);
 		}
 
 #if USE_SAFE_ALTERNATIVES_FOR_ILVERIFY

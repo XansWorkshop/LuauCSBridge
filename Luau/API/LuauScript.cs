@@ -4,8 +4,6 @@ using System.IO;
 using System.Text;
 using System.Xml.Linq;
 
-using Godot;
-
 using Luau.Interop.Attributes;
 using Luau.Native;
 
@@ -73,29 +71,6 @@ namespace Luau.API {
 			_state.CompileAndLoad(name, sourceCode.Trim());
 		}
 
-		/// <summary>
-		/// Create a new <see cref="LuauScript"/> from a file. This sets the script's name to the full path of the file.
-		/// </summary>
-		/// <param name="resource">The <c>res://</c> path of the Luau file.</param>
-		/// <param name="additionalSetup">When not <see langword="null"/>, this is invoked before the globals are sandboxed.</param>
-		public LuauScript(string resource) {
-			LuauCompliance.NewObjectCallback?.Invoke(this);
-			ArgumentException.ThrowIfNullOrWhiteSpace(resource);
-			_state = new LuauState();
-			LuauCustomThreadData data = _state.GetThreadData();
-			data.Script = this;
-			data.Name = resource;
-
-			string src = File.ReadAllText(ProjectSettings.GlobalizePath(resource));
-
-			OnSettingUpGlobals?.Invoke(_state);
-			if (ExposeScript) {
-				_state.PushManaged(this, true);
-				_state.SetGlobal("script");
-			}
-			_state.CompileAndLoad("@" + resource, src);
-		}
-
 		~LuauScript() {
 			LuauCompliance.DestructorInvokedCallback?.Invoke(this);
 			Dispose(false);
@@ -103,17 +78,10 @@ namespace Luau.API {
 
 		/// <summary>
 		/// Executes the contents of this script. This can only be used once!
-		/// <para/>
 		/// </summary>
+		/// <exception cref="LuauStatusException">Something goes wrong during execution.</exception>
 		/// <returns></returns>
-		public LuauStatus Execute() {
-			try {
-				return _state.Resume();
-			} catch (LuauStatusException exception) {
-				GD.PrintErr($"[ERROR] {exception.Message}");
-				return exception.Status;
-			}
-		}
+		public LuauStatus Execute() => _state.Resume();
 
 		public void Dispose() {
 			GC.SuppressFinalize(this);

@@ -176,7 +176,9 @@ namespace Luau.API {
 			if (type.IsAbstract) return false;
 
 			if (type == typeof(string)) return true;
+#if ENABLE_GODOT_STRINGNAME
 			if (type == typeof(Godot.StringName)) return true;
+#endif
 			if (type.IsPrimitive) return true;
 			return LuauTypeToIDBinding.HasTypeID(type);
 		}
@@ -229,12 +231,14 @@ namespace Luau.API {
 			if (type.IsAbstract) return false;
 
 			if (type == typeof(string)) return true;
+#if ENABLE_GODOT_STRINGNAME
 			if (type == typeof(Godot.StringName)) return true;
+#endif
 			if (type.IsPrimitive) return true;
 			return true;
 		}
 
-		#endregion
+#endregion
 
 	}
 }

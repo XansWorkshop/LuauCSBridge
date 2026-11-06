@@ -4,8 +4,6 @@ using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using System.Text;
 
-using Godot;
-
 using Luau.Interop.Wrapper;
 
 namespace Luau.API.Types {

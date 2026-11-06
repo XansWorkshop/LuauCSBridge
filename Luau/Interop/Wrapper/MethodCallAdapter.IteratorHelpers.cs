@@ -274,7 +274,6 @@ namespace Luau.Interop.Wrapper {
 						// n.b. Because we used NewUserdataWithDtor, the destructor has to be tacked onto the end of our allocated memory.
 						// See: https://github.com/XansWorkshop/luau/blob/6d36d483cb88973276af611198169f76f3ce05b0/VM/src/lapi.cpp#L1715-L1717
 						state.DumpStackValues();
-						Godot.GD.Print(state.ObjLen(1));
 						throw new InvalidOperationException($"INTERNAL ERROR: State userdata was not the correct size in memory?! {THIS_IS_IMPOSSIBLE}");
 					}
 

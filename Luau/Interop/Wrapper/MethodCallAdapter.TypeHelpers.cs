@@ -259,7 +259,12 @@ namespace Luau.Interop.Wrapper {
 					if (conversionToType != null) il.Emit(conversionToType.Value);
 					EmitStoreInVariable(il, convertedValueStorageLocal, typeMeta);
 
-				} else if (typeMeta.ResolvedType == typeof(string) || typeMeta.ResolvedType == typeof(Godot.StringName)) {
+				} else if (typeMeta.ResolvedType == typeof(string)
+#if ENABLE_GODOT_STRINGNAME
+					|| typeMeta.ResolvedType == typeof(Godot.StringName)) {
+#else
+					) {
+#endif
 					EmitAutomaticInitialValueCheck(
 						il,
 						stateLocal,
@@ -276,9 +281,12 @@ namespace Luau.Interop.Wrapper {
 					il.Emit(OpCodes.Ldloc, stateLocal);
 					luauStackIndex.EmitLoad(il);
 					il.Emit(OpCodes.Call, LUAU_STATE_TO_STRING);
+
+#if ENABLE_GODOT_STRINGNAME
 					if (typeMeta.ResolvedType == typeof(Godot.StringName)) {
 						il.Emit(OpCodes.Newobj, CTOR_STRINGNAME_FROM_STRING);
 					}
+#endif
 
 					EmitStoreInVariable(il, convertedValueStorageLocal, typeMeta);
 
@@ -408,7 +416,6 @@ namespace Luau.Interop.Wrapper {
 					il.Emit(OpCodes.Ldloc, stackValueType);
 					il.Emit(OpCodes.Ldc_I4, (int)LuauType.None);
 					Label testForStaticType = il.EmitJump(OpCodes.Bne_Un);
-					EmitPrintDebug(il, "None???");
 					GeneralUtilities.EmitInvalidTypeError(il, stateLocal, typeMeta.ResolvedType.Name, luauStackIndex, parameterName, isExtendable);
 
 					// Test to see if we passed in the static type itself rather than a value or instance of that type.
@@ -432,7 +439,6 @@ namespace Luau.Interop.Wrapper {
 					il.Emit(OpCodes.Ldloc, stackValueType);
 					il.Emit(OpCodes.Ldc_I4, (int)correctUDType);
 					Label testForCorrectUDType = il.EmitJump(OpCodes.Beq);
-					EmitPrintDebug(il, "Not UD?...");
 					GeneralUtilities.EmitInvalidTypeError(il, stateLocal, typeMeta.ResolvedType.Name, luauStackIndex, parameterName, isExtendable);
 
 					// Null was already handled.
@@ -444,7 +450,6 @@ namespace Luau.Interop.Wrapper {
 						il.Emit(OpCodes.Ldc_I4, typeMeta.TypeTag);
 						Label isMatchedTypeID = il.EmitJump(OpCodes.Beq);
 
-						EmitPrintDebug(il, "Mismatched type ID...");
 						GeneralUtilities.EmitInvalidTypeError(il, stateLocal, typeMeta.ResolvedType.Name, luauStackIndex, parameterName, isExtendable);
 
 						il.MarkLabel(isMatchedTypeID);
@@ -461,7 +466,6 @@ namespace Luau.Interop.Wrapper {
 							Label isNotNull = il.EmitJump(OpCodes.Brtrue); // brtrue checks null since null is 0. This is documented.
 
 							il.Emit(OpCodes.Pop);
-							EmitPrintDebug(il, "Mismatched class...");
 							GeneralUtilities.EmitInvalidTypeError(il, stateLocal, typeMeta.ResolvedType.Name, luauStackIndex, parameterName, isExtendable);
 
 							il.MarkLabel(isNotNull);
@@ -774,9 +778,11 @@ namespace Luau.Interop.Wrapper {
 				} else if (currentReturnValueType == typeof(string)) {
 					il.Emit(OpCodes.Call, LUAU_STATE_PUSH_STRING);
 
+#if ENABLE_GODOT_STRINGNAME
 				} else if (currentReturnValueType == typeof(Godot.StringName)) {
 					il.Emit(OpCodes.Call, STRINGNAME_TO_STRING); // Explicit call of StringName.ToString() specifically, it's a micro-optimization.
 					il.Emit(OpCodes.Call, LUAU_STATE_PUSH_STRING);
+#endif
 
 				} else if (currentReturnValueType.IsAssignableTo(typeof(Delegate))) {
 					il.Emit(OpCodes.Call, LUAU_STATE_PUSH_DELEGATE);
@@ -819,7 +825,7 @@ namespace Luau.Interop.Wrapper {
 				}
 			}
 
-			#endregion
+#endregion
 
 			#region Tuples
 

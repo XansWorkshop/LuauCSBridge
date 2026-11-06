@@ -22,8 +22,6 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Xml.Linq;
 
-using Godot;
-
 using Luau.API.Types;
 using Luau.Delegates;
 using Luau.Interop;
@@ -69,11 +67,13 @@ namespace Luau.API {
 		/// </summary>
 		public static LuauState? Current => _current;
 
+#pragma warning disable CS0649 // It is modified in generated code.
 		/// <summary>
 		/// The underlying value for <see cref="Current"/>. Should only be set by code generated in <see cref="MethodCallAdapter"/>.
 		/// </summary>
 		[ThreadStatic]
 		internal static LuauState? _current;
+#pragma warning restore CS0649
 
 		/// <summary>
 		/// This is the main or "global" Luau state wherein the environment is configured.
@@ -130,12 +130,14 @@ namespace Luau.API {
 			SUPPORTS_4D_VECTORS = vectorComponentCount == 4; // Only ever 3 or 4.
 			LUAU_VECTORS_DOUBLE_PRECISION = isDoublePrecision != 0;
 
+			/*
 			bool godotIsDouble = OS.HasFeature("double");
 			if (godotIsDouble && !LUAU_VECTORS_DOUBLE_PRECISION) {
 				GD.PrintErr("CRITICAL: Luau was compiled to use single precision vector values, but Godot has been compiled with precision=double!");
 			} else if (!godotIsDouble && LUAU_VECTORS_DOUBLE_PRECISION) {
 				GD.PrintRich("[color=yellow]WARNING: Luau was compiled to use double precision vector values, but Godot is only using single precision![/color]");
 			}
+			*/
 		}
 
 		/// <summary>
@@ -204,6 +206,21 @@ namespace Luau.API {
 				}
 			}
 		}
+
+		/// <summary>
+		/// This event is fired when logging a print/info statement.
+		/// </summary>
+		public static event Action<LuauState, string>? OnLogPrint;
+
+		/// <summary>
+		/// This event is fired when logging a warning.
+		/// </summary>
+		public static event Action<LuauState, string>? OnLogWarning;
+
+		/// <summary>
+		/// This event is fired when logging an error.
+		/// </summary>
+		public static event Action<LuauState, string>? OnLogError;
 
 		/// <summary>
 		/// Determines if the bytecode has been loaded into this state before.
@@ -327,7 +344,7 @@ namespace Luau.API {
 							sb.Append('\t');
 						}
 					}
-					GD.Print(sb.ToString());
+					OnLogPrint?.Invoke(state, sb.ToString());
 					return 0;
 				} finally {
 					state.ExitLock();
@@ -354,7 +371,7 @@ namespace Luau.API {
 							sb.Append('\t');
 						}
 					}
-					GD.Print(sb.ToString());
+					OnLogWarning?.Invoke(state, sb.ToString());
 					return 0;
 				} finally {
 					state.ExitLock();
@@ -1509,9 +1526,11 @@ namespace Luau.API {
 				} else if (instance is string str) {
 					PushString(str);
 					return;
+#if ENABLE_GODOT_STRINGNAME
 				} else if (instance is StringName strName) {
 					PushString(strName);
 					return;
+#endif
 				} else if (instance is sbyte s8) {
 					PushInteger(s8);
 					return;
@@ -2657,7 +2676,7 @@ namespace Luau.API {
 						string? message = ToString(-1);
 						Pop();
 						string? trace = DebugTrace();
-						GD.Print($"[DEBUG]: __tostring raised an exception: {message}\n{trace}");
+						OnLogError?.Invoke(this, $"(DEBUG) __tostring raised an exception: {message}\n{trace}");
 					}
 				}
 				byte* utf8String = NativeBindings.lua_tolstring(_state, index, out size_t length);
@@ -3796,7 +3815,7 @@ namespace Luau.API {
 					whatBytes[5] = (byte)'a';
 				}
 
-				lua_Debug instance = default;
+				LuauNativeDebugStruct instance = default;
 				existing ??= new DebugInfo();
 				NativeBindings.lua_getinfo(_state, stackDepth, whatBytes, &instance);
 				existing.FunctionName = Marshal.PtrToStringUTF8((ssize_t)instance.name);
@@ -3910,7 +3929,7 @@ namespace Luau.API {
 					result.Append($"[{i:D4}] ");
 					result.AppendLine(ToStringRich(i, false));
 				}
-				GD.Print(result.ToString());
+				OnLogPrint?.Invoke(this, result.ToString());
 			}
 		}
 
@@ -3927,7 +3946,7 @@ namespace Luau.API {
 					result.Append($"[{i:D4}] ");
 					result.AppendLine(ToObject(i)?.ToString() ?? "nil");
 				}
-				GD.Print(result.ToString());
+				OnLogPrint?.Invoke(this, result.ToString());
 			}
 		}
 
@@ -3962,7 +3981,7 @@ namespace Luau.API {
 			// No locking necessary here (it may deadlock other threads)
 			string? trace = DebugTrace();
 			if (trace != null) {
-				GD.PrintErr($"[ERROR]: {message}\n{trace}");
+				OnLogError?.Invoke(this, $"[ERROR]: {message}\n{trace}");
 			}
 			return Error(message);
 		}
@@ -3972,7 +3991,7 @@ namespace Luau.API {
 			// No locking necessary here (it may deadlock other threads)
 			string? trace = DebugTrace();
 			if (trace != null) {
-				GD.PrintErr($"[ERROR]: {message}\n{trace}");
+				OnLogError?.Invoke(this, $"[ERROR]: {message}\n{trace}");
 			}
 			return Error(message);
 		}

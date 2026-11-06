@@ -2,8 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Text;
 
-using Godot;
-
 using Luau.Interop.Attributes;
 using Luau.Native;
 
@@ -63,9 +61,8 @@ namespace Luau.API.Types {
 		/// <param name="state">The state to call the function on.</param>
 		/// <param name="prepBeforeCall">The preparation delegate which should push objects onto the Luau stack.</param>
 		/// <param name="data">Custom data to provide into <paramref name="prepBeforeCall"/>'s own <c>data</c> parameter.</param>
-		/// <param name="printErrors">If true, the errors are printed here as they happen. The <see cref="AggregateException"/> is still thrown but can be consumed.</param>
 		/// <exception cref="AggregateException">One or more errors occurred in a callback.</exception>
-		public void Invoke(LuauState state, InvocationPreparationCallback prepBeforeCall, object? data = null, bool printErrors = true) {
+		public void Invoke(LuauState state, InvocationPreparationCallback prepBeforeCall, object? data = null) {
 			int oldTop = state.GetTop();
 			prepBeforeCall(state, data);
 			int newTop = state.GetTop();
@@ -82,9 +79,6 @@ namespace Luau.API.Types {
 					LuauStatus status = state.PCallRich(argCount, 0, out string? errorMessage, out string? debugTrace);
 					if (status != LuauStatus.OK) {
 						LuauStatusException error = new LuauStatusException(status, errorMessage, debugTrace);
-						if (printErrors) {
-							GD.PushError(error);
-						}
 						errors.Add(error);
 					}
 				}

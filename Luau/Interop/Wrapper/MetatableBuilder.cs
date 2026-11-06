@@ -9,7 +9,6 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
 
-using Godot;
 
 using Luau.API;
 using Luau.Delegates;
@@ -17,8 +16,6 @@ using Luau.Interop.Attributes;
 using Luau.Native;
 
 namespace Luau.Interop.Wrapper {
-	using static Godot.HttpClient;
-
 #if USE_SAFE_ALTERNATIVES_FOR_ILVERIFY
 	using lua_State = size_t;
 #else

@@ -2,8 +2,6 @@ using System;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
-using Godot;
-
 using Luau.Delegates;
 
 namespace Luau.Native {
@@ -12,7 +10,7 @@ namespace Luau.Native {
 	/// <summary>
 	/// A mirror of the <c>lua_Debug</c> struct in the VM.
 	/// </summary>
-	internal unsafe struct lua_Debug {
+	internal unsafe struct LuauNativeDebugStruct {
 		/// <summary>
 		/// The name of the current function.
 		/// <para/>
@@ -606,11 +604,11 @@ namespace Luau.Native {
 
 		[LibraryImport(LUAU_COMBINED, StringMarshalling = StringMarshalling.Utf8)]
 		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-		internal static partial int lua_getinfo(void* L, int level, string what, lua_Debug* ar);
+		internal static partial int lua_getinfo(void* L, int level, string what, LuauNativeDebugStruct* ar);
 
 		[LibraryImport(LUAU_COMBINED)]
 		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-		internal static partial int lua_getinfo(void* L, int level, ReadOnlySpan<byte> what, lua_Debug* ar);
+		internal static partial int lua_getinfo(void* L, int level, ReadOnlySpan<byte> what, LuauNativeDebugStruct* ar);
 
 		// Xan's API
 

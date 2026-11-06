@@ -14,8 +14,7 @@ namespace Luau.Native {
 		private static FieldInfo? fld;
 
 		/// <summary>
-		/// Destroys the <see cref="ILGenerator"/> from a <see cref="DynamicMethod"/>. This saves a small amount of memory in particularly large programs
-		/// (about 200MB with just Godot).
+		/// Destroys the <see cref="ILGenerator"/> from a <see cref="DynamicMethod"/>. This saves an amount of memory in particularly large programs.
 		/// </summary>
 		/// <param name="dynMethod"></param>
 		internal static void DestroyILGenerator(DynamicMethod dynMethod) {

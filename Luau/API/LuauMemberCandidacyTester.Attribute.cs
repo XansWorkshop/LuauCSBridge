@@ -3,8 +3,6 @@ using System.Collections.Generic;
 using System.Reflection;
 using System.Text;
 
-using Godot;
-
 using Luau.Interop.Attributes;
 
 namespace Luau.API {
@@ -16,7 +14,7 @@ namespace Luau.API {
 
 		/// <inheritdoc/>
 		public override bool ShouldParseTypesInAssembly(Assembly assembly) {
-			return assembly != typeof(GodotObject).Assembly;
+			return true;
 		}
 
 		/// <inheritdoc/>

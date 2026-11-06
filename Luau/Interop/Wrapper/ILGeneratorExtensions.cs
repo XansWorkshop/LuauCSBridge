@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics.Contracts;
-using System.Net.Security;
 using System.Reflection.Emit;
 using System.Runtime.CompilerServices;
 using System.Text;
@@ -29,6 +28,7 @@ namespace Luau.Interop.Wrapper {
 		/// <param name="name">A unique name for the local variable. Note that this name is also used for debugging information.</param>
 		/// <param name="initIfNotNew">If <see langword="true"/>, emit IL that clears the value of the local variable if it's not new. This is more for idiot proofing. Write your code well and you won't need it.</param>
 		/// <returns></returns>
+		[Pure]
 		public static LocalBuilder GetSharedNamedLocal(this ILGenerator @this, Type type, string name, bool initIfNotNew = false) {
 			CustomFields fields = CUSTOM_FIELDS.GetOrAdd(@this, static _ => new CustomFields());
 			if (!fields.NamedLocals.TryGetValue(name, out Dictionary<Type, LocalBuilder>? locals)) {
@@ -59,6 +59,7 @@ namespace Luau.Interop.Wrapper {
 		/// <param name="name">The name of the local variable as saved in debug info.</param>
 		/// <param name="pinned">If true, the local variable is pinned. This is what is done when a <see langword="fixed"/> statement is used.</param>
 		/// <returns></returns>
+		[Pure]
 		public static LocalBuilder DeclareNamedLocal(this ILGenerator @this, Type type, string name, bool pinned = false) {
 			LocalBuilder local = @this.DeclareLocal(type, pinned);
 			Type genType = @this.GetType();
@@ -154,11 +155,6 @@ namespace Luau.Interop.Wrapper {
 			/// The stack of exception blocks entered by <see cref="PushAutoExceptionBlock{T}(ILGenerator)"/>.
 			/// </summary>
 			public Stack<(Label, LocalBuilder)> ExceptionBlocks { get; } = [];
-
-		}
-		private class BoxedBool {
-
-			public bool value;
 
 		}
 	}
