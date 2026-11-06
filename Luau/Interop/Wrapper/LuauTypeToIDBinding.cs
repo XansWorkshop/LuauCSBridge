@@ -59,7 +59,7 @@ namespace Luau.Interop.Wrapper {
 
 			List<LuauMemberCandidacyTester> allTesters = testers.Distinct().ToList();
 			List<LuauMemberCandidacyTester> testersToUse;
-			foreach (Assembly assembly in assemblies) {
+			foreach (Assembly assembly in assemblies.Distinct()) {
 				testersToUse = new List<LuauMemberCandidacyTester>(allTesters);
 				for (int i = testersToUse.Count - 1; i >= 0; i--) {
 					if (!testersToUse[i].ShouldParseTypesInAssembly(assembly)) {

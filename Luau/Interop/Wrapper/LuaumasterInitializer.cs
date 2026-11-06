@@ -25,7 +25,7 @@ namespace Luau.Interop.Wrapper {
 			// ^ n.b. Originally &OutputStreamAppend, but an oversight may leave this value initialized to garbage data? I forgot C++ behavior.
 			// Just to be safe, I'll explicitly set it to null.
 
-			LuauTypeToIDBinding.InitializeReferencedTypes(assemblies, candidacyTesters);
+			LuauTypeToIDBinding.InitializeReferencedTypes(assemblies.Append(typeof(LuauMasterInitializer).Assembly), candidacyTesters);
 			MetatableBuilder.CollectAllMembers(candidacyTesters);
 			LuauState.InitializeCSharpInterop();
 			MethodCallAdapter.FreezeLookups();
