@@ -1527,7 +1527,7 @@ namespace Luau.API {
 					PushString(str);
 					return;
 #if ENABLE_GODOT_STRINGNAME
-				} else if (instance is StringName strName) {
+				} else if (instance is Godot.StringName strName) {
 					PushString(strName);
 					return;
 #endif

@@ -639,7 +639,7 @@ namespace Luau.Interop.Wrapper {
 		static MethodCallAdapter() {
 			CTOR_LUAU_STATE = typeof(LuauState).GetConstructor(BindingFlags.Instance | BindingFlags.NonPublic, LUAU_STATE_CTOR_TYPE_ARRAY)!;
 #if ENABLE_GODOT_STRINGNAME
-			CTOR_STRINGNAME_FROM_STRING = typeof(StringName).GetConstructor(BindingFlags.Instance | BindingFlags.Public, [typeof(string)])!;
+			CTOR_STRINGNAME_FROM_STRING = typeof(Godot.StringName).GetConstructor(BindingFlags.Instance | BindingFlags.Public, [typeof(string)])!;
 #endif
 			CTOR_INVALID_OPERATION_EXCEPTION = typeof(InvalidOperationException).GetConstructor([typeof(string)])!;
 			CTOR_ARGUMENT_NULL_EXCEPTION = typeof(ArgumentNullException).GetConstructor([typeof(string)])!;
@@ -739,7 +739,7 @@ namespace Luau.Interop.Wrapper {
 			ENUM_TO_STRING = typeof(Enum).GetMethod(nameof(Enum.ToString), BindingFlags.DeclaredOnly | BindingFlags.Instance | BindingFlags.Public, Type.EmptyTypes)!;
 			OBJECT_TO_STRING = typeof(object).GetMethod(nameof(ToString), BindingFlags.DeclaredOnly | BindingFlags.Instance | BindingFlags.Public, Type.EmptyTypes)!;
 #if ENABLE_GODOT_STRINGNAME
-			STRINGNAME_TO_STRING = typeof(StringName).GetMethod(nameof(StringName.ToString), BindingFlags.DeclaredOnly | BindingFlags.Instance | BindingFlags.Public)!;
+			STRINGNAME_TO_STRING = typeof(Godot.StringName).GetMethod(nameof(Godot.StringName.ToString), BindingFlags.DeclaredOnly | BindingFlags.Instance | BindingFlags.Public)!;
 #endif
 			STRING_CONCAT_2 = typeof(string).GetMethod(nameof(string.Concat), BindingFlags.Public | BindingFlags.Static, [typeof(string), typeof(string)])!;
 			STRING_CONCAT_3 = typeof(string).GetMethod(nameof(string.Concat), BindingFlags.Public | BindingFlags.Static, [typeof(string), typeof(string), typeof(string)])!;
