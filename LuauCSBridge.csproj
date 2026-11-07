@@ -9,17 +9,17 @@
     <Configurations>Debug;ExportDebug;ExportRelease;DebugRelease</Configurations>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|AnyCPU'">
-    <DefineConstants>$(DefineConstants);CONSTRUCTORS_USE_CALL</DefineConstants>
+    <DefineConstants>$(DefineConstants);CONSTRUCTORS_USE_CALL;ENABLE_GODOT_STRINGNAME</DefineConstants>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='DebugRelease|AnyCPU'">
-    <DefineConstants>$(DefineConstants);CONSTRUCTORS_USE_CALL</DefineConstants>
+    <DefineConstants>$(DefineConstants);CONSTRUCTORS_USE_CALL;ENABLE_GODOT_STRINGNAME</DefineConstants>
     <Optimize>True</Optimize>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='ExportDebug|AnyCPU'">
-    <DefineConstants>$(DefineConstants);CONSTRUCTORS_USE_CALL</DefineConstants>
+    <DefineConstants>$(DefineConstants);CONSTRUCTORS_USE_CALL;ENABLE_GODOT_STRINGNAME</DefineConstants>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='ExportRelease|AnyCPU'">
-    <DefineConstants>$(DefineConstants);CONSTRUCTORS_USE_CALL</DefineConstants>
+    <DefineConstants>$(DefineConstants);CONSTRUCTORS_USE_CALL;ENABLE_GODOT_STRINGNAME</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
     <None Include="Include\LuauNative.dll">

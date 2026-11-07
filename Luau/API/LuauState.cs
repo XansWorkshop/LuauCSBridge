@@ -485,7 +485,7 @@ namespace Luau.API {
 
 		/// <summary>
 		/// This method is responsible for ensuring the registry values exist for C# type interoperability.
-		/// It must be called by the <see cref="LuauMasterInitializer"/>.
+		/// It must be called by the <see cref="LuauCSBridge"/>.
 		/// </summary>
 		internal static void InitializeCSharpInterop() {
 			if (_isRegistryPrepared) throw new InvalidOperationException($"Attempt to call {nameof(InitializeCSharpInterop)} twice.");
@@ -727,22 +727,29 @@ namespace Luau.API {
 		internal static void SharedUserdataDestructor(void* L, void* userdataMemoryBlock) {
 			UserdataHandle* handle = (UserdataHandle*)userdataMemoryBlock;
 			if (handle->type == UserdataType.UnmanagedMemory) {
+				// Free the unmanaged memory block.
 				NativeMemory.AlignedFree((void*)handle->value);
+
+			} else if (handle->type == UserdataType.TinyUnmanagedMemory) {
+				// Nothing here. The userdata itself *is* the value.
+
 			} else if (handle->type == UserdataType.GCHandle) {
+				// Free the GCHandle
 				GCHandle gcHandle = GCHandle.FromIntPtr(handle->value);
 				if (gcHandle.IsAllocated) {
 					gcHandle.Free();
 				} else {
 					throw new InvalidOperationException("Unexpected scenario where GCHandle was not allocated.");
 				}
-				handle->type = UserdataType.None;
-				handle->value = 0;
 			} else if (handle->type == UserdataType.None) {
 				throw new InvalidOperationException($"This {nameof(UserdataHandle)} has already been freed, or was uninitialized!");
+
 			} else {
 				throw new NotSupportedException($"Unknown {nameof(UserdataHandle)} type!");
 			}
 
+			handle->type = UserdataType.None;
+			handle->value = 0;
 		}
 		#endregion
 
@@ -1131,7 +1138,7 @@ namespace Luau.API {
 		/// </summary>
 		/// <param name="preallocateArraySlots">The number of "array slots" that this will start with. This is optimal for when indices are sequential from <c>[1]</c>, and makes the creation of array-like tables significantly faster.</param>
 		/// <param name="preallocateHashSlots">The number of "hash slots" that this will start with. This is optimal for when you know ahead of time how many non-integer keys the table will have set, such as for fields, and makes their allocation significantly faster.</param>
-		public void CreateTable(int preallocateArraySlots, int preallocateHashSlots) {
+		public void NewTable(int preallocateArraySlots, int preallocateHashSlots) {
 			lock (_stateLock) {
 				NativeBindings.lua_createtable(_state, preallocateArraySlots, preallocateHashSlots);
 			}
@@ -1498,12 +1505,21 @@ namespace Luau.API {
 		/// <typeparam name="T"></typeparam>
 		/// <param name="structure">The structure to push.</param>
 		public void PushUnmanaged<T>(in T structure) where T : unmanaged {
+			if (typeof(T).IsEnum) throw new NotSupportedException("To push enum values, use PushEnum, not PushUnmanaged.");
+
 			int tag = LuauTypeToIDBinding.GetTagByType(typeof(T), true);
 			void* userdata = NewUserdataTaggedWithMetatable((size_t)sizeof(UserdataHandle), tag);
-			void* structureCopy = NativeMemory.AlignedAlloc((size_t)sizeof(T), (size_t)sizeof(size_t));
-			UserdataHandle handle = new UserdataHandle(structureCopy);
-			Unsafe.Write(structureCopy, structure);
-			Unsafe.WriteUnaligned(userdata, handle);
+			if (sizeof(T) <= sizeof(size_t)) {
+				Span<byte> dst = stackalloc byte[sizeof(T)];
+				MemoryMarshal.Write(dst, in structure);
+				UserdataHandle handle = new UserdataHandle(dst);
+				Unsafe.WriteUnaligned(userdata, handle);
+			} else {
+				void* structureCopy = NativeMemory.AlignedAlloc((size_t)sizeof(T), (size_t)sizeof(size_t));
+				UserdataHandle handle = new UserdataHandle(structureCopy);
+				Unsafe.Write(structureCopy, structure);
+				Unsafe.WriteUnaligned(userdata, handle);
+			}
 		}
 
 		/// <summary>
@@ -2981,29 +2997,6 @@ namespace Luau.API {
 			}
 		}
 
-		/// <summary>
-		/// Arbitrarily reads a value from Lua, when possible. The unique return types are <see cref="LuauFunctionHandle"/>,
-		/// <see cref="LuauTableHandle"/>, <see cref="LuauUnknownUserdataHandle"/>, and <see cref="LuauState"/> (threads).
-		/// </summary>
-		/// <param name="index"></param>
-		public object? ToObject(int index) {
-			LuauType dataType = TypeOf(index);
-			return dataType switch {
-				LuauType.Boolean => ToBoolean(index),
-				LuauType.Number => ToNumber(index),
-				LuauType.Integer => ToInteger(index),
-				LuauType.String => ToString(index),
-				LuauType.Vector => ToVector(index),
-				LuauType.Userdata or LuauType.LightUserdata => new LuauUnknownUserdataHandle(this, index),
-				LuauType.Table => ToTable(index)!,
-				LuauType.Function => ToFunction(index)!,
-				LuauType.Buffer => ToBuffer(index),
-				LuauType.Thread => ToThread(index)!,
-				LuauType.Nil => null,
-				_ => throw new NotSupportedException($"Luau type {dataType} cannot be represented in C#.")
-			};
-		}
-
 		#endregion
 
 		#region Metatables
@@ -3534,8 +3527,9 @@ namespace Luau.API {
 					}
 
 					UserdataHandle* handle = (UserdataHandle*)ToUserdata(index);
-					if (handle->type != UserdataType.GCHandle) {
-						// Currently unmanaged memory is not supported.
+					if (handle->type is UserdataType.UnmanagedMemory or UserdataType.TinyUnmanagedMemory) {
+						return LuauType.Userdata;
+					} else if (handle->type != UserdataType.GCHandle) {
 						return LuauType.None;
 					}
 
@@ -3709,8 +3703,9 @@ namespace Luau.API {
 					}
 
 					UserdataHandle* handle = (UserdataHandle*)ToUserdata(index);
-					if (handle->type != UserdataType.GCHandle) {
-						// Currently unmanaged memory is not supported.
+					if (handle->type is UserdataType.UnmanagedMemory or UserdataType.TinyUnmanagedMemory) {
+						return LuauType.Userdata;
+					} else if (handle->type != UserdataType.GCHandle) {
 						return LuauType.None;
 					}
 
@@ -3935,7 +3930,7 @@ namespace Luau.API {
 
 		/// <summary>
 		/// Dumps the actual values of everything on the Luau stack into the Godot log file.
-		/// This avoids <see cref="ToStringRich(int, bool)"/> and instead uses <see cref="ToObject(int)"/>.
+		/// This avoids <see cref="ToStringRich(int, bool)"/> and instead uses <see cref="ToAny(int)"/>.
 		/// </summary>
 		public void DumpStackValuesUsingObject() {
 			lock (_stateLock) {
@@ -3944,7 +3939,7 @@ namespace Luau.API {
 				int top = GetTop();
 				for (int i = top; i >= 1; i--) {
 					result.Append($"[{i:D4}] ");
-					result.AppendLine(ToObject(i)?.ToString() ?? "nil");
+					result.AppendLine(ToAny(i)?.ToString() ?? "nil");
 				}
 				OnLogPrint?.Invoke(this, result.ToString());
 			}
@@ -3979,9 +3974,12 @@ namespace Luau.API {
 		/// <returns></returns>
 		public int RichError(string message) {
 			// No locking necessary here (it may deadlock other threads)
-			string? trace = DebugTrace();
+			void* ptr = NativeBindings.lua_debugtrace(_state);
+			string? trace = ptr != null ? Marshal.PtrToStringUTF8((ssize_t)ptr) : null;
 			if (trace != null) {
 				OnLogError?.Invoke(this, $"[ERROR]: {message}\n{trace}");
+			} else {
+				OnLogError?.Invoke(this, $"[ERROR]: {message}");
 			}
 			return Error(message);
 		}
@@ -3989,9 +3987,12 @@ namespace Luau.API {
 		/// <inheritdoc cref="RichError(string)"/>
 		public int RichError(ReadOnlySpan<char> message) {
 			// No locking necessary here (it may deadlock other threads)
-			string? trace = DebugTrace();
+			void* ptr = NativeBindings.lua_debugtrace(_state);
+			string? trace = ptr != null ? Marshal.PtrToStringUTF8((ssize_t)ptr) : null;
 			if (trace != null) {
 				OnLogError?.Invoke(this, $"[ERROR]: {message}\n{trace}");
+			} else {
+				OnLogError?.Invoke(this, $"[ERROR]: {message}");
 			}
 			return Error(message);
 		}
@@ -4081,12 +4082,15 @@ namespace Luau.API {
 		#region Read Objects
 
 		/// <summary>
-		/// Reads an unmanaged C# struct from a userdata in Luau. If the value is nil, <see langword="default"/> is returned.
+		/// A utility implementation of <see cref="ToObject{T}(int)"/> explicitly made for unmanaged structs, which allows generic type
+		/// constraints to be enforced. This code is effectively the same, but only functions with unmanaged userdata types.
+		/// <para/>
+		/// Returns <see langword="default"/> if the type is not valid.
 		/// </summary>
 		/// <typeparam name="T"></typeparam>
 		/// <param name="index">The location on the stack to read the value from.</param>
 		/// <returns></returns>
-		public T ToUnmanaged<T>(int index) where T : unmanaged {
+		public T ToObjectUnmanaged<T>(int index) where T : unmanaged {
 			int tag = LuauTypeToIDBinding.GetTagByType(typeof(T), true);
 			LuauType type = TypeOf(index);
 			if (type != LuauType.Userdata) {
@@ -4104,9 +4108,12 @@ namespace Luau.API {
 				if (handle->type == UserdataType.None) {
 					//throw new InvalidOperationException("Invalid object reference.");
 					return default;
-				} else if (handle->type == UserdataType.UnmanagedMemory) {
-					scoped ReadOnlySpan<byte> memory = new ReadOnlySpan<byte>((void*)handle->value, sizeof(T));
+
+				} else if (handle->type is UserdataType.UnmanagedMemory or UserdataType.TinyUnmanagedMemory) {
+					void* dataPtr = handle->type == UserdataType.UnmanagedMemory ? (void*)handle->value : &handle->value;
+					ReadOnlySpan<byte> memory = new ReadOnlySpan<byte>(dataPtr, sizeof(T));
 					return MemoryMarshal.Read<T>(memory);
+
 				} else if (handle->type == UserdataType.GCHandle) {
 					//throw new InvalidOperationException("Unexpected mismatch in type (unmanaged memory block was assigned managed GCHandle?)");
 					return default;
@@ -4117,15 +4124,14 @@ namespace Luau.API {
 		}
 
 		/// <summary>
-		/// Reads a managed C# object from a userdata in Luau. If the value is read as nil, this returns <see langword="default"/>.
-		/// It is not possible to store a null reference in userdata, so any null reference will be nil in Luau instead.
+		/// Reads an (un)managed C# object or struct from a userdata in Luau. If the value is read as nil, this returns <see langword="default"/>.
 		/// <para/>
 		/// If the type of the userdata at that position in the stack is not <typeparamref name="T"/>, then null is returned.
 		/// </summary>
 		/// <typeparam name="T"></typeparam>
 		/// <param name="index">The location on the stack to read the value from.</param>
 		/// <returns></returns>
-		public T? ToManaged<T>(int index) {
+		public T? ToObject<T>(int index) {
 			int tag = LuauTypeToIDBinding.GetTagByType(typeof(T), true);
 			LuauType type = TypeOf(index);
 			if (type != LuauType.Userdata) {
@@ -4143,9 +4149,19 @@ namespace Luau.API {
 				if (handle->type == UserdataType.None) {
 					//throw new InvalidOperationException("Invalid object reference.");
 					return default;
-				} else if (handle->type == UserdataType.UnmanagedMemory) {
-					//throw new InvalidOperationException("Unexpected mismatch in type (object type was assigned unmanaged memory?)");
-					return default;
+
+				} else if (handle->type is UserdataType.UnmanagedMemory or UserdataType.TinyUnmanagedMemory) {
+					// Get the pointer that handle.value represents...
+					void* dataPtr = handle->type == UserdataType.UnmanagedMemory ? (void*)handle->value : &handle->value;
+					if (RuntimeHelpers.IsReferenceOrContainsReferences<T>()) {
+						throw new InvalidOperationException("Critical internal error: Managed data stored in unmanaged struct?!");
+					} else { 
+#pragma warning disable CS8500
+						T* tPtr = (T*)dataPtr;
+						return *tPtr;
+#pragma warning restore CS8500
+					}
+
 				} else if (handle->type == UserdataType.GCHandle) {
 					GCHandle gchandle = GCHandle.FromIntPtr(handle->value);
 					if (gchandle.IsAllocated) {
@@ -4165,15 +4181,18 @@ namespace Luau.API {
 		}
 
 		/// <summary>
-		/// A non-generic variation of <see cref="ToManaged{T}(int)"/> which reads the value at the provided stack index and attempts to
+		/// A non-generic variation of <see cref="ToObject{T}(int)"/> which reads the value at the provided stack index and attempts to
 		/// convert it into a userdata. Unlike the generic counterpart, this returns an object for any type that is registered.
 		/// <para/>
-		/// This will not function for enum values because those require type information to work. For that, you'll need to use 
-		/// <see cref="ToEnum(Type, int)"/>.
+		/// <strong>Danger:</strong> This method even functions for unmanaged userdatas (see <see cref="PushUnmanaged{T}(in T)"/>), however the
+		/// boxing and conversion process for this type is <em>very</em> slow. Handle with care.
+		/// <para/>
+		/// If the object type is not recognized, this will return <see langword="null"/>. You can use <see cref="ToAny(int)"/> to convert 
+		/// <em>any</em> Luau type into a managed Object (but note that "unrecognized"/tagless userdatas will be wrapped in <see cref="LuauUnknownUserdataHandle"/>).
 		/// </summary>
 		/// <param name="index">The index of the value to read on the Luau stack.</param>
 		/// <returns></returns>
-		public object? ToManaged(int index) {
+		public object? ToObject(int index) {
 			LuauType type = TypeOf(index);
 			if (type != LuauType.Userdata) {
 				return default;
@@ -4184,9 +4203,19 @@ namespace Luau.API {
 				if (handle->type == UserdataType.None) {
 					//throw new InvalidOperationException("Invalid object reference.");
 					return default;
-				} else if (handle->type == UserdataType.UnmanagedMemory) {
-					//throw new InvalidOperationException("Unexpected mismatch in type (object type was assigned unmanaged memory?)");
+				} else if (handle->type is UserdataType.UnmanagedMemory or UserdataType.TinyUnmanagedMemory) {
+					// Get the pointer that handle.value represents...
+					int typeTag = GetUserdataTag(index);
+					if (typeTag > 0 && typeTag < LuauTypeToIDBinding.GetTagCount()) {
+						Type csType = LuauTypeToIDBinding.GetTypeByTag(typeTag);
+						if (csType.IsValueType) {
+							void* dataPtr = handle->type == UserdataType.UnmanagedMemory ? ((void*)handle->value) : (&handle->value);
+							ReadOnlySpan<byte> memory = new ReadOnlySpan<byte>(dataPtr, UnmanagedHacks.SizeOf(csType));
+							return UnmanagedHacks.Read(csType, memory);
+						}
+					}
 					return default;
+
 				} else if (handle->type == UserdataType.GCHandle) {
 					GCHandle gchandle = GCHandle.FromIntPtr(handle->value);
 					if (gchandle.IsAllocated) {
@@ -4233,24 +4262,63 @@ namespace Luau.API {
 		}
 
 		/// <summary>
-		/// Reads the value on the Luau stack at the provided index, and if it is an enum of type <typeparamref name="TEnum"/>, will convert
-		/// it into that enum type. Returns <see langword="null"/> if unsuccessful.
+		/// Reads the value on the Luau stack at the provided index, and will converts it into a boxed <see cref="Enum"/>. 
+		/// Returns <see langword="null"/> if unsuccessful.
 		/// <para/>
 		/// <strong>Danger:</strong> This method is <em>significantly</em> slower than <see cref="ToEnum{TEnum}(int)"/> with its type parameter.
 		/// Avoid using this if you can, in favor of using <see cref="ToEnum{TEnum}(int)"/> instead!
 		/// </summary>
-		/// <typeparam name="TEnum"></typeparam>
+		/// <param name="enumType">If declared, this provides a constraint for what type of enum should be returned. Otherwise, this will
+		/// arbitrarily box the enum without any type checks, which may result in undesirable behavior.</param>
 		/// <param name="index">The index of the value to read on the Luau stack.</param>
 		/// <returns></returns>
-		public Enum? ToEnum(Type enumType, int index) {
-			if (!enumType.IsEnum) throw new ArgumentException("The provided type is not an enum type.", nameof(enumType));
+		public Enum? ToEnum(int index, Type? enumType = null) {
+			if (enumType != null && !enumType.IsEnum) throw new ArgumentException("The provided type is not an enum type.", nameof(enumType));
 			lock (_stateLock) {
 				if (IsLightUserdata(index)) {
+					int userdataTag = GetLightUserdataTag(index);
+					if (userdataTag <= 0 || userdataTag >= LuauTypeToIDBinding.GetTagCount()) return null;
+					
+					Type realStoredType = LuauTypeToIDBinding.GetTypeByTag(userdataTag);
+					if (!realStoredType.IsEnum) throw new InvalidOperationException($"Internal error: Enum type was not an enum for tag {userdataTag} ({realStoredType.FullName})?!");
+					if (enumType != null && realStoredType != enumType) return null;
+
 					long valueI64 = (long)ToLightUserdata(index);
-					return (Enum)Convert.ChangeType(valueI64, enumType);
+					return (Enum)Convert.ChangeType(valueI64, realStoredType);
 				}
 				return null;
 			}
+		}
+
+		/// <summary>
+		/// Arbitrarily reads a value from Lua whenever possible. This will make use of this library's types, including
+		/// <see cref="LuauFunctionHandle"/>, <see cref="LuauTableHandle"/>, <see cref="LuauUnknownUserdataHandle"/>, 
+		/// and <see cref="LuauState"/> (which represents a thread).
+		/// <para/>
+		/// When an (un)managed but recognized type is read, that type will be returned in boxed form.
+		/// Unrecognized userdatas will be returned as <see cref="LuauUnknownUserdataHandle"/>.
+		/// </summary>
+		/// <param name="index">The index of the value on the Luau stack.</param>
+		/// <param name="enumType">If declared, and if the object at <paramref name="index"/> is a light userdata representing an <see cref="Enum"/>,
+		/// then this type will be used for conversion to an actual boxed <see cref="Enum"/>. Otherwise, this method will fall back and return a
+		/// <see cref="LuauUnknownUserdataHandle"/>.</param>
+		public object? ToAny(int index, Type? enumType = null) {
+			LuauType dataType = TypeOf(index);
+			return dataType switch {
+				LuauType.Boolean => ToBoolean(index),
+				LuauType.Number => ToNumber(index),
+				LuauType.Integer => ToInteger(index),
+				LuauType.String => ToString(index),
+				LuauType.Vector => ToVector(index),
+				LuauType.Userdata => ToObject(index) ?? new LuauUnknownUserdataHandle(this, index),
+				LuauType.LightUserdata => (object?)ToEnum(index, enumType) ?? new LuauUnknownUserdataHandle(this, index),
+				LuauType.Table => ToTable(index)!,
+				LuauType.Function => ToFunction(index)!,
+				LuauType.Buffer => ToBuffer(index),
+				LuauType.Thread => ToThread(index)!,
+				LuauType.Nil => null,
+				_ => throw new NotSupportedException($"Luau type {dataType} cannot be represented in C#.")
+			};
 		}
 
 		#endregion
@@ -4598,8 +4666,6 @@ namespace Luau.API {
 			Arguments = 1 << 5
 		
 		}
-
-
 
 	}
 }

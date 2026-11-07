@@ -35,8 +35,7 @@ namespace Luau.API {
 		/// <inheritdoc/>
 		public override void ShouldUseProperty(PropertyInfo property, out bool shouldUseGetter, out bool shouldUseSetter) {
 			if (property.GetCustomAttribute<LuauPropertyAttribute>() is LuauPropertyAttribute attribute) {
-				shouldUseGetter = property.GetMethod != null && attribute.AllowGet;
-				shouldUseSetter = property.SetMethod != null && attribute.AllowSet;
+				(shouldUseGetter, shouldUseSetter) = attribute.AutoResolve(property);
 				return;
 			}
 			shouldUseGetter = false;

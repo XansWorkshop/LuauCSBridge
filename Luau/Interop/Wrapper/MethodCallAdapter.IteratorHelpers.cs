@@ -75,7 +75,7 @@ namespace Luau.Interop.Wrapper {
 			 			However, this state is exposed to the outside in the form of the first return value that the Iteration Function returns,
 			 			so it should not store any private state information. 
 						
-						Typically it is an integer ordinal (it is in `ipairs`).
+						Typically it is an integer ordinal (it is in `ipairs`, for example).
 			  
 			  
 				So how do we get C# enumerators into iterators? It's easier than you think.

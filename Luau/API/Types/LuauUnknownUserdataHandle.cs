@@ -160,7 +160,42 @@ namespace Luau.API.Types {
 		}
 
 		/// <summary>
-		/// Attempts to read this light userdata as a boxed enum.
+		/// Attempts to read this userdata as a managed object.
+		/// </summary>
+		/// <typeparam name="T"></typeparam>
+		/// <param name="managed"></param>
+		/// <returns></returns>
+		public unsafe bool TryGetAsUnmanagedObject<T>(out T unmanaged) where T : unmanaged {
+			unmanaged = default;
+			if (address == 0) return false;
+			if (size != (size_t)sizeof(UserdataHandle)) return false;
+			if (tag >= LuauTypeToIDBinding.GetTagCount()) return false;
+			if (tag == 0) return false;
+
+			Type type = LuauTypeToIDBinding.GetTypeByTag(tag);
+			if (type.IsEnum) return false;
+			if (!type.IsAssignableTo(typeof(T))) return false;
+
+			UserdataHandle* udHandle = (UserdataHandle*)address;
+			if (udHandle->type == UserdataType.GCHandle) return false;
+
+			T* value;
+			if (udHandle->type == UserdataType.UnmanagedMemory) {
+				value = (T*)udHandle->value; // The value of the handle, interpreted as a T*
+			} else if (udHandle->type == UserdataType.TinyUnmanagedMemory) {
+				if (sizeof(T) > sizeof(size_t)) throw new InvalidOperationException($"UserdataHandle was TinyUnmanagedMemory but the size of {typeof(T)} doesn't fit. This should never happen in the first place.");
+				value = (T*)&udHandle->value; // The address of the value of the handle, interpreted as a T* (the actual field *is* the value)
+			} else {
+				return false;
+			}
+			unmanaged = *value;
+			return true;
+		}
+
+		/// <summary>
+		/// Attempts to read this light userdata as a boxed enum. Note that compared to
+		/// <see cref="TryGetAsEnum{TEnum}(out TEnum)"/>, this method is significantly slower,
+		/// and should be avoided whenever possible.
 		/// </summary>
 		/// <param name="enum"></param>
 		/// <returns></returns>

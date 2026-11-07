@@ -24,48 +24,60 @@ namespace Luau.API {
 		/// </summary>
 		/// <param name="state">The <see cref="LuauState"/> to read the table from.</param>
 		/// <param name="index">The index of the table on the stack to print.</param>
+		/// <param name="raw">If <see langword="true"/>, table access is raw and looks at the literal table. Otherwise, the <c>__iter</c> metamethod will be used if possible.</param>
 		/// <returns></returns>
-		public static string? DumpTable(LuauState state, int index) {
+		public static string? DumpTable(LuauState state, int index, bool raw = true) {
 			state.EnterLock();
 			try {
 				if (!state.IsTable(index)) return null;
 				using BufferTextWriter sw = new BufferTextWriter();
 				using IndentedTextWriter writer = new IndentedTextWriter(sw, "\t");
-				DumpTable(state, index, writer, []);
+				DumpTable(state, index, writer, raw, []);
 				return sw.ToString();
 			} finally {
 				state.ExitLock();
 			}
 		}
 
-		private static void DumpTable(LuauState state, int index, IndentedTextWriter writer, HashSet<size_t> knownTables) {
+		private static void DumpTable(LuauState state, int index, IndentedTextWriter writer, bool raw, HashSet<size_t> knownTables) {
 			state.EnterLock();
 			try {
 				if (!state.IsTable(index)) return;
 				using LuauTableHandle handle = state.ToTable(index)!;
 				writer.WriteLine(handle);
 				writer.Indent++;
-				foreach ((object key, object? value) in handle) {
+				LuauTableHandle.TableEnumerator enumerator = handle.GetEnumerator(!raw);
+				while (enumerator.MoveNext()) {
+					ReadOnlySpan<object?> data = enumerator.Current;
 					writer.Write('[');
-					writer.Write(key);
+					writer.Write(data[0]);
 					writer.Write(']');
-					writer.Write(':');
-					if (value is LuauTableHandle table) {
-						if (!knownTables.Add(table.Address)) {
-							writer.WriteLine(table.ToString());
+					writer.Write(" = ");
+					for (int i = 1; i < data.Length; i++) {
+						object? value = data[i];
+						if (value is LuauTableHandle table) {
+							if (!knownTables.Add(table.Address)) {
+								writer.WriteLine(table.ToString());
+							} else {
+								table.PushToStack(state);
+								DumpTable(state, -1, writer, raw, knownTables);
+								state.Pop();
+							}
+						} else if (value is LuauFunctionHandle function) {
+							writer.WriteLine(function.ToString());
+						} else if (value is LuauUnknownUserdataHandle userdata) {
+							writer.WriteLine(userdata.ToString());
+						} else if (value is string strVal) {
+							writer.WriteLine($"\"{strVal.Replace("\\", "\\\\").Replace("\"", "\\\"")}\"");
+						} else if (value is null) {
+							writer.WriteLine("nil");
 						} else {
-							table.PushToStack(state);
-							DumpTable(state, -1, writer, knownTables);
-							state.Pop();
+							writer.WriteLine(value.ToString() ?? string.Empty);
 						}
-					} else if (value is LuauFunctionHandle function) {
-						writer.WriteLine(function.ToString());
-					} else if (value is LuauUnknownUserdataHandle userdata) {
-						writer.WriteLine(userdata.ToString());
-					} else if (value is null) {
-						writer.WriteLine("nil");
-					} else {
-						writer.WriteLine(value.ToString() ?? string.Empty);
+
+						if (i < data.Length - 1) {
+							writer.Write("; ");
+						}
 					}
 				}
 				writer.Indent--;

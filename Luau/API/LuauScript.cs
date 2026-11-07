@@ -71,6 +71,17 @@ namespace Luau.API {
 			_state.CompileAndLoad(name, sourceCode.Trim());
 		}
 
+		/// <summary>
+		/// Create a new <see cref="LuauScript"/> by loading a <c>.luau</c> file from disk.
+		/// </summary>
+		/// <param name="path"></param>
+		/// <returns></returns>
+		public static LuauScript FromFile(string path) {
+			FileInfo file = new FileInfo(path);
+			string content = File.ReadAllText(file.FullName);
+			return new LuauScript("@" + file.Name, content);
+		}
+
 		~LuauScript() {
 			LuauCompliance.DestructorInvokedCallback?.Invoke(this);
 			Dispose(false);
@@ -81,7 +92,7 @@ namespace Luau.API {
 		/// </summary>
 		/// <exception cref="LuauStatusException">Something goes wrong during execution.</exception>
 		/// <returns></returns>
-		public LuauStatus Execute() => _state.Resume();
+		public LuauStatus Run() => _state.Resume();
 
 		public void Dispose() {
 			GC.SuppressFinalize(this);

@@ -66,5 +66,98 @@ namespace Luau.API {
 		/// <param name="shouldUseSetter">True if the property's setter should be exposed (granted it exists).</param>
 		public abstract void ShouldUseProperty(PropertyInfo property, out bool shouldUseGetter, out bool shouldUseSetter);
 
+
+		private sealed class Constructed : LuauMemberCandidacyTester {
+			public override bool ShouldParseTypesInAssembly(Assembly assembly) {
+				throw new NotImplementedException();
+			}
+
+			public override bool ShouldUseType(Type type) {
+				throw new NotImplementedException();
+			}
+
+			public override bool ShouldUseConstructor(ConstructorInfo ctor) {
+				throw new NotImplementedException();
+			}
+
+			public override bool ShouldUseMethod(MethodInfo method) {
+				throw new NotImplementedException();
+			}
+
+			public override void ShouldUseProperty(PropertyInfo property, out bool shouldUseGetter, out bool shouldUseSetter) {
+				throw new NotImplementedException();
+			}
+		}
+
+		public sealed class Builder {
+
+			
+
+			public Builder() {
+
+			}
+
+			/// <summary>
+			/// Register the provided <paramref name="method"/> for use.
+			/// </summary>
+			/// <param name="method"></param>
+			public void AddMethod(MethodInfo method) {
+// #error Implement this!
+			}
+
+			/// <summary>
+			/// Register the provided <paramref name="property"/> for use.
+			/// </summary>
+			/// <param name="property">The property to add to the list of those to make an adapter for.</param>
+			/// <param name="allowGet">A boolean indicating if the <see langword="get"/> accessor of the property should be usable, if it exists.</param>
+			/// <param name="allowSet">A nullable boolean indicating how to support the <see langword="set"/> accessor. If <see langword="null"/>, automatic
+			/// handling is performed such that <see langword="init"/> accessors can <em>not</em> be used (since there's no way to ensure this contract in Luau)
+			/// but <see langword="set"/> accessors <em>can</em> be used. Otherwise, an explicit <see langword="true"/> or <see langword="false"/> will deny
+			/// or allow its use respectively (note that <see langword="init"/> is just <see langword="set"/> with the compile-time assertion of being only
+			/// in an initializer block, so it behaves like <see langword="set"/> from Luau's perspective).</param>
+			/// <exception cref="ArgumentNullException">The <paramref name="property"/> is null.</exception>
+			public void AddProperty(PropertyInfo property, bool allowGet = true, bool? allowSet = null) {
+				ArgumentNullException.ThrowIfNull(property);
+
+			}
+
+			/// <summary>
+			/// Register the provided constructor for this type. Only one constructor can be set per type.
+			/// </summary>
+			/// <param name="constructor">The reflected constructor to find.</param>
+			/// <exception cref="ArgumentNullException">The <paramref name="constructor"/> is null.</exception>
+			public void AddConstructor(ConstructorInfo constructor) {
+				ArgumentNullException.ThrowIfNull(constructor);
+			}
+
+			/// <summary>
+			///	Locates a constructor on the provided <paramref name="type"/> by searching for one which has the same arguments
+			///	as declared by the <paramref name="signature"/>.
+			/// </summary>
+			/// <param name="type">The type which declares the constructor.</param>
+			/// <param name="signature">The parameter types of the constructor, or an empty array/null if it is parameterless (though consider using <see cref="AddParameterlessConstructor(Type, bool)"/>).</param>
+			/// <param name="allowNonPublic">If <see langword="true"/>, internal/protected/private constructors will be considered.</param>
+			/// <exception cref="ArgumentNullException">The <paramref name="type"/> is null.</exception>
+			/// <exception cref="MissingMemberException">The constructor was not able to be found.</exception>
+			public void AddConstructor(Type type, Type[]? signature, bool allowNonPublic = false) {
+				ConstructorInfo? ctor = type.GetConstructor(BindingFlags.Instance | BindingFlags.Public | (allowNonPublic ? BindingFlags.NonPublic : 0), signature ?? []);
+				if (ctor == null) throw new MissingMemberException($"Unable to find a constructor for type {type} using arguments {string.Join(',', signature)}");
+				AddConstructor(ctor);
+			}
+
+			/// <summary>
+			/// Adds the parameterless constructor of this type.
+			/// </summary>
+			/// <param name="type"></param>
+			/// <param name="allowNonPublic"></param>
+			/// <exception cref="ArgumentNullException">The <paramref name="type"/> is null.</exception>
+			/// <exception cref="MissingMemberException">The constructor was not able to be found.</exception>
+			public void AddParameterlessConstructor(Type type, bool allowNonPublic = false) {
+				ConstructorInfo? ctor = type.GetConstructor(BindingFlags.Instance | BindingFlags.Public | (allowNonPublic ? BindingFlags.NonPublic : 0), []);
+				if (ctor == null) throw new MissingMemberException($"Unable to find a parameterless constructor for type {type}");
+				AddConstructor(ctor);
+			}
+
+		}
 	}
 }

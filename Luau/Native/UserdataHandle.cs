@@ -24,13 +24,32 @@ namespace Luau.Native {
 		/// The numeric pointer representing this userdata.
 		/// </summary>
 		[FieldOffset(4)]
-		internal nint value;
+		internal ssize_t value;
 
-		internal unsafe UserdataHandle(void* unmanagedMemory) {
-			type = UserdataType.UnmanagedMemory;
-			value = (nint)unmanagedMemory;
+		/// <summary>
+		/// This constructs a <see cref="UserdataType.TinyUnmanagedMemory"/>
+		/// </summary>
+		internal unsafe UserdataHandle(ReadOnlySpan<byte> structure) {
+			if (structure.Length != sizeof(ssize_t)) {
+				Span<byte> dst = stackalloc byte[sizeof(ssize_t)];
+				structure.CopyTo(dst);
+				value = MemoryMarshal.Read<ssize_t>(dst);
+			} else {
+				value = MemoryMarshal.Read<ssize_t>(structure);
+			}
 		}
 
+		/// <summary>
+		/// This constructs an <see cref="UserdataType.UnmanagedMemory"/>
+		/// </summary>
+		internal unsafe UserdataHandle(void* unmanagedMemory) {
+			type = UserdataType.UnmanagedMemory;
+			value = (ssize_t)unmanagedMemory;
+		}
+
+		/// <summary>
+		/// This constructs a <see cref="UserdataType.GCHandle"/>
+		/// </summary>
 		internal UserdataHandle(GCHandle gcHandle) {
 			type = UserdataType.GCHandle;
 			value = GCHandle.ToIntPtr(gcHandle);
@@ -49,16 +68,22 @@ namespace Luau.Native {
 		None,
 
 		/// <summary>
+		/// The userdata contains a <see cref="System.Runtime.InteropServices.GCHandle"/>.
+		/// This is used to store an instance of a known Luau-compatible C# type.
+		/// </summary>
+		GCHandle,
+
+		/// <summary>
 		/// The userdata contains a pointer to a block of unmanaged memory. 
 		/// This is used by unmanaged struct types.
 		/// </summary>
 		UnmanagedMemory,
 
 		/// <summary>
-		/// The userdata contains a <see cref="System.Runtime.InteropServices.GCHandle"/>.
-		/// This is used to store an instance of a known Luau-compatible C# type.
+		/// The userdata represents a block of unmanaged memory smaller than or equal to <see cref="size_t"/> in size. 
+		/// It is stored in the <see cref="UserdataHandle.value"/> field itself as a literal, rather than as a pointer.
 		/// </summary>
-		GCHandle,
+		TinyUnmanagedMemory,
 
 	}
 }

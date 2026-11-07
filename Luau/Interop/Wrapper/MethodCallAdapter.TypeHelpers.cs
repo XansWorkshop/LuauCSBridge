@@ -458,7 +458,7 @@ namespace Luau.Interop.Wrapper {
 						il.Emit(OpCodes.Call, LUAU_STATE_TO_ENUM.MakeGenericMethod(typeMeta.ResolvedType));
 
 					} else {
-						il.Emit(OpCodes.Call, LUAU_STATE_TO_MANAGED.MakeGenericMethod(typeMeta.ResolvedType));
+						il.Emit(OpCodes.Call, LUAU_STATE_USERDATA_TO_OBJECT.MakeGenericMethod(typeMeta.ResolvedType));
 						if (!typeMeta.ResolvedType.IsValueType) {
 							// It can't be null if it's a value type. But it will be null if it's not, since that method
 							// uses "as" to cast, which returns null if it's invalid.

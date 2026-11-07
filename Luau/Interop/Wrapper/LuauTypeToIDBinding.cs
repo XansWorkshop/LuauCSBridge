@@ -43,7 +43,7 @@ namespace Luau.Interop.Wrapper {
 		/// <summary>
 		/// Inspects every single type in every provided assembly to determine what should be exposed to Luau, with the help of the <paramref name="testers"/>.
 		/// <para/>
-		/// Called by <see cref="LuauMasterInitializer.Initialize"/>, do not use elsewhere.
+		/// Called by <see cref="LuauCSBridge.Initialize"/>, do not use elsewhere.
 		/// </summary>
 		/// <param name="assemblies">The assemblies to inspect.</param>
 		/// <param name="testers">One or more <see cref="LuauMemberCandidacyTester"/> instances, which collectively decide if a type is allowed.</param>

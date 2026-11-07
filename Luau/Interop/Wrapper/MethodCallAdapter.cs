@@ -207,14 +207,14 @@ namespace Luau.Interop.Wrapper {
 		private static readonly MethodInfo LUAU_STATE_TO_LIGHT_USERDATA;
 
 		/// <summary>
-		/// A reference to the <see cref="LuauState.ToManaged(int)"/> method.
+		/// A reference to the <see cref="LuauState.ToObject(int)"/> method.
 		/// </summary>
-		private static readonly MethodInfo LUAU_STATE_TO_MANAGED_NONGENERIC;
+		private static readonly MethodInfo LUAU_STATE_USERDATA_TO_OBJECT_NONGENERIC;
 
 		/// <summary>
-		/// A reference to the <see cref="LuauState.ToManaged{T}(int)"/> method.
+		/// A reference to the <see cref="LuauState.ToObject{T}(int)"/> method.
 		/// </summary>
-		private static readonly MethodInfo LUAU_STATE_TO_MANAGED;
+		private static readonly MethodInfo LUAU_STATE_USERDATA_TO_OBJECT;
 
 		/// <summary>
 		/// A reference to the <see cref="LuauState.ToEnum{TEnum}(int)"/> method.
@@ -665,8 +665,8 @@ namespace Luau.Interop.Wrapper {
 			LUAU_STATE_GET_USERDATA_TAG = typeof(LuauState).GetMethod(nameof(LuauState.GetUserdataTag))!;
 			LUAU_STATE_GET_LIGHT_USERDATA_TAG = typeof(LuauState).GetMethod(nameof(LuauState.GetLightUserdataTag))!;
 			LUAU_STATE_TO_LIGHT_USERDATA = typeof(LuauState).GetMethod(nameof(LuauState.ToLightUserdata))!;
-			LUAU_STATE_TO_MANAGED_NONGENERIC = typeof(LuauState).GetMethod(nameof(LuauState.ToManaged), 0, [typeof(int)])!;
-			LUAU_STATE_TO_MANAGED = typeof(LuauState).GetMethod(nameof(LuauState.ToManaged), 1, [typeof(int)])!;
+			LUAU_STATE_USERDATA_TO_OBJECT_NONGENERIC = typeof(LuauState).GetMethod(nameof(LuauState.ToObject), 0, [typeof(int)])!;
+			LUAU_STATE_USERDATA_TO_OBJECT = typeof(LuauState).GetMethod(nameof(LuauState.ToObject), 1, [typeof(int)])!;
 			LUAU_STATE_TO_ENUM = typeof(LuauState).GetMethod(nameof(LuauState.ToEnum), 1, [typeof(int)])!;
 			//LUAU_STATE_ERROR = typeof(LuauState).GetMethod(nameof(LuauState.Error))!;
 			LUAU_STATE_OBJLEN = typeof(LuauState).GetMethod(nameof(LuauState.ObjLen))!;
