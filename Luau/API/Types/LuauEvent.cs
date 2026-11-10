@@ -34,6 +34,11 @@ namespace Luau.API.Types {
 			Name = name;
 		}
 
+		/// <summary>
+		/// Register a function to be invoked when the event is raised.
+		/// </summary>
+		/// <param name="callback"></param>
+		/// <exception cref="ArgumentException"></exception>
 		[LuauMethod]
 		public void Connect(LuauFunctionHandle callback) {
 			if (!_functions.Add(callback)) {
@@ -41,6 +46,11 @@ namespace Luau.API.Types {
 			}
 		}
 
+		/// <summary>
+		/// Unregister a function from being invoked when the event is raised.
+		/// </summary>
+		/// <param name="callback"></param>
+		/// <exception cref="ArgumentException"></exception>
 		[LuauMethod]
 		public void Disconnect(LuauFunctionHandle callback) {
 			if (!_functions.Remove(callback)) {
@@ -89,7 +99,7 @@ namespace Luau.API.Types {
 			}
 		}
 
-		[LuauMethod]
+		/// <inheritdoc/>
 		public override string ToString() {
 			return $"{nameof(LuauEvent)}[{nameof(Name)}={Name}]";
 		}

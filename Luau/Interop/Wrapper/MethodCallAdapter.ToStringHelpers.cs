@@ -107,8 +107,7 @@ namespace Luau.Interop.Wrapper {
 			/// as hex. If the value is zero and is not named, it is displayed as "&lt;none&gt;".
 			/// </summary>
 			/// <typeparam name="T"></typeparam>
-			/// <param name="state"></param>
-			/// <param name="enumType"></param>
+			/// <param name="value"></param>
 			/// <returns></returns>
 			[MethodImpl(MethodImplOptions.AggressiveInlining)] // Inline this despite it being large given how we generate.
 			private static unsafe string EnumToStringShared<T>(T value) where T : unmanaged, Enum {

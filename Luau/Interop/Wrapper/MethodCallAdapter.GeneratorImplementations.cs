@@ -226,8 +226,10 @@ namespace Luau.Interop.Wrapper {
 			/// <param name="declaringType">The type which has the properties and/or iterator.</param>
 			/// <param name="enumerableType">The interface implementation of <see cref="IEnumerable{T}"/> to expose to Luau.</param>
 			/// <param name="properties">The list of properties to expose to Luau.</param>
+			/// <param name="hasILError">Set to true if there is a mistake in the IL when compiling.</param>
+			/// <param name="methodID">The ordinal ID of the method, for storage.</param>
 			/// <returns></returns>
-			internal static (AdaptedMethod? index, AdaptedMethod? newindex, AdaptedMethod? tostring, AdaptedMethod? iter) GenerateIndexersAndIterator(Type declaringType, Type? enumerableType, ImmutableArray<MetatableBuilder.PropertyBinding> properties, ImmutableArray<MetatableBuilder.MethodBinding> methods, ref int methodID, ref bool hasILError) {
+			internal static (AdaptedMethod? index, AdaptedMethod? newindex, AdaptedMethod? tostring, AdaptedMethod? iter) GenerateIndexersAndIterator(Type declaringType, Type? enumerableType, ImmutableArray<MetatableBuilder.PropertyBinding> properties, ref int methodID, ref bool hasILError) {
 				if (declaringType.IsEnum) throw new NotSupportedException($"Enums need to use {nameof(GenerateEnumMethods)}.");
 				string typeFullName = declaringType.FullName ?? throw new InvalidOperationException("Missing full name from declaring type?");
 				TypeMetadata declaringTypeMeta = new TypeMetadata(declaringType);
@@ -243,9 +245,9 @@ namespace Luau.Interop.Wrapper {
 				(DynamicMethod tostringAdapter, MethodBuilder? tostringDebug) = CoreFunctions.MakeLuauStateMethods(tostringName);
 				DynamicMethod? iterAdapter = null;
 
-				GenerateIndexImpl(indexAdapter.GetILGenerator(), declaringTypeMeta, properties, methods);
+				GenerateIndexImpl(indexAdapter.GetILGenerator(), declaringTypeMeta, properties);
 				if (indexDebug != null) {
-					GenerateIndexImpl(indexDebug.GetILGenerator(), declaringTypeMeta, properties, methods);
+					GenerateIndexImpl(indexDebug.GetILGenerator(), declaringTypeMeta, properties);
 				}
 
 				GenerateNewIndexImpl(newindexAdapter.GetILGenerator(), declaringTypeMeta, properties);
@@ -303,7 +305,7 @@ namespace Luau.Interop.Wrapper {
 				}
 			}
 
-			private static void GenerateIndexImpl(ILGenerator il, TypeMetadata declaringType, ImmutableArray<MetatableBuilder.PropertyBinding> properties, ImmutableArray<MetatableBuilder.MethodBinding> methods) {
+			private static void GenerateIndexImpl(ILGenerator il, TypeMetadata declaringType, ImmutableArray<MetatableBuilder.PropertyBinding> properties) {
 				using (CoreFunctions.LuauMethod(il, out LocalBuilder stateLocal)) {
 					LocalBuilder isStaticAccess = EmitCheckStaticAccess(il, stateLocal, declaringType.TypeTag);
 
@@ -481,6 +483,8 @@ namespace Luau.Interop.Wrapper {
 			/// </summary>
 			/// <param name="il"></param>
 			/// <param name="stateLocal"></param>
+			/// <param name="desiredPropertyName"></param>
+			/// <param name="declaringType"></param>
 			private static void EmitShortCircuitMetaAccess(ILGenerator il, LocalBuilder stateLocal, LocalBuilder desiredPropertyName, TypeMetadata declaringType) {
 				// PROTECTION: Prevent acccessing meta-stuff.
 				il.Emit(OpCodes.Ldloc, desiredPropertyName);
@@ -501,6 +505,7 @@ namespace Luau.Interop.Wrapper {
 			/// Generates every method for an entire enum type. The returned dictionary is key/value pairs based on the name of the method.
 			/// </summary>
 			/// <param name="enumType">The type definition of the enum.</param>
+			/// <param name="methodID">The numeric ordinal of the method.</param>
 			/// <param name="hasILError">If set to <see langword="true"/> by this method, the <see cref="DynamicMethod"/> failed to compile due to an <see cref="InvalidProgramException"/>, indicating some mistake was made. This is primarily for development.</param>
 			/// <returns></returns>
 			internal static OrderedDictionary<string, AdaptedMethod> GenerateEnumMethods(Type enumType, ref int methodID, ref bool hasILError) {

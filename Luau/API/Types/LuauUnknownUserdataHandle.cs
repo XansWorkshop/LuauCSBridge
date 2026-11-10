@@ -41,7 +41,7 @@ namespace Luau.API.Types {
 		/// <summary>
 		/// The state that the userdata belongs to, to keep it alive.
 		/// </summary>
-		private LuauState? _state;
+		private readonly LuauState? _state;
 
 		/// <summary>
 		/// The reference number keeping the state and this userdata alive, if it's a standard userdata.
@@ -68,7 +68,7 @@ namespace Luau.API.Types {
 			state.EnterLock();
 			try {
 				_state = state;
-				index = state.ToAbsStackIndex(index);
+				index = state.AbsoluteIndex(index);
 				if (state.IsUserdata(index)) {
 					size = (size_t)state.ObjLen(index);
 					address = (size_t)state.ToUserdataSafe(index);
@@ -90,6 +90,7 @@ namespace Luau.API.Types {
 			}
 		}
 
+		/// <nodoc/>
 		~LuauUnknownUserdataHandle() => Dispose(false);
 
 		/// <summary>
@@ -163,7 +164,7 @@ namespace Luau.API.Types {
 		/// Attempts to read this userdata as a managed object.
 		/// </summary>
 		/// <typeparam name="T"></typeparam>
-		/// <param name="managed"></param>
+		/// <param name="unmanaged"></param>
 		/// <returns></returns>
 		public unsafe bool TryGetAsUnmanagedObject<T>(out T unmanaged) where T : unmanaged {
 			unmanaged = default;
@@ -285,13 +286,15 @@ namespace Luau.API.Types {
 			
 		}
 
+		/// <inheritdoc/>
 		public override bool Equals(object? obj) => Equals(obj as LuauUnknownUserdataHandle);
 
+		/// <inheritdoc/>
 		public override int GetHashCode() => HashCode.Combine(address);
 
 		/// <summary>
 		/// Attempts to intelligently convert this userdata to string. For enums and recognized reference types,
-		/// this will use <see cref="Enum.ToString"/> and <see cref="object.ToString"/> respectively. For unknown
+		/// this will use <see cref="Enum.ToString()"/> and <see cref="object.ToString"/> respectively. For unknown
 		/// (light) userdatas, this will attempt to find a <c>__tostring</c> metamethod and invoke it, or return 
 		/// the string literal <c>"userdata @ 0x0123456789ABCDEF"</c> (n.b. on light userdata, the "userdata @"
 		/// is omitted so it's just the address).
@@ -325,6 +328,7 @@ namespace Luau.API.Types {
 			}
 		}
 
+		/// <inheritdoc/>
 		public bool Equals(LuauUnknownUserdataHandle? other) {
 			if (other is null) return false;
 			if (_state != other._state) return false;
@@ -366,19 +370,23 @@ namespace Luau.API.Types {
 			}
 		}
 
+		/// <nodoc/>
 		public static bool operator ==(LuauUnknownUserdataHandle? left, LuauUnknownUserdataHandle? right) {
 			if (left is null && right is null) return true;
 			if (left is null || right is null) return false;
 			return left.Equals(right);
 		}
 
+		/// <nodoc/>
 		public static bool operator !=(LuauUnknownUserdataHandle? left, LuauUnknownUserdataHandle? right) => !(left == right);
 
+		/// <inheritdoc/>
 		public void Dispose() {
 			GC.SuppressFinalize(this);
 			Dispose(true);
 		}
 
+#pragma warning disable IDE0060
 		private void Dispose(bool disposing) {
 			if (_state != null) {
 				_state.EnterLock();
@@ -393,5 +401,6 @@ namespace Luau.API.Types {
 				}
 			}
 		}
+#pragma warning restore IDE0060
 	}
 }

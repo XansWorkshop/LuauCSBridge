@@ -41,17 +41,17 @@ namespace Luau.Interop.Wrapper {
 				Filter,
 
 				/// <summary>
-				/// This operator is the same as <c>(left & (rightA | rightB | rightC | ...)) != 0</c>
+				/// This operator is the same as <c>(left &amp; (rightA | rightB | rightC | ...)) != 0</c>
 				/// </summary>
 				HasAnyOf,
 
 				/// <summary>
-				/// This operator is the same as <c>(left & (rightA | rightB | rightC | ...)) == (rightA | rightB | rightC | ...)</c>
+				/// This operator is the same as <c>(left &amp; (rightA | rightB | rightC | ...)) == (rightA | rightB | rightC | ...)</c>
 				/// </summary>
 				HasAllOf,
 
 				/// <summary>
-				/// This operator is the same as <c>(left & (rightA | rightB | rightC | ...)) == 0</c>
+				/// This operator is the same as <c>(left &amp; (rightA | rightB | rightC | ...)) == 0</c>
 				/// </summary>
 				HasNoneOf,
 
@@ -400,7 +400,6 @@ namespace Luau.Interop.Wrapper {
 			/// </summary>
 			/// <param name="il"></param>
 			/// <param name="enumType"></param>
-			/// <param name="enumTypeID"></param>
 			private static void EmitCompleteEnumIndexMethod(ILGenerator il, TypeMetadata enumType) {
 
 				using (CoreFunctions.LuauMethod(il, out LocalBuilder stateLocal)) {

@@ -7,6 +7,7 @@
     <Nullable>enable</Nullable>
     <RootNamespace>$(empty)</RootNamespace>
     <Configurations>Debug;ExportDebug;ExportRelease;DebugRelease</Configurations>
+    <GenerateDocumentationFile>True</GenerateDocumentationFile>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|AnyCPU'">
     <DefineConstants>$(DefineConstants);CONSTRUCTORS_USE_CALL;ENABLE_GODOT_STRINGNAME</DefineConstants>

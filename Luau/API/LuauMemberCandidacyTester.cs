@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Frozen;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
@@ -68,41 +69,77 @@ namespace Luau.API {
 
 
 		private sealed class Constructed : LuauMemberCandidacyTester {
-			public override bool ShouldParseTypesInAssembly(Assembly assembly) {
-				throw new NotImplementedException();
+
+			private readonly FrozenSet<Assembly> _assemblies;
+
+			private readonly FrozenSet<Type> _types;
+
+			private readonly FrozenSet<ConstructorInfo> _constructors;
+
+			private readonly FrozenSet<MethodInfo> _methods;
+
+			private readonly FrozenDictionary<PropertyInfo, (bool, bool)> _properties;
+
+			internal Constructed(Builder builder) {
+				_assemblies = builder.assemblies.ToFrozenSet();
+				_types = builder.types.ToFrozenSet();
+				_constructors = builder.typesWithConstructors.Values.ToFrozenSet();
+				_methods = builder.methods.ToFrozenSet();
+				_properties = builder.properties.ToFrozenDictionary();
 			}
 
-			public override bool ShouldUseType(Type type) {
-				throw new NotImplementedException();
-			}
+			public override bool ShouldParseTypesInAssembly(Assembly assembly) => _assemblies.Contains(assembly);
 
-			public override bool ShouldUseConstructor(ConstructorInfo ctor) {
-				throw new NotImplementedException();
-			}
+			public override bool ShouldUseType(Type type) => _types.Contains(type);
 
-			public override bool ShouldUseMethod(MethodInfo method) {
-				throw new NotImplementedException();
-			}
+			public override bool ShouldUseConstructor(ConstructorInfo ctor) => _constructors.Contains(ctor);
+
+			public override bool ShouldUseMethod(MethodInfo method) => _methods.Contains(method);
 
 			public override void ShouldUseProperty(PropertyInfo property, out bool shouldUseGetter, out bool shouldUseSetter) {
-				throw new NotImplementedException();
+				shouldUseGetter = false;
+				shouldUseSetter = false;
+				if (_properties.TryGetValue(property, out (bool get, bool set) binding)) {
+					shouldUseGetter = binding.get;
+					shouldUseSetter = binding.set;
+				}
 			}
 		}
 
+		/// <summary>
+		/// A builder which can be used to add specific members via reflection.
+		/// </summary>
 		public sealed class Builder {
 
-			
+			internal readonly HashSet<Assembly> assemblies = [];
 
-			public Builder() {
+			internal readonly HashSet<Type> types = [];
 
-			}
+			internal readonly Dictionary<Type, ConstructorInfo> typesWithConstructors = [];
+
+			internal readonly HashSet<MethodInfo> methods = [];
+
+			internal readonly Dictionary<PropertyInfo, (bool, bool)> properties = [];
+
+			/// <summary>
+			/// Turn the settings of this <see cref="Builder"/> into a proper <see cref="LuauMemberCandidacyTester"/>.
+			/// </summary>
+			/// <returns></returns>
+			public LuauMemberCandidacyTester Build() => new Constructed(this);
 
 			/// <summary>
 			/// Register the provided <paramref name="method"/> for use.
 			/// </summary>
 			/// <param name="method"></param>
-			public void AddMethod(MethodInfo method) {
-// #error Implement this!
+			public Builder AddMethod(MethodInfo method) {
+				// #error Implement this!
+				LuauCompliance.AssertValidMethod(method, true);
+				if (!methods.Add(method)) {
+					throw new InvalidOperationException("This method was already added.");
+				}
+				types.Add(method.DeclaringType!);
+				assemblies.Add(method.DeclaringType!.Assembly);
+				return this;
 			}
 
 			/// <summary>
@@ -116,9 +153,18 @@ namespace Luau.API {
 			/// or allow its use respectively (note that <see langword="init"/> is just <see langword="set"/> with the compile-time assertion of being only
 			/// in an initializer block, so it behaves like <see langword="set"/> from Luau's perspective).</param>
 			/// <exception cref="ArgumentNullException">The <paramref name="property"/> is null.</exception>
-			public void AddProperty(PropertyInfo property, bool allowGet = true, bool? allowSet = null) {
+			public Builder AddProperty(PropertyInfo property, bool allowGet = true, bool? allowSet = null) {
 				ArgumentNullException.ThrowIfNull(property);
+				if (property.GetMethod != null) LuauCompliance.AssertValidMethod(property.GetMethod, false);
+				if (property.SetMethod != null) LuauCompliance.AssertValidMethod(property.SetMethod, false);
 
+				allowSet ??= !LuauPropertyAttribute.UsesInitNotSet(property);
+				if (!properties.TryAdd(property, (allowGet && property.GetMethod != null, allowSet.Value && property.SetMethod != null))) {
+					throw new InvalidOperationException("This property was already added.");
+				}
+				types.Add(property.DeclaringType!);
+				assemblies.Add(property.DeclaringType!.Assembly);
+				return this;
 			}
 
 			/// <summary>
@@ -126,8 +172,14 @@ namespace Luau.API {
 			/// </summary>
 			/// <param name="constructor">The reflected constructor to find.</param>
 			/// <exception cref="ArgumentNullException">The <paramref name="constructor"/> is null.</exception>
-			public void AddConstructor(ConstructorInfo constructor) {
+			public Builder AddConstructor(ConstructorInfo constructor) {
 				ArgumentNullException.ThrowIfNull(constructor);
+				if (!typesWithConstructors.TryAdd(constructor.DeclaringType!, constructor)) {
+					throw new NotSupportedException("Only one constructor can be exposed.");
+				}
+				types.Add(constructor.DeclaringType!);
+				assemblies.Add(constructor.DeclaringType!.Assembly);
+				return this;
 			}
 
 			/// <summary>
@@ -139,10 +191,10 @@ namespace Luau.API {
 			/// <param name="allowNonPublic">If <see langword="true"/>, internal/protected/private constructors will be considered.</param>
 			/// <exception cref="ArgumentNullException">The <paramref name="type"/> is null.</exception>
 			/// <exception cref="MissingMemberException">The constructor was not able to be found.</exception>
-			public void AddConstructor(Type type, Type[]? signature, bool allowNonPublic = false) {
+			public Builder AddConstructor(Type type, Type[]? signature, bool allowNonPublic = false) {
 				ConstructorInfo? ctor = type.GetConstructor(BindingFlags.Instance | BindingFlags.Public | (allowNonPublic ? BindingFlags.NonPublic : 0), signature ?? []);
 				if (ctor == null) throw new MissingMemberException($"Unable to find a constructor for type {type} using arguments {string.Join(',', signature)}");
-				AddConstructor(ctor);
+				return AddConstructor(ctor);
 			}
 
 			/// <summary>
@@ -152,10 +204,10 @@ namespace Luau.API {
 			/// <param name="allowNonPublic"></param>
 			/// <exception cref="ArgumentNullException">The <paramref name="type"/> is null.</exception>
 			/// <exception cref="MissingMemberException">The constructor was not able to be found.</exception>
-			public void AddParameterlessConstructor(Type type, bool allowNonPublic = false) {
+			public Builder AddParameterlessConstructor(Type type, bool allowNonPublic = false) {
 				ConstructorInfo? ctor = type.GetConstructor(BindingFlags.Instance | BindingFlags.Public | (allowNonPublic ? BindingFlags.NonPublic : 0), []);
 				if (ctor == null) throw new MissingMemberException($"Unable to find a parameterless constructor for type {type}");
-				AddConstructor(ctor);
+				return AddConstructor(ctor);
 			}
 
 		}

@@ -26,7 +26,7 @@ namespace Luau.Interop.Wrapper {
 	/// </summary>
 	public static unsafe partial class MetatableBuilder {
 
-		internal static WrappedMembersCache[] LOOKUP = [];
+		internal static WrappedMembersCache[] _lookup = [];
 
 		/// <summary>
 		/// This set contains the name of every C# operator method that is supported by Luau.
@@ -104,7 +104,7 @@ namespace Luau.Interop.Wrapper {
 					metamethodName = "__mul";
 					return true;
 				case "op_UnaryNegation":
-					if (!isValidBinaryMethod) return false;
+					if (!isValidUnaryMethod) return false;
 					metamethodName = "__unm";
 					return true;
 				case "op_Modulus":
@@ -120,6 +120,7 @@ namespace Luau.Interop.Wrapper {
 			}
 		}
 
+#pragma warning disable IDE0060
 		/// <summary>
 		/// Assembles and appends all synthetic methods.
 		/// </summary>
@@ -140,6 +141,7 @@ namespace Luau.Interop.Wrapper {
 				CFunction = SyntheticMethods.LuauIsA
 			});
 		}
+#pragma warning restore IDE0060
 
 		/// <summary>
 		/// The initial collection of every exposed member, using the provided <see cref="LuauMemberCandidacyTester"/>s.
@@ -149,9 +151,9 @@ namespace Luau.Interop.Wrapper {
 		/// <exception cref="NotSupportedException"></exception>
 		internal static void CollectAllMembers(IEnumerable<LuauMemberCandidacyTester> testers) {
 			int tagCount = LuauTypeToIDBinding.GetTagCount();
-			LOOKUP = new WrappedMembersCache[tagCount];
-			LOOKUP[0] = new WrappedMembersCache { Type = typeof(void), Constructor = null, Properties = [], Methods = [] };
-			LOOKUP[1] = new WrappedMembersCache {
+			_lookup = new WrappedMembersCache[tagCount];
+			_lookup[0] = new WrappedMembersCache { Type = typeof(void), Constructor = null, Properties = [], Methods = [] };
+			_lookup[1] = new WrappedMembersCache {
 				Type = typeof(object),
 				Constructor = typeof(object).GetConstructor([]),
 				Properties = [],
@@ -324,7 +326,7 @@ namespace Luau.Interop.Wrapper {
 
 					AppendSyntheticMembers(owner, methods, []);
 
-					WrappedMembersCache cache = LOOKUP[typeTag] = new WrappedMembersCache {
+					WrappedMembersCache cache = _lookup[typeTag] = new WrappedMembersCache {
 						Type = owner,
 						Methods = methods.ToImmutableArray(),
 						Properties = properties.ToImmutableArray(),
@@ -334,7 +336,7 @@ namespace Luau.Interop.Wrapper {
 					List<MethodBinding> methods = [];
 					AppendSyntheticMembers(owner, methods, []);
 
-					WrappedMembersCache cache = LOOKUP[typeTag] = new WrappedMembersCache {
+					WrappedMembersCache cache = _lookup[typeTag] = new WrappedMembersCache {
 						Type = owner,
 						Methods = methods.ToImmutableArray(),
 						Properties = [],
@@ -349,9 +351,11 @@ namespace Luau.Interop.Wrapper {
 		/// outside of <see cref="LuauState.InitializeCSharpInterop"/>.
 		/// </summary>
 		/// <param name="state"></param>
+		/// <param name="owner"></param>
 		/// <param name="typeTag"></param>
+		/// <param name="members"></param>
 		internal static void CreateMetatable(LuauState state, Type owner, int typeTag, List<(string, MethodCallAdapter.AdaptedMethod)> members) {
-			WrappedMembersCache cache = LOOKUP[typeTag];
+			WrappedMembersCache cache = _lookup[typeTag];
 			// List<(string, MethodCallAdapter.AdaptedMethod)> members = MethodCallAdapter.GetAllMembers(owner, cache);
 
 			state.EnterLock(); // Need this for parallelism.

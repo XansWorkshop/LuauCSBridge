@@ -31,6 +31,7 @@ namespace Luau.API {
 		/// </summary>
 		/// <param name="luauMsg">The message sent by Luau, if it sent one.</param>
 		/// <param name="luauTrace">The debug trace sent by Luau, if it sent one.</param>
+		/// <param name="newLuauMsg">A replacement for the <paramref name="luauMsg"/> if it needed to be edited.</param>
 		/// <returns></returns>
 		private static string AssembleRealMessage(string? luauMsg, string? luauTrace, out string? newLuauMsg) {
 			newLuauMsg = null;

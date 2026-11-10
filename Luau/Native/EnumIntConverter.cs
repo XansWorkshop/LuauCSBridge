@@ -37,7 +37,7 @@ namespace Luau.Native {
 		/// <summary>
 		/// Converts the provided <see cref="ulong"/> value into <typeparamref name="TEnum"/>.
 		/// </summary>
-		/// <typeparam name="T">The type of enum that is involved in the conversion.</typeparam>
+		/// <typeparam name="TEnum">The type of enum that is involved in the conversion.</typeparam>
 		/// <param name="value">The integer value to convert into the provided enum type <typeparamref name="TEnum"/>.</param>
 		/// <returns></returns>
 		[MethodImpl(MethodImplOptions.AggressiveInlining)]

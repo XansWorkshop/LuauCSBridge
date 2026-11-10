@@ -14,6 +14,7 @@ using System.Text;
 using Luau.API;
 using Luau.API.Types;
 using Luau.Delegates;
+using Luau.Interop.Attributes;
 using Luau.Native;
 
 namespace Luau.Interop.Wrapper {
@@ -387,7 +388,6 @@ namespace Luau.Interop.Wrapper {
 					LuauType wrongUDType = typeMeta.ResolvedType.IsEnum ? LuauType.Userdata : LuauType.LightUserdata;
 					bool isExtendable = !typeMeta.ResolvedType.IsValueType && !typeMeta.ResolvedType.IsSealed;
 
-					/*
 					EmitAutomaticInitialValueCheck(
 						il,
 						stateLocal,
@@ -401,7 +401,6 @@ namespace Luau.Interop.Wrapper {
 						[correctUDType],
 						typeMeta.ResolvedType.Name
 					);
-					*/
 
 					il.Emit(OpCodes.Ldloc, stateLocal);
 					luauStackIndex.EmitLoad(il);
@@ -416,7 +415,7 @@ namespace Luau.Interop.Wrapper {
 					il.Emit(OpCodes.Ldloc, stackValueType);
 					il.Emit(OpCodes.Ldc_I4, (int)LuauType.None);
 					Label testForStaticType = il.EmitJump(OpCodes.Bne_Un);
-					GeneralUtilities.EmitInvalidTypeError(il, stateLocal, typeMeta.ResolvedType.Name, luauStackIndex, parameterName, isExtendable);
+					GeneralUtilities.EmitInvalidTypeError(il, stateLocal, typeMeta.ResolvedType.Name, luauStackIndex, parameterName, isExtendable, "userdata");
 
 					// Test to see if we passed in the static type itself rather than a value or instance of that type.
 					il.MarkLabel(testForStaticType);
@@ -429,20 +428,7 @@ namespace Luau.Interop.Wrapper {
 
 					// Test to see if we passed in the correct class
 
-					// BELOW IS NO LONGER TRUE BECAUSE THE TYPE CHECK ROUTINE WAS REMOVED HERE ////////////////////////////////////////////////////////
-					// n.b. IT IS NOT POSSIBLE to pass in the wrong kind of userdata (i.e. light in place of standard or standard in place of light).
-					// Likewise, it is not possible for a non-(light)userdata type to make it this far into the code.
-					// At this point, we have a valid class. The question now is if it's the *right* class.
-					/////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-					///
 					il.MarkLabel(testForInstanceType);
-					il.Emit(OpCodes.Ldloc, stackValueType);
-					il.Emit(OpCodes.Ldc_I4, (int)correctUDType);
-					Label testForCorrectUDType = il.EmitJump(OpCodes.Beq);
-					GeneralUtilities.EmitInvalidTypeError(il, stateLocal, typeMeta.ResolvedType.Name, luauStackIndex, parameterName, isExtendable);
-
-					// Null was already handled.
-					il.MarkLabel(testForCorrectUDType);
 					il.Emit(OpCodes.Ldloc, stateLocal);
 					luauStackIndex.EmitLoad(il);
 					if (typeMeta.ResolvedType.IsEnum) {
@@ -585,6 +571,7 @@ namespace Luau.Interop.Wrapper {
 			/// <param name="typeMeta">Information about the type to determine what conversions may need to be done before storage.</param>
 			/// <param name="luauStackIndex">The index of the value being checked on the Luau stack.</param>
 			/// <param name="parameterName">The name of the parameter or local variable being stored within, for the error message.</param>
+			/// <param name="parameterDefaultValue">The default value of the parameter, if it has one. If the default value is a null literal, use <see cref="DBNull.Value"/></param>
 			/// <param name="endSubroutine">A label that jumps to the end of the type check subroutine.</param>
 			/// <param name="allowedTypes">The types that are considered valid.</param>
 			/// <param name="managedTypeNameOverride">An optional override for the name of the type to display.</param>
@@ -748,9 +735,9 @@ namespace Luau.Interop.Wrapper {
 			/// This is a helper method for <see cref="EmitCSharpToLuauConversion"/>.
 			/// </summary>
 			/// <param name="il">The <see cref="ILGenerator"/> being used to write the method body.</param>
-			/// <param name="genericTypeArguments">The generic arguments of the type which contains the method, if it has any.</param>
-			/// <param name="genericMethodArguments">The generic arguments of the method, if it has any.</param>
+			/// <param name="stateLocal"></param>
 			/// <param name="csValueStorageLocal">The local variable for the return type.</param>
+			/// <param name="typeMeta"></param>
 			/// <param name="tupleIndex">The index of the value within the tuple, or 0 if it's not a tuple. This can be greater than or equal to 8 for convenience.</param>
 			private static void EmitPushToLuauStack(ILGenerator il, LocalBuilder stateLocal, LocalBuilder csValueStorageLocal, TypeMetadata typeMeta, int tupleIndex) {
 				il.Emit(OpCodes.Ldloc, stateLocal);
@@ -835,6 +822,7 @@ namespace Luau.Interop.Wrapper {
 			/// </summary>
 			/// <param name="il">The <see cref="ILGenerator"/> being used to write the method body.</param>
 			/// <param name="tupleLocal">The local variable storing the tuple.</param>
+			/// <param name="resolvedTupleType">The same as the local's tuple type, but all generic type and method parameters are resolved to their real types.</param>
 			/// <param name="index">The zero-based index of the value in the tuple.</param>
 			/// <returns></returns>
 			private static Type EmitLoadTupleField(ILGenerator il, LocalBuilder tupleLocal, Type resolvedTupleType, int index) {

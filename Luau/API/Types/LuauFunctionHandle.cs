@@ -76,6 +76,8 @@ namespace Luau.API.Types {
 				state.ExitLock();
 			}
 		}
+
+		/// <nodoc/>
 		~LuauFunctionHandle() => Dispose(false);
 
 		/// <summary>

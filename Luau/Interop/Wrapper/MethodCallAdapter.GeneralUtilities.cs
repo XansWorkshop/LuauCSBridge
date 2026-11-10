@@ -167,43 +167,34 @@ namespace Luau.Interop.Wrapper {
 			/// </summary>
 			/// <param name="il">The <see cref="ILGenerator"/> to write the error message with.</param>
 			/// <param name="stateLocal">The local variable storing the currently executing <see cref="LuauState"/>.</param>
-			/// <param name="expectedTypeName">The text to display as the name of the expected type. Traditionally either the result of <see cref="LuauState.TypeNameOf(LuauType)"/>, or a C# type name.</param>
+			/// <param name="expectedTypeName">The text to display as the name of the expected type. Traditionally either the result of <see cref="LuauState.RichTypeNameOf"/>, or a C# type name.</param>
 			/// <param name="luauStackIndex">The index of the erroneous value on the Luau stack.</param>
 			/// <param name="parameterName">The name of the parameter or variable that the erroneous value would be stored into in C# if it was correct.</param>
 			/// <param name="isExtendable">If true, the type is extendable, which edits the message to clarify "or a derived type" in the expected type name.</param>
 			/// <param name="overrideGotTypeName">Can be used to force a specific string value for the "got ..." section of the type error.</param>
 			internal static void EmitInvalidTypeError(ILGenerator il, LocalBuilder stateLocal, string expectedTypeName, ConstOrLocal<int> luauStackIndex, ConstOrLocal<string> parameterName, bool isExtendable, string? overrideGotTypeName = null) {
 				string orDerivedType = isExtendable ? " or a derived type" : string.Empty;
-				il.Emit(OpCodes.Ldloc, stateLocal);
-				if (parameterName.isConst) {
-					if (overrideGotTypeName != null) {
-						il.Emit(OpCodes.Ldstr, $"Invalid type for parameter '{parameterName.constValue}' (expected {expectedTypeName}{orDerivedType}, got {overrideGotTypeName}).");
-					} else {
-						il.Emit(OpCodes.Ldstr, $"Invalid type for parameter '{parameterName.constValue}' (expected {expectedTypeName}{orDerivedType}, got ");
-						il.Emit(OpCodes.Ldloc, stateLocal);
-						luauStackIndex.EmitLoad(il);
-						il.Emit(OpCodes.Call, LUAU_STATE_RICH_TYPE_NAME_OF);
-						il.Emit(OpCodes.Ldstr, ").");
-						il.Emit(OpCodes.Call, STRING_CONCAT_3);
-					}
-				} else {
-					if (overrideGotTypeName != null) {
-						il.Emit(OpCodes.Ldstr, "Invalid type for parameter '");
-						parameterName.EmitLoad(il);
-						il.Emit(OpCodes.Ldstr, $"' (expected {expectedTypeName}{orDerivedType}, got {overrideGotTypeName}).");
-						il.Emit(OpCodes.Call, STRING_CONCAT_3);
-					} else {
-						il.Emit(OpCodes.Ldstr, "Invalid type for parameter '");
-						parameterName.EmitLoad(il);
-						il.Emit(OpCodes.Ldstr, $"' (expected {expectedTypeName}{orDerivedType}, got ");
-						il.Emit(OpCodes.Call, STRING_CONCAT_3); // Join early...
 
-						il.Emit(OpCodes.Ldloc, stateLocal);
-						luauStackIndex.EmitLoad(il);
-						il.Emit(OpCodes.Call, LUAU_STATE_RICH_TYPE_NAME_OF);
-						il.Emit(OpCodes.Ldstr, ").");
-						il.Emit(OpCodes.Call, STRING_CONCAT_3);
-					}
+				il.Emit(OpCodes.Ldloc, stateLocal);
+				if (overrideGotTypeName != null) {
+					EmitManyStrings(il, [
+						"Invalid type for parameter '",
+						parameterName,
+						$"' (expected {expectedTypeName}{orDerivedType}, got {overrideGotTypeName})."
+					]);
+				} else {
+					EmitManyStrings(il, [
+						"Invalid type for parameter '",
+						parameterName,
+						$"' (expected {expectedTypeName}{orDerivedType}, got "
+					]);
+
+					il.Emit(OpCodes.Ldloc, stateLocal);
+					luauStackIndex.EmitLoad(il);
+					il.Emit(OpCodes.Call, LUAU_STATE_RICH_TYPE_NAME_OF);
+
+					il.Emit(OpCodes.Ldstr, ").");
+					il.Emit(OpCodes.Call, STRING_CONCAT_3);
 				}
 				il.Emit(OpCodes.Call, ERROR_DEBUG);
 				il.EmitAutoReturn();

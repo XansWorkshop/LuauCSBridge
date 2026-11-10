@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Text;
 
+using Luau.Interop.Wrapper;
+
 namespace Luau.Interop.Attributes {
 
 	/// <summary>
@@ -17,7 +19,7 @@ namespace Luau.Interop.Attributes {
 	/// be decorated with <see cref="FlagsAttribute"/> to permit the flag comparison and bitwise methods, otherwise they won't be added to the type.
 	/// </summary>
 	[AttributeUsage(AttributeTargets.Class | AttributeTargets.Struct | AttributeTargets.Enum, AllowMultiple = false, Inherited = false)]
-	public sealed class ExposeToLuauAttribute : Attribute { 
+	public sealed class ExposeToLuauAttribute() : Attribute {
 	
 		/// <summary>
 		/// If the decorated type is <see cref="IEnumerable{T}"/>, this should be set to the type of that enumerable. This instructs the

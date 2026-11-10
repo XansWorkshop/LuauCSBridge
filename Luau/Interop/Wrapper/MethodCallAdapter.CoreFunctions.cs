@@ -90,6 +90,7 @@ namespace Luau.Interop.Wrapper {
 			/// done for you.
 			/// </summary>
 			/// <param name="il"></param>
+			/// <param name="stateLocal"></param>
 			internal static IDisposable LuauMethod(ILGenerator il, out LocalBuilder stateLocal) {
 				stateLocal = EmitGetLuauStateOrThrow(il);
 				LocalBuilder oldStaticStateLocal = il.DeclareNamedLocal(typeof(LuauState), "oldStaticCurrentValue");
@@ -107,16 +108,15 @@ namespace Luau.Interop.Wrapper {
 			/// <summary>
 			/// Emits code that constructs a <see cref="LuauState"/> from the <see cref="void"/>* or <see cref="nint"/> in argument 0
 			/// (depending on the <c>USE_SAFE_ALTERNATIVES_FOR_ILVERIFY</c> static compiler flag) and then instantiates a new
-			/// <see cref="LuauState"/> to store into <paramref name="stateLocal"/>, or raises <see cref="ArgumentNullException"/>.
+			/// <see cref="LuauState"/>, or raises <see cref="ArgumentNullException"/>.
 			/// </summary>
 			/// <param name="il">The <see cref="ILGenerator"/> to write the instructions to.</param>
-			/// <param name="stateLocal">A local variable to store the <see cref="LuauState"/>.</param>
 			private static LocalBuilder EmitGetLuauStateOrThrow(ILGenerator il) {
 				LocalBuilder stateLocal = il.DeclareNamedLocal(typeof(LuauState), "luauState");
 
 				il.Emit(OpCodes.Ldarg_0);
 #if !USE_SAFE_ALTERNATIVES_FOR_ILVERIFY
-				// In this case it's void* rather than size_t
+				// In this case it's void* rather than ssize_t, so we gotta convert
 				il.Emit(OpCodes.Conv_I);
 #endif
 				Label stateNotNull = il.EmitJump(OpCodes.Brtrue);
@@ -156,8 +156,15 @@ namespace Luau.Interop.Wrapper {
 				public void Dispose() {
 					Generator.BeginFinallyBlock();
 					{
+						// Unset LuauState._current
 						Generator.Emit(OpCodes.Ldloc, OldStaticCurrentState);
 						Generator.Emit(OpCodes.Stsfld, LUAU_STATE_CURRENT);
+
+						// Dispose first, it uses the lock, so since we are in it, we keep it.
+						Generator.Emit(OpCodes.Ldloc, LuauStateLocal);
+						Generator.Emit(OpCodes.Call, LUAU_STATE_DISPOSE);
+
+						// Finally exit the lock.
 						Generator.Emit(OpCodes.Ldloc, LuauStateLocal);
 						Generator.Emit(OpCodes.Call, LUAU_STATE_EXIT_LOCK);
 					}

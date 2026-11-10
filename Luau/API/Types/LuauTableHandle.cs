@@ -78,6 +78,8 @@ namespace Luau.API.Types {
 				state.ExitLock();
 			}
 		}
+
+		/// <nodoc/>
 		~LuauTableHandle() => Dispose(false);
 
 		/// <summary>
@@ -171,6 +173,7 @@ namespace Luau.API.Types {
 
 		IEnumerator IEnumerable.GetEnumerator() => GetEnumerator(true);
 
+		/// <inheritdoc/>
 		public void Dispose() {
 			GC.SuppressFinalize(this);
 			Dispose(true);
@@ -295,17 +298,17 @@ namespace Luau.API.Types {
 			/// <summary>
 			/// A reference to the <see cref="LuauState"/> being iterated.
 			/// </summary>
-			private LuauState _state;
+			private readonly LuauState _state;
 
 			/// <summary>
 			/// A reference to this table.
 			/// </summary>
-			private LuauTableHandle _table;
+			private readonly LuauTableHandle _table;
 
 			/// <summary>
 			/// A reference to the <c>__iter</c> metamethod, if such a thing exists.
 			/// </summary>
-			private LuauFunctionHandle? __iter;
+			private readonly LuauFunctionHandle? __iter;
 
 			/// <summary>
 			/// A reference to the actual iterator function that <c>__iter</c> returns.
@@ -315,7 +318,7 @@ namespace Luau.API.Types {
 			/// <summary>
 			/// Stores the results of the iterator call in a table so that they do not need to remain on the Luau stack.
 			/// </summary>
-			private LuauTableHandle _privateValuesStorage;
+			private readonly LuauTableHandle _privateValuesStorage;
 
 			internal TableIteratorPureLuau(LuauTableHandle table) {
 				ObjectDisposedException.ThrowIf(!table.IsValid, table);
@@ -351,6 +354,7 @@ namespace Luau.API.Types {
 				}
 			}
 
+			/// <nodoc/>
 			~TableIteratorPureLuau() {
 				Dispose(false);
 			}
@@ -429,9 +433,9 @@ namespace Luau.API.Types {
 								throw new LuauStatusException(initStatus, errorMessage, debugTrace);
 							}
 
-							int iterator = _state.ToAbsStackIndex(-3);
-							int privateState = _state.ToAbsStackIndex(-2);
-							int initialPublicState = _state.ToAbsStackIndex(-1);
+							int iterator = _state.AbsoluteIndex(-3);
+							int privateState = _state.AbsoluteIndex(-2);
+							int initialPublicState = _state.AbsoluteIndex(-1);
 
 							_state.PushTable(_privateValuesStorage);
 							privateValuesStorage = _state.GetTop();
@@ -509,16 +513,19 @@ namespace Luau.API.Types {
 				}
 			}
 
+			/// <inheritdoc/>
 			public void Dispose() {
 				GC.SuppressFinalize(this);
 				Dispose(true);
 			}
 
+#pragma warning disable IDE0060
 			private void Dispose(bool disposing) {
 				__iter?.Dispose();
 				_privateValuesStorage.Dispose();
 				_state.DecrementRefCount();
 			}
+#pragma warning restore IDE0060
 		}
 
 		/// <summary>
@@ -574,7 +581,7 @@ namespace Luau.API.Types {
 			/// <summary>
 			/// A reference to the <c>__iter</c> metamethod, if such a thing exists.
 			/// </summary>
-			private LuauFunctionHandle? __iter;
+			private readonly LuauFunctionHandle? __iter;
 
 			/// <summary>
 			/// A reference to the actual iterator function that <c>__iter</c> returns.
@@ -621,15 +628,16 @@ namespace Luau.API.Types {
 				}
 			}
 
+			/// <nodoc/>
 			~TableEnumerator() {
 				Dispose(false);
 			}
 
 			/// <summary>
 			/// Move to the next iteration, invoking the iterator function. Returns <see langword="true"/> if the iterator read any data. 
-			/// In such a case, <see cref="PushCurrent"/> can be called to push the read values to the Luau stack, where they can be interacted with.
+			/// In such a case, <see cref="PushToStack(LuauState?)"/> can be called to push the read values to the Luau stack, where they can be interacted with.
 			/// <para/>
-			/// Otherwise, this returns <see langword="false"/>, and no data is available. <see cref="PushCurrent"/> should not be used.
+			/// Otherwise, this returns <see langword="false"/>, and no data is available. <see cref="PushToStack(LuauState?)"/> should not be used.
 			/// </summary>
 			/// <returns></returns>
 			/// <exception cref="LuauStatusException"></exception>
@@ -664,9 +672,9 @@ namespace Luau.API.Types {
 								throw new LuauStatusException(initStatus, errorMessage, debugTrace);
 							}
 
-							int iterator = _state.ToAbsStackIndex(-3);
-							int privateState = _state.ToAbsStackIndex(-2);
-							int initialPublicState = _state.ToAbsStackIndex(-1);
+							int iterator = _state.AbsoluteIndex(-3);
+							int privateState = _state.AbsoluteIndex(-2);
+							int initialPublicState = _state.AbsoluteIndex(-1);
 
 							_state.PushTable(_privateValuesStorage);
 							privateValuesStorage = _state.GetTop();
@@ -758,17 +766,21 @@ namespace Luau.API.Types {
 				}
 			}
 
+			/// <inheritdoc/>
 			public void Dispose() {
 				GC.SuppressFinalize(this);
 				Dispose(true);
 			}
 
+#pragma warning disable IDE0060
 			private void Dispose(bool disposing) {
 				__iter?.Dispose();
 				_privateValuesStorage.Dispose();
 				_state.DecrementRefCount();
 			}
+#pragma warning restore IDE0060
 
+			/// <inheritdoc/>
 			public void Reset() => throw new NotSupportedException();
 		}
 
@@ -777,6 +789,7 @@ namespace Luau.API.Types {
 		/// </summary>
 		public struct TableNextEnumerator : IEnumerator<(object key, object? value)> {
 
+			/// <inheritdoc/>
 			public readonly (object key, object? value) Current => _current;
 			readonly object IEnumerator.Current => _current;
 
@@ -794,6 +807,7 @@ namespace Luau.API.Types {
 				_state.IncreaseRefCount();
 			}
 
+			/// <inheritdoc/>
 			public bool MoveNext() {
 				ObjectDisposedException.ThrowIf(_table._state != _state, this);
 				_state.EnterLock();
@@ -814,8 +828,8 @@ namespace Luau.API.Types {
 
 					if (_state.Next(-2)) {
 						// Key and value were pushed onto the stack.
-						int keyIdx = _state.ToAbsStackIndex(-2);
-						int valueIdx = _state.ToAbsStackIndex(-1);
+						int keyIdx = _state.AbsoluteIndex(-2);
+						int valueIdx = _state.AbsoluteIndex(-1);
 						_current = (
 							_state.ToAny(keyIdx)!,
 							_state.ToAny(valueIdx)
@@ -843,10 +857,12 @@ namespace Luau.API.Types {
 				}
 			}
 
+			/// <inheritdoc/>
 			public void Reset() {
 				throw new NotSupportedException();
 			}
 
+			/// <inheritdoc/>
 			public readonly void Dispose() {
 				_state.Unref(_luauRefOfCurrent);
 				_state.DecrementRefCount();

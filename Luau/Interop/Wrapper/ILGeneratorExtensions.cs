@@ -22,7 +22,6 @@ namespace Luau.Interop.Wrapper {
 		/// is not relevant to the caller. These variables are unique by type then by name, so reusing the same name will try to recycle an existing
 		/// variable if the same name and type combination already exist.
 		/// </summary>
-		/// <typeparam name="T"></typeparam>
 		/// <param name="this">The <see cref="ILGenerator"/> that the local variable belongs to.</param>
 		/// <param name="type">The type of the local variable.</param>
 		/// <param name="name">A unique name for the local variable. Note that this name is also used for debugging information.</param>
@@ -55,6 +54,7 @@ namespace Luau.Interop.Wrapper {
 		/// <summary>
 		/// The same as <see cref="ILGenerator.DeclareLocal(Type)"/> and <see cref="LocalBuilder.SetLocalSymInfo(string)"/>.
 		/// </summary>
+		/// <param name="this"></param>
 		/// <param name="type">The type of data that the local variable stores.</param>
 		/// <param name="name">The name of the local variable as saved in debug info.</param>
 		/// <param name="pinned">If true, the local variable is pinned. This is what is done when a <see langword="fixed"/> statement is used.</param>
@@ -75,7 +75,7 @@ namespace Luau.Interop.Wrapper {
 		}
 
 		/// <summary>
-		/// Depending on the state of the exception stack (see <see cref="PushAutoExceptionBlock(ILGenerator)"/>), this emits either
+		/// Depending on the state of the exception stack (see <see cref="PushAutoExceptionBlock"/>), this emits either
 		/// <see cref="OpCodes.Ret"/>, or <see cref="OpCodes.Stloc"/> followed by <see cref="OpCodes.Leave"/>.
 		/// </summary>
 		/// <param name="this"></param>
@@ -95,7 +95,6 @@ namespace Luau.Interop.Wrapper {
 		/// <para/>
 		/// The type parameter of this method indicates the return value.
 		/// </summary>
-		/// <typeparam name="T">The type of the "return value" that is set by <see cref="EmitAutoReturn"/>.</typeparam>
 		/// <param name="this"></param>
 		/// <param name="returnType">The "return type" for the exception block, used by <see cref="EmitAutoReturn"/>.</param>
 		public static void PushAutoExceptionBlock(this ILGenerator @this, Type returnType) {
@@ -152,7 +151,7 @@ namespace Luau.Interop.Wrapper {
 			public Dictionary<string, Dictionary<Type, LocalBuilder>> NamedLocals { get; } = [];
 
 			/// <summary>
-			/// The stack of exception blocks entered by <see cref="PushAutoExceptionBlock{T}(ILGenerator)"/>.
+			/// The stack of exception blocks entered by <see cref="PushAutoExceptionBlock"/>.
 			/// </summary>
 			public Stack<(Label, LocalBuilder)> ExceptionBlocks { get; } = [];
 

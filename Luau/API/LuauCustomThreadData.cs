@@ -15,25 +15,15 @@ namespace Luau.API {
 	public sealed class LuauCustomThreadData {
 
 		/// <summary>
-		/// The name of this thread.
+		/// The name of this thread or script. Note that this is used when debugging and should
+		/// typically not be tampered with after being set.
 		/// </summary>
 		public string Name { get; set; } = string.Empty;
-
-		/// <summary>
-		/// The script associated with this state, if one is associated with it.
-		/// </summary>
-		public LuauScript? Script { get; set; }
 
 		/// <summary>
 		/// Stores the string being printed.
 		/// </summary>
 		public StringBuilder PrintBuffer { get; } = new StringBuilder();
-
-		/// <summary>
-		/// The <see cref="Lock"/> used to prevent concurrent access to a specific state.
-		/// </summary>
-		[AllowNull]
-		internal Lock StateLock { get; private set; }
 
 		/// <summary>
 		/// The amount of things that hold a reference to a <see cref="LuauState"/>.
@@ -46,9 +36,50 @@ namespace Luau.API {
 		public LuauState? Parent { get; init; }
 
 		/// <summary>
+		/// The <see cref="Lock"/> used to prevent concurrent access to a specific state.
+		/// </summary>
+		[AllowNull]
+		internal Lock StateLock { get; private set; }
+
+		/// <summary>
 		/// The actual storage for <see cref="StoreCustomData(string, string, object?)"/>
 		/// </summary>
 		private readonly Dictionary<string, Dictionary<string, object>> _customData = [];
+
+		/// <summary>
+		/// Should only ever be used if one codebase has access to Luau. This is the same as <see cref="GetCustomData(string, string)"/> and
+		/// <see cref="StoreCustomData(string, string, object?)"/>, but as a property, which allows faster access.
+		/// </summary>
+		public object? CustomDataCore { get; set; }
+
+		/// <summary>
+		/// If this state is owned by a script, this is the script.
+		/// <para/>
+		/// To prevent bugs, this cannot be changed once set to a non-null value (namely, this prevents an error that will occur when
+		/// attempting to clear the script so that the <see cref="LuauScript(LuauState)"/> constructor can be used, wherein the old
+		/// script will still have control over the reference to the state, and thus destroying that script would destroy the state
+		/// out from under whatever script you set this to. No, your idea to try this to hack your own script type onto an existing
+		/// script won't work. If this is blocking your progress, consider filing an issue).
+		/// </summary>
+		/// <remarks>
+		/// This is a weak reference because it would otherwise cause the the <see cref="LuauScript"/> to never be garbage collected.
+		/// The <see cref="LuauScript"/> holds a reference to the <see cref="LuauState"/>, which allocates a <see cref="GCHandle"/> 
+		/// to <see cref="LuauCustomThreadData"/>, which has this reference. Because the <see cref="GCHandle"/> is allocated to hold
+		/// a persistent reference in unmanaged code, the entire cycle is considered "in use". As such, abandoning the script will 
+		/// leak it, since it won't be garbage collected. Making this weak resolves that problem.
+		/// </remarks>
+		public LuauScript? Script {
+			get {
+				_ = _script.TryGetTarget(out LuauScript? script);
+				return script;
+			}
+			set {
+				if (_script.TryGetTarget(out _)) throw new InvalidOperationException("Cannot assign a script to a state when it already has a script.");
+				_script.SetTarget(value);
+			}
+		}
+
+		private readonly WeakReference<LuauScript?> _script = new WeakReference<LuauScript?>(null);
 
 		/// <summary>
 		/// Stores custom data in this <see cref="LuauCustomThreadData"/>. It can be accessed from any <see cref="LuauState"/>

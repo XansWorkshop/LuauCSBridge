@@ -354,17 +354,17 @@ namespace Luau.Interop.Wrapper {
 		private static readonly MethodInfo LUAU_STATE_INSERT;
 
 		/// <summary>
-		/// A reference to the <see cref="LuauState.Replace(int)/> method.
+		/// A reference to the <see cref="LuauState.Replace"/> method.
 		/// </summary>
 		private static readonly MethodInfo LUAU_STATE_REPLACE;
 
 		/// <summary>
-		/// A reference to the <see cref="LuauState.Remove(int)/> method.
+		/// A reference to the <see cref="LuauState.Remove"/> method.
 		/// </summary>
 		private static readonly MethodInfo LUAU_STATE_REMOVE;
 
 		/// <summary>
-		/// A reference to the <see cref="LuauState.Dispose()"/> method.
+		/// A reference to the <see cref="LuauState.DisposeExtern"/> method.
 		/// </summary>
 		private static readonly MethodInfo LUAU_STATE_DISPOSE;
 
@@ -389,7 +389,7 @@ namespace Luau.Interop.Wrapper {
 		private static readonly MethodInfo LUAU_STATE_GET_METATABLE_FIELD;
 
 		/// <summary>
-		/// A reference to the <see cref="LuauState.PushClassMetatableForType"/> method.
+		/// A reference to the <see cref="LuauState.PushClassMetatableForType(int)"/> method.
 		/// </summary>
 		private static readonly MethodInfo LUAU_STATE_PUSH_CLASS_METATABLE_FOR_TYPE;
 
@@ -504,7 +504,7 @@ namespace Luau.Interop.Wrapper {
 
 #if ENABLE_GODOT_STRINGNAME
 		/// <summary>
-		/// A reference to the <see cref="StringName.ToString()"/> method.
+		/// A reference to the <see cref="Godot.StringName.ToString()"/> method.
 		/// </summary>
 		private static readonly MethodInfo STRINGNAME_TO_STRING;
 #endif
@@ -637,7 +637,7 @@ namespace Luau.Interop.Wrapper {
 		#endregion
 
 		static MethodCallAdapter() {
-			CTOR_LUAU_STATE = typeof(LuauState).GetConstructor(BindingFlags.Instance | BindingFlags.NonPublic, LUAU_STATE_CTOR_TYPE_ARRAY)!;
+			CTOR_LUAU_STATE = typeof(LuauState).GetConstructor(BindingFlags.Instance | BindingFlags.Public, LUAU_STATE_CTOR_TYPE_ARRAY)!;
 #if ENABLE_GODOT_STRINGNAME
 			CTOR_STRINGNAME_FROM_STRING = typeof(Godot.StringName).GetConstructor(BindingFlags.Instance | BindingFlags.Public, [typeof(string)])!;
 #endif
@@ -683,7 +683,7 @@ namespace Luau.Interop.Wrapper {
 			LUAU_STATE_RAW_GET_FIELD = typeof(LuauState).GetMethod(nameof(LuauState.RawGetField), [typeof(int), typeof(string)])!;
 			LUAU_STATE_GET_FIELD = typeof(LuauState).GetMethod(nameof(LuauState.GetField), [typeof(int), typeof(string)])!;
 
-			LUAU_STATE_PUSH_CLASS_METATABLE_FOR_TYPE = typeof(LuauState).GetMethod(nameof(LuauState.PushClassMetatableForType))!;
+			LUAU_STATE_PUSH_CLASS_METATABLE_FOR_TYPE = typeof(LuauState).GetMethod(nameof(LuauState.PushClassMetatableForType), BindingFlags.Public | BindingFlags.Instance, [typeof(int)])!;
 			LUAU_STATE_GET_CLASS_VALUE_TYPE = typeof(LuauState).GetMethod(nameof(LuauState.GetClassValueType))!;
 			LUAU_STATE_GET_MATCHING_CLASS_VALUE_TYPE = typeof(LuauState).GetMethod(nameof(LuauState.GetMatchingClassValueType))!;
 
@@ -724,8 +724,8 @@ namespace Luau.Interop.Wrapper {
 			LUAU_STATE_REMOVE = typeof(LuauState).GetMethod(nameof(LuauState.Remove))!;
 			LUAU_STATE_DISPOSE = typeof(LuauState).GetMethod("DisposeExtern", BindingFlags.Instance | BindingFlags.NonPublic)!;
 
-			LUAU_STATE_ENTER_LOCK = typeof(LuauState).GetMethod(nameof(LuauState.EnterLock), BindingFlags.Instance | BindingFlags.NonPublic)!;
-			LUAU_STATE_EXIT_LOCK = typeof(LuauState).GetMethod(nameof(LuauState.ExitLock), BindingFlags.Instance | BindingFlags.NonPublic)!;
+			LUAU_STATE_ENTER_LOCK = typeof(LuauState).GetMethod(nameof(LuauState.EnterLock), BindingFlags.Instance | BindingFlags.Public)!;
+			LUAU_STATE_EXIT_LOCK = typeof(LuauState).GetMethod(nameof(LuauState.ExitLock), BindingFlags.Instance | BindingFlags.Public)!;
 
 			LUAU_REF = typeof(LuauState).GetMethod(nameof(LuauState.Ref))!;
 
@@ -813,6 +813,7 @@ namespace Luau.Interop.Wrapper {
 		/// into a C function, which can be used to build a metatable. The returned list has the names of the metatable field,
 		/// and the corresponding C function.
 		/// </summary>
+		/// <param name="type">The type to search.</param>
 		/// <param name="members"></param>
 		internal static List<(string, AdaptedMethod)> GetAllMembers(Type type, MetatableBuilder.WrappedMembersCache members) {
 			try {
@@ -850,7 +851,7 @@ namespace Luau.Interop.Wrapper {
 						returnValues.Add((function!.PrettyName, function));
 					}
 				}
-				foreach (KeyValuePair<string, AdaptedMethod> binding in GenerateMetamethodsAndUtils(members.Type, members.Properties, members.Methods, ref hasILError)) {
+				foreach (KeyValuePair<string, AdaptedMethod> binding in GenerateMetamethodsAndUtils(members.Type, members.Properties, ref hasILError)) {
 					if (hasILError) throw new InvalidProgramException($"Metamethod for {members.Type} failed to translate due to malformed IL.");
 					AddToIndexedLookup(binding.Value);
 					returnValues.Add((binding.Key, binding.Value));
@@ -901,7 +902,7 @@ namespace Luau.Interop.Wrapper {
 		/// <summary>
 		/// Resolves the translation layer function for the provided <paramref name="method"/>, or raises <see cref="KeyNotFoundException"/>.
 		/// </summary>
-		/// <param name="callback"></param>
+		/// <param name="method"></param>
 		/// <returns></returns>
 		internal static LuauCFunction GetCFunction(MethodBase method) {
 			return MDTOKEN_LOOKUP[method.MetadataToken].Adapter;
@@ -921,7 +922,7 @@ namespace Luau.Interop.Wrapper {
 		/// Resolves the translation layer function for the provided <paramref name="method"/>, or raises <see cref="KeyNotFoundException"/>,
 		/// and returns its plain English name.
 		/// </summary>
-		/// <param name="callback"></param>
+		/// <param name="method"></param>
 		/// <returns></returns>
 		internal static string GetPrettyName(MethodBase method) {
 			return MDTOKEN_LOOKUP[method.MetadataToken].PrettyName;
@@ -951,6 +952,7 @@ namespace Luau.Interop.Wrapper {
 		/// </summary>
 		/// <param name="method">The method to wrap.</param>
 		/// <param name="hasILError">Will be set to true if compilation fails.</param>
+		/// <param name="cache">The cache of known methods.</param>
 		/// <returns></returns>
 		private static AdaptedMethod? GenerateAdapter(MethodInfo method, ref bool hasILError, ConcurrentDictionary<int, AdaptedMethod> cache) {
 			return GeneratorImplementations.GenerateClassMethodAdapter(method, ref _nextAllocatedMethodIndex, ref hasILError, cache);
@@ -965,6 +967,7 @@ namespace Luau.Interop.Wrapper {
 		/// </summary>
 		/// <param name="constructor">The constructor to wrap.</param>
 		/// <param name="hasILError">Will be set to true if compilation fails.</param>
+		/// <param name="cache">The cache of known methods.</param>
 		/// <returns></returns>
 		private static AdaptedMethod? GenerateAdapter(ConstructorInfo constructor, ref bool hasILError, ConcurrentDictionary<int, AdaptedMethod> cache) {
 			return GeneratorImplementations.GenerateClassConstructorAdapter(constructor, ref _nextAllocatedMethodIndex, ref hasILError, cache);
@@ -981,10 +984,9 @@ namespace Luau.Interop.Wrapper {
 		/// </summary>
 		/// <param name="type">The type to generate the indexer for.</param>
 		/// <param name="properties">Only required if the type is <em>not</em> an enum type. Stores the properties as acquired by <see cref="MetatableBuilder"/>.</param>
-		/// <param name="methods">Only required if the type is <em>not</em> an enum type. Stores the methods as acquired by <see cref="MetatableBuilder"/>.</param>
 		/// <param name="hasILError">Will be set to true if compilation fails.</param>
 		/// <returns></returns>
-		private static OrderedDictionary<string, AdaptedMethod> GenerateMetamethodsAndUtils(Type type, ImmutableArray<MetatableBuilder.PropertyBinding> properties, ImmutableArray<MetatableBuilder.MethodBinding> methods, ref bool hasILError) {
+		private static OrderedDictionary<string, AdaptedMethod> GenerateMetamethodsAndUtils(Type type, ImmutableArray<MetatableBuilder.PropertyBinding> properties, ref bool hasILError) {
 			if (type.IsEnum) {
 				return GeneratorImplementations.GenerateEnumMethods(type, ref _nextAllocatedMethodIndex, ref hasILError);
 			} else {
@@ -1010,7 +1012,7 @@ namespace Luau.Interop.Wrapper {
 				*/
 
 				OrderedDictionary<string, AdaptedMethod> result = [];
-				(AdaptedMethod? index, AdaptedMethod? newindex, AdaptedMethod? tostring, AdaptedMethod? iter) = GeneratorImplementations.GenerateIndexersAndIterator(type, enumerableType, properties, methods, ref _nextAllocatedMethodIndex, ref hasILError);
+				(AdaptedMethod? index, AdaptedMethod? newindex, AdaptedMethod? tostring, AdaptedMethod? iter) = GeneratorImplementations.GenerateIndexersAndIterator(type, enumerableType, properties, ref _nextAllocatedMethodIndex, ref hasILError);
 				if (index != null) result["__index"] = index;
 				if (newindex != null) result["__newindex"] = newindex;
 				if (tostring != null) result["__tostring"] = tostring;

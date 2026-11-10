@@ -58,7 +58,7 @@ namespace Luau.Native {
 	}
 
 	/// <summary>
-	/// Used in <see cref="UserdataHandle.Type"/>, this indicates how the userdata is stored.
+	/// Used in <see cref="UserdataHandle.type"/>, this indicates how the userdata is stored.
 	/// </summary>
 	internal enum UserdataType : int {
 

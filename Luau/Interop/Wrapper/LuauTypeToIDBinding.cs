@@ -38,6 +38,10 @@ namespace Luau.Interop.Wrapper {
 
 		private static readonly MethodInfo IS_REFERENCE_OR_CONTAINS_REFERENCES = typeof(RuntimeHelpers).GetMethod(nameof(RuntimeHelpers.IsReferenceOrContainsReferences))!;
 
+		/// <summary>
+		/// Exposes the internal type to ID map.
+		/// </summary>
+		/// <returns></returns>
 		public static FrozenDictionary<Type, int> Expose() => TYPE_TO_ID;
 
 		/// <summary>

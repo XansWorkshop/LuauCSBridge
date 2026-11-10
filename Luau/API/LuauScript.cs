@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.Formats.Tar;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Xml.Linq;
 
@@ -14,47 +16,55 @@ namespace Luau.API {
 	/// This also implements additional tracking 
 	/// </summary>
 	[ExposeToLuau]
-	public sealed class LuauScript : IDisposable {
+	public class LuauScript : IDisposable {
 
-		private readonly LuauState _state;
+		/// <summary>
+		/// This is the backing field for <see cref="State"/>.
+		/// </summary>
+		protected readonly LuauState state;
 
 		/// <summary>
 		/// Exposes the underlying state.
 		/// </summary>
-		public LuauState State => _state;
+		public LuauState State => state;
+
+		/// <summary>
+		/// Returns <see langword="true"/> if the underlying state of this script has not been closed
+		/// via disposal.
+		/// </summary>
+		public bool IsLive => State.IsLive;
 
 		/// <summary>
 		/// The name of this script, which is usually its file name.
 		/// </summary>
 		[LuauProperty]
-		public string Name => _state.GetThreadData().Name;
+		public virtual string Name => state.GetThreadData().Name;
 
 		/// <summary>
-		/// This event is fired when a new <see cref="LuauScript"/> is created, and can be used to modify the globals
-		/// of the script.
+		/// The path to this script, if it is reprented by a file or other resource. This is used by the default
+		/// <c>require</c> implementation when possible.
 		/// </summary>
-		public static event ModifyStateDelegate? OnSettingUpGlobals;
+		public virtual string? Path { get; }
 
 		/// <summary>
-		/// If <see langword="true"/>, expose a <c>script</c> variable into all <see cref="LuauState"/>s made via this class.
-		/// This is done after <see cref="OnSettingUpGlobals"/>, so if anything there tried to add <c>script</c>, this will
-		/// override it.
+		/// Create a new <see cref="LuauScript"/> from a file.
 		/// </summary>
-		/// <value>
-		/// <see langword="true"/>
-		/// </value>
-		public static bool ExposeScript { get; set; } = true;
+		/// <param name="file">The file containing the source code.</param>
+		/// <param name="options">Optional parameters which configure how the compiler works. Not generally recommended; the defaults are sufficient for basically everything.</param>
+		public LuauScript(FileInfo file, LuauCompilerOptions? options = null) : this("@" + file.Name, File.ReadAllText(file.FullName), options) {
+			Path = file.FullName;
+		}
 
 		/// <summary>
 		/// Create a new <see cref="LuauScript"/> with a name and source code.
 		/// </summary>
 		/// <param name="name">The name of this source. Used to identify it in logs. This name can be prefixed, see <see cref="LuauState.Load(string, ReadOnlySpan{byte})"/></param>
 		/// <param name="sourceCode">The Luau source code to load.</param>
-		public LuauScript(string name, string sourceCode) {
-			LuauCompliance.NewObjectCallback?.Invoke(this);
+		/// <param name="options">Optional parameters which configure how the compiler works. Not generally recommended; the defaults are sufficient for basically everything.</param>
+		public LuauScript(string name, string sourceCode, LuauCompilerOptions? options = null) {
 			ArgumentException.ThrowIfNullOrWhiteSpace(name);
-			_state = new LuauState();
-			LuauCustomThreadData data = _state.GetThreadData();
+			state = new LuauState();
+			LuauCustomThreadData data = state.GetThreadData();
 			data.Script = this;
 
 			if (name.StartsWith('@') || name.StartsWith('=')) {
@@ -63,28 +73,56 @@ namespace Luau.API {
 				data.Name = name;
 			}
 
-			OnSettingUpGlobals?.Invoke(_state);
-			if (ExposeScript) {
-				_state.PushManaged(this, true);
-				_state.SetGlobal("script");
-			}
-			_state.CompileAndLoad(name, sourceCode.Trim());
+			SetupGlobals();
+			state.CompileAndLoad(name, sourceCode.Trim(), options);
 		}
 
 		/// <summary>
-		/// Create a new <see cref="LuauScript"/> by loading a <c>.luau</c> file from disk.
+		/// Wrap the provided <paramref name="existing"/> state in a script of this type.
+		/// This sets its <see cref="LuauCustomThreadData.Script"/> property and calls
+		/// <see cref="SetupGlobals"/>.
 		/// </summary>
-		/// <param name="path"></param>
-		/// <returns></returns>
-		public static LuauScript FromFile(string path) {
-			FileInfo file = new FileInfo(path);
-			string content = File.ReadAllText(file.FullName);
-			return new LuauScript("@" + file.Name, content);
+		/// <param name="existing">The existing <see cref="LuauState"/> to associate with.</param>
+		/// <param name="path">Sets <see cref="Path"/>, and is used for <see cref="Name"/>.</param>
+		public LuauScript(LuauState existing, string? path) {
+			ArgumentNullException.ThrowIfNull(existing);
+			LuauCustomThreadData data = existing.GetThreadData();
+
+			string name = "<no name>";
+			try {
+				name = System.IO.Path.GetFileName(path) ?? name;
+			} catch { }
+
+			state = existing;
+			data.Script = this;
+			data.Name = name;
+			SetupGlobals();
 		}
 
+		/// <summary>
+		/// This constructor is intended for inherited types which want their own construction behavior.
+		/// This sets up only <see cref="state"/> and sets <see cref="LuauCustomThreadData.Script"/>.
+		/// <para/>
+		/// Vitally, this does not compile/load any code, nor does this call <see cref="SetupGlobals"/>.
+		/// </summary>
+		protected LuauScript() {
+			state = new LuauState();
+			LuauCustomThreadData data = state.GetThreadData();
+			data.Script = this;
+		}
+
+		/// <nodoc/>
 		~LuauScript() {
-			LuauCompliance.DestructorInvokedCallback?.Invoke(this);
 			Dispose(false);
+		}
+
+		/// <summary>
+		/// Sets up the custom global variables added by this script instance. It is called by the constructor
+		/// before compiling and loading the script contents.
+		/// </summary>
+		protected virtual void SetupGlobals() {
+			state.PushManaged(this, true);
+			state.SetGlobal("script");
 		}
 
 		/// <summary>
@@ -92,21 +130,27 @@ namespace Luau.API {
 		/// </summary>
 		/// <exception cref="LuauStatusException">Something goes wrong during execution.</exception>
 		/// <returns></returns>
-		public LuauStatus Run() => _state.Resume();
+		public virtual LuauStatus Run() => state.Resume();
 
+		/// <summary>
+		/// Destroy this script and free its state.
+		/// </summary>
 		public void Dispose() {
 			GC.SuppressFinalize(this);
 			Dispose(true);
 		}
 
-		private void Dispose(bool disposing) {
-			((IDisposable)_state).Dispose();
+		/// <summary>
+		/// The implementation which disposes of this object.
+		/// </summary>
+		/// <param name="disposing"></param>
+		protected virtual void Dispose(bool disposing) {
+			((IDisposable)state).Dispose();
 		}
 
+		/// <inheritdoc/>
 		public override string ToString() {
-			return $"{nameof(LuauScript)}[Name={Name}]";
+			return $"{GetType().Name}[Name={Name}]";
 		}
-
-		public delegate void ModifyStateDelegate(LuauState state);
 	}
 }

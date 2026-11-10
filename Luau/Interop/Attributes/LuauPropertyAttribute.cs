@@ -6,6 +6,8 @@ using System.Text;
 
 using Godot;
 
+using Luau.Interop.Wrapper;
+
 namespace Luau.Interop.Attributes {
 	/// <summary>
 	/// <admonition type="danger">

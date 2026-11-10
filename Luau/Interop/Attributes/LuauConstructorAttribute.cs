@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Text;
 
+using Luau.Interop.Wrapper;
+
 namespace Luau.Interop.Attributes {
 
 	/// <summary>
