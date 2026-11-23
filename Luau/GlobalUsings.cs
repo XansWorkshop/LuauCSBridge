@@ -8,9 +8,9 @@ global using real_t = float;
 #endif
 
 #if USE_SAFE_ALTERNATIVES_FOR_ILVERIFY
-global using lua_State = nuint;
+global using PLuaState = nuint;
 #else
-global using unsafe lua_State = void*;
+global using unsafe PLuaState = void*;
 #endif
 
 #if GENERATE_DEBUGGING_ASSEMBLY

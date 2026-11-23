@@ -1,0 +1,1329 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Linq;
+using System.Linq.Expressions;
+using System.Numerics;
+using System.Reflection;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics;
+using System.Text;
+
+using Luau.API.Access;
+using Luau.API.Types;
+using Luau.Implementation.Wrapper;
+using Luau.Implementation.Wrapper.TypeManagement;
+using Luau.Native;
+
+namespace Luau.API {
+
+	/// <summary>
+	/// Additions to <see cref="LuauState"/> that add special, C#-specific functionality.
+	/// </summary>
+	unsafe partial class LuauState {
+
+		#region Luau => C#
+
+		/// <inheritdoc cref="TryToObject"/>
+		/// <remarks>
+		/// This variation of the method is intended for reading method parameters. As such this also uses a <see langword="ref"/> parameter
+		/// so that its existing value can be kept.
+		/// </remarks>
+		/// <param name="parameterName">The name of the parameter for the invalid type error.</param>
+		/// <param name="index">The index of the object to read on the Luau stack.</param>
+		/// <param name="result">The resulting object or value that was read.</param>
+		/// <param name="checkedArithmetic">If <see langword="true"/>, conversions to integer types are checked and will raise a Luau error.</param>
+		/// <returns></returns>
+		/// <exception cref="SEHException">Conversion failed due to a type mismatch.</exception>
+		public LuauType ToObjectOrLuauError<T>(string parameterName, int index, ref T? result, bool checkedArithmetic = true) {
+			try {
+				LuauType? type = TryToObject(index, out T? resultStorage, checkedArithmetic);
+				if (type == null) {
+					throw EError($"Invalid type for parameter '{parameterName}' (expected {typeof(T).Name}, got {RichTypeNameOf(index)}).");
+				}
+				result = resultStorage;
+				return type.Value;
+			} catch (OverflowException) {
+				throw EError($"Invalid value for parameter '{parameterName}' ({ToNumber(index):R} exceeds the limits of type {typeof(T)}).");
+			}
+		}
+
+		/// <summary>
+		/// Reads the value at the provided <paramref name="index"/> on the Luau stack as an object reference or struct.
+		/// This returns the <see cref="LuauType"/> of the value that was read, or <see langword="null"/> if the value could not be read
+		/// specifically due to a type mismatch (i.e. the value on the Luau stack could not be interpreted as an instance of <typeparamref name="T"/>,
+		/// or the type was userdata but it could not be cast into an instance of <typeparamref name="T"/>).
+		/// <para/>
+		/// In addition to managed objects and unmanaged memory stored as <c>userdata</c>, this also supports all primitive types
+		/// (<see cref="bool"/>, <see cref="sbyte"/>, <see cref="byte"/>, <see cref="short"/>, <see cref="ushort"/>, <see cref="int"/>, <see cref="uint"/>,
+		/// <see cref="long"/>, <see cref="ulong"/>, <see cref="ssize_t"/>, <see cref="size_t"/>, <see cref="char"/>, <see cref="float"/>, and <see cref="double"/>),
+		/// <see cref="byte"/>[], <see cref="Type"/>, <see cref="RuntimeTypeHandle"/>, Vector types (<see cref="Vector2"/>, <see cref="Vector3"/>, <see cref="Vector4"/>, 
+		/// <see cref="Vector128{T}"/> of <see cref="float"/>), <see cref="Quaternion"/>, <see cref="Plane"/>, <see cref="string"/>, <see cref="Godot.StringName"/>, 
+		/// <see cref="Half"/>, <see cref="decimal"/>, the intermediary types provided by this library (<see cref="StrongFunctionReference"/>, 
+		/// <see cref="StrongTableReference"/> (and <see cref="IEnumerable{T}"/> of <see cref="ReadOnlySpan{T}"/> of <see cref="object"/>, which it implements), 
+		/// <see cref="StrongUserdataReference"/>, <see cref="LuauState"/>, <see cref="EventHandle"/>, and <see cref="EventConnection"/>). 
+		/// <para/>
+		/// This also supports boxing values, including into <see cref="ValueType"/> and <see cref="Enum"/>, where applicable. When boxing, the "most default" type
+		/// will be used (<see cref="long"/> for integer, <see cref="double"/> for number, <see cref="Vector4"/> for vector. Type declaration userdatas will box into
+		/// <see cref="Type"/> if the type parameter is <see cref="object"/>, or <see cref="RuntimeTypeHandle"/> if the type parameter is <see cref="ValueType"/>. 
+		/// Note that numbers/integers stored in Luau cannot be <em>cast into and boxed</em> as <see cref="Enum"/> itself, as <see cref="Enum"/> requires a type 
+		/// to be attached to it to function. However, casting numbers/integers to enums with a concrete type <em>is</em> supported).
+		/// <para/>
+		/// The standard numeric types of Luau are <see cref="long"/> and <see cref="double"/>. These will never overflow, and are considered the "safe" options for
+		/// numeric conversions. For convenience, non-boxed enum types can be converted into integer values as well.
+		/// </summary>
+		/// <typeparam name="T"></typeparam>
+		/// <param name="index">The index of the object to read on the Luau stack.</param>
+		/// <param name="result">The resulting object or value that was read.</param>
+		/// <param name="checkedArithmetic">If <see langword="true"/>, conversions to integer types are checked and will raise <see cref="OverflowException"/>.</param>
+		/// <returns></returns>
+		/// <exception cref="OverflowException">If <paramref name="checkedArithmetic"/> is <see langword="true"/> and <typeparamref name="T"/> is an integer type that is unable to represent what is stored in Luau.</exception>
+		public LuauType? TryToObject<T>(int index, out T? result, bool checkedArithmetic = true) {
+			if (ValueTupleAccessor.IsValueTupleType(typeof(T))) throw new NotSupportedException($"ValueTuple types cannot be used in this method. Use {nameof(TryToManyObjects)}");
+
+			lock (_stateLock) {
+				// C#: The primitive types are Boolean, Byte, SByte, Int16, UInt16, Int32, UInt32, Int64, UInt64, IntPtr, UIntPtr, Char, Double, and Single.
+
+				LuauType storedType = TypeOf(index);
+				result = default;
+				if (storedType is LuauType.Nil or LuauType.None) {
+					return storedType;
+
+				} else if (storedType == LuauType.Boolean) {
+					if (typeof(T) == typeof(bool)) {
+						result = UnmanagedHacks.As<bool, T>(ToBoolean(index));
+						return storedType;
+					} else if (typeof(T) == typeof(object)) {
+						result = UnmanagedHacks.ObjectAs<T>(ToBoolean(index));
+						return storedType;
+					}
+
+				} else if (storedType == LuauType.String) {
+					if (typeof(T) == typeof(string) || typeof(T) == typeof(object)) {
+						result = UnmanagedHacks.ObjectAs<T>(ToString(index)!);
+						return storedType;
+#if ENABLE_GODOT_STRINGNAME
+					} else if (typeof(T) == typeof(Godot.StringName)) {
+						result = UnmanagedHacks.ObjectAs<T>(ToString(index)!);
+						return storedType;
+#endif
+					}
+
+				} else if (storedType is LuauType.Number or LuauType.Integer) {
+					if (typeof(T) == typeof(sbyte)) {
+						long realValue = ToInteger(index);
+						sbyte desiredValue;
+						if (checkedArithmetic) {
+							desiredValue = checked((sbyte)realValue);
+						} else {
+							desiredValue = unchecked((sbyte)realValue);
+						}
+						result = Unsafe.As<sbyte, T>(ref desiredValue);
+						return storedType;
+
+					} else if (typeof(T) == typeof(byte)) {
+						long realValue = ToInteger(index);
+						byte desiredValue;
+						if (checkedArithmetic) {
+							desiredValue = checked((byte)realValue);
+						} else {
+							desiredValue = unchecked((byte)realValue);
+						}
+						result = Unsafe.As<byte, T>(ref desiredValue);
+						return storedType;
+
+					} else if (typeof(T) == typeof(short)) {
+						long realValue = ToInteger(index);
+						short desiredValue;
+						if (checkedArithmetic) {
+							desiredValue = checked((short)realValue);
+						} else {
+							desiredValue = unchecked((short)realValue);
+						}
+						result = Unsafe.As<short, T>(ref desiredValue);
+						return storedType;
+
+					} else if (typeof(T) == typeof(ushort)) {
+						long realValue = ToInteger(index);
+						ushort desiredValue;
+						if (checkedArithmetic) {
+							desiredValue = checked((ushort)realValue);
+						} else {
+							desiredValue = unchecked((ushort)realValue);
+						}
+						result = Unsafe.As<ushort, T>(ref desiredValue);
+						return storedType;
+
+					} else if (typeof(T) == typeof(int)) {
+						long realValue = ToInteger(index);
+						int desiredValue;
+						if (checkedArithmetic) {
+							desiredValue = checked((int)realValue);
+						} else {
+							desiredValue = unchecked((int)realValue);
+						}
+						result = Unsafe.As<int, T>(ref desiredValue);
+						return storedType;
+
+					} else if (typeof(T) == typeof(uint)) {
+						long realValue = ToInteger(index);
+						uint desiredValue;
+						if (checkedArithmetic) {
+							desiredValue = checked((uint)realValue);
+						} else {
+							desiredValue = unchecked((uint)realValue);
+						}
+						result = Unsafe.As<uint, T>(ref desiredValue);
+						return storedType;
+
+					} else if (typeof(T) == typeof(long)) {
+						// Nothing special here.
+						result = UnmanagedHacks.As<long, T>(ToInteger(index));
+						return storedType;
+
+					} else if (typeof(T) == typeof(ulong)) {
+						long realValue = ToInteger(index);
+						ulong desiredValue;
+						if (checkedArithmetic) {
+							desiredValue = checked((ulong)realValue);
+						} else {
+							desiredValue = unchecked((ulong)realValue);
+						}
+						result = Unsafe.As<ulong, T>(ref desiredValue);
+						return storedType;
+
+					} else if (typeof(T) == typeof(ssize_t)) {
+						long realValue = ToInteger(index);
+						ssize_t desiredValue;
+						if (checkedArithmetic) {
+							desiredValue = checked((ssize_t)realValue);
+						} else {
+							desiredValue = unchecked((ssize_t)realValue);
+						}
+						result = Unsafe.As<ssize_t, T>(ref desiredValue);
+						return storedType;
+
+					} else if (typeof(T) == typeof(size_t)) {
+						long realValue = ToInteger(index);
+						size_t desiredValue;
+						if (checkedArithmetic) {
+							desiredValue = checked((size_t)realValue);
+						} else {
+							desiredValue = unchecked((size_t)realValue);
+						}
+						result = Unsafe.As<size_t, T>(ref desiredValue);
+						return storedType;
+
+					} else if (typeof(T) == typeof(Half)) {
+						result = UnmanagedHacks.As<Half, T>((Half)ToNumber(index));
+						return storedType;
+
+					} else if (typeof(T) == typeof(float)) {
+						result = UnmanagedHacks.As<float, T>((float)ToNumber(index));
+						return storedType;
+
+					} else if (typeof(T) == typeof(double)) {
+						result = UnmanagedHacks.As<double, T>(ToNumber(index));
+						return storedType;
+
+					} else if (typeof(T) == typeof(decimal)) {
+						if (storedType == LuauType.Integer) {
+							// If it's an integer, we should prefer that, since double cannot cleanly represent integers near the 64 bit limit.
+							result = UnmanagedHacks.As<decimal, T>(ToInteger(index));
+							return storedType;
+						} else {
+							result = UnmanagedHacks.As<decimal, T>((decimal)ToNumber(index));
+							return storedType;
+						}
+
+					} else if (typeof(T) == typeof(char)) {
+						long realValue = ToInteger(index);
+						char desiredValue;
+						if (checkedArithmetic) {
+							desiredValue = checked((char)realValue);
+						} else {
+							desiredValue = unchecked((char)realValue);
+						}
+						result = Unsafe.As<char, T>(ref desiredValue);
+						return storedType;
+
+					} else if (typeof(T).IsEnum) {
+						result = UnmanagedHacks.ObjectAs<T>(Enum.ToObject(typeof(T), ToInteger(index)));
+						return storedType;
+
+					} else if (typeof(T) == typeof(object) || typeof(T) == typeof(ValueType)) {
+						if (storedType == LuauType.Number) {
+							result = UnmanagedHacks.ObjectAs<T>(ToInteger(index));
+						} else {
+							result = UnmanagedHacks.ObjectAs<T>(ToNumber(index));
+						}
+						return storedType;
+					}
+
+				} else if (storedType == LuauType.Vector) {
+					if (typeof(T) == typeof(Vector4)) {
+						result = UnmanagedHacks.As<Vector4, T>(ToVector(index));
+						return storedType;
+
+					} else if (typeof(T) == typeof(Vector3)) {
+						Vector3 value = ToVector(index).AsVector3();
+						result = Unsafe.As<Vector3, T>(ref value);
+						return storedType;
+
+					} else if (typeof(T) == typeof(Vector2)) {
+						Vector2 value = ToVector(index).AsVector2();
+						result = Unsafe.As<Vector2, T>(ref value);
+						return storedType;
+
+					} else if (typeof(T) == typeof(Vector128<float>)) {
+						Vector128<float> value = ToVector(index).AsVector128();
+						result = Unsafe.As<Vector128<float>, T>(ref value);
+						return storedType;
+
+					} else if (typeof(T) == typeof(Quaternion)) {
+						Quaternion value = ToVector(index).AsQuaternion();
+						result = Unsafe.As<Quaternion, T>(ref value);
+						return storedType;
+
+					} else if (typeof(T) == typeof(Plane)) {
+						Plane value = ToVector(index).AsPlane();
+						result = Unsafe.As<Plane, T>(ref value);
+						return storedType;
+
+					} else if (typeof(T) == typeof(object) || typeof(T) == typeof(ValueType)) {
+						result = UnmanagedHacks.ObjectAs<T>(ToVector(index));
+						return storedType;
+					}
+
+				} else if (storedType == LuauType.Buffer) {
+					if (typeof(T) == typeof(byte[]) || typeof(T) == typeof(object)) {
+						result = UnmanagedHacks.ObjectAs<T>(ToBuffer(index));
+						return storedType;
+					}
+
+				} else if (storedType == LuauType.Table) {
+					if (typeof(T) == typeof(StrongTableReference) || typeof(T) == typeof(IEnumerable<ReadOnlySpan<object?>>) || typeof(T) == typeof(object)) {
+						result = UnmanagedHacks.ObjectAs<T>(new StrongTableReference(this, index));
+						return storedType;
+					}
+
+				} else if (storedType == LuauType.Function) {
+					if (typeof(T) == typeof(StrongFunctionReference) || typeof(T) == typeof(object)) {
+						StrongFunctionReference handle = new StrongFunctionReference(this, index);
+						result = (T)(object)handle;
+						return storedType;
+					}
+
+				} else if (storedType == LuauType.Userdata) {
+					if (typeof(T) == typeof(StrongUserdataReference)) {
+						StrongUserdataReference handle = new StrongUserdataReference(this, index);
+						result = (T)(object)handle;
+						return storedType;
+					}
+
+					int tag = GetUserdataTag(index);
+					if (ObjLen(index) == sizeof(UserdataHandle)) {
+						if (tag == LuauTypeStorage.USERDATA_TAG_CSHARP_INSTANCE) {
+							UserdataHandle* udHandle = (UserdataHandle*)ToUserdata(index);
+							UserdataType type = udHandle->type;
+
+							if (type == UserdataType.GCHandle) {
+								GCHandle gcHandle = GCHandle.FromIntPtr(udHandle->value);
+								if (gcHandle.IsAllocated && gcHandle.Target is T instance) {
+									result = instance;
+									return storedType;
+								} else if (!gcHandle.IsAllocated) {
+									Debugger.Break();
+								}
+
+							} else {
+#pragma warning disable CS8500
+								bool wantsBox = RuntimeHelpers.IsReferenceOrContainsReferences<T>();
+								// Use this condition to also check if the type is actually unmanaged.
+								// If T is managed, it's impossible for it to be stored in a (Tiny)UnmanagedMemory handle.
+								// The only exception to this is if T is object, ValueType, or Enum. In such a case, we must box the value first.
+
+								Type? csType = Type.GetTypeFromHandle(RuntimeTypeHandle.FromIntPtr(udHandle->typeHandle));
+								if (csType != null) {
+									int sizeStored = UnmanagedHacks.SizeOf(csType);
+									if (wantsBox) {
+										// If we want it boxed, we can't rely on the size of T to sanity check.
+										if (typeof(T) == typeof(Enum) || typeof(T) == typeof(ValueType) || typeof(T) == typeof(object)) {
+											if (csType.IsEnum) {
+												// Enum.ToObject will box it for us, and it accepts any integer, even if it's not the enum's underlying type.
+												// Also, Enum can be cast to ValueType, which can be cast to object. So this always works.
+												result = (T)Enum.ToObject(csType, (ulong)udHandle->value);
+												return storedType;
+											} else if (typeof(T) != typeof(Enum)) {
+												// In this case, we have a struct. We can represent it as object or ValueType, but not as Enum.
+												void* srcAddress = type == UserdataType.TinyUnmanagedMemory ? &udHandle->value : udHandle->valuePtr;
+												ReadOnlySpan<byte> safeView = new ReadOnlySpan<byte>(srcAddress, sizeStored);
+												result = (T)UnmanagedHacks.Read(csType, safeView);
+												return storedType;
+											}
+										}
+										// Other types can't be supported here.
+									} else {
+										// If we are doing pointer resolution we need to compare the sizes of the values.
+										int sizeT = sizeof(T);
+										if (sizeStored == sizeT) {
+											void* srcAddress = type == UserdataType.TinyUnmanagedMemory ? &udHandle->value : udHandle->valuePtr;
+											result = *(T*)srcAddress;
+											return storedType;
+										}
+									}
+								}
+#pragma warning restore CS8500
+							}
+						} else if (tag == LuauTypeStorage.USERDATA_TAG_CSHARP_TYPE_DECLARATION) {
+							UserdataHandle* udHandle = (UserdataHandle*)ToUserdata(index);
+							UserdataType type = udHandle->type;
+							if (type == UserdataType.GCHandle) {
+								GCHandle gcHandle = GCHandle.FromIntPtr(udHandle->value);
+								if (gcHandle.IsAllocated && gcHandle.Target is Type referencedType) {
+									if (typeof(T) == typeof(object) || typeof(T).IsAssignableTo(typeof(Type))) {
+										result = UnmanagedHacks.ObjectAs<T>(referencedType);
+										return storedType;
+									} else if (typeof(T) == typeof(RuntimeTypeHandle)) {
+										result = UnmanagedHacks.As<RuntimeTypeHandle, T>(referencedType.TypeHandle);
+										return storedType;
+									}
+								} else {
+									Debugger.Break();
+								}
+							} else {
+								Debugger.Break();
+							}
+						}
+					}
+
+				} else if (storedType == LuauType.LightUserdata) {
+					if (typeof(T) == typeof(StrongUserdataReference)) {
+						StrongUserdataReference handle = new StrongUserdataReference(this, index);
+						result = (T)(object)handle;
+						return storedType;
+					}
+				}
+				return null;
+			}
+		}
+
+		/// <summary>
+		/// Parses the objects from <paramref name="startIndex"/>, counting up, from the Luau stack and packs them into the provided <typeparamref name="TValueTuple"/>,
+		/// a <see cref="ValueTuple"/>-related type of any size. The number of indices read from the stack is determined by the total number of values stored in
+		/// this struct. If the tuple is larger than the size of the stack, or a value cannot be parsed as the desired type, the affected values will be filled 
+		/// with <see langword="default"/> unless <paramref name="requireTotalSuccess"/> is <see langword="true"/>.
+		/// </summary>
+		/// <typeparam name="TValueTuple"></typeparam>
+		/// <param name="startIndex">The first stack index, inclusively, that will be read into the <paramref name="result"/>. Subsequent values are read upwards from here.</param>
+		/// <param name="result">The resulting extracted value.</param>
+		/// <param name="requireTotalSuccess">If <see langword="true"/>, all type conversions must be successful to return a successful result.</param>
+		/// <param name="checkedArithmetic">If <see langword="true"/>, conversions to integer types are checked and will raise <see cref="OverflowException"/>.</param>
+		public bool TryToManyObjects<TValueTuple>(int startIndex, out TValueTuple result, bool requireTotalSuccess = false, bool checkedArithmetic = true) {
+			if (!ValueTupleAccessor.IsValueTupleType(typeof(TValueTuple))) {
+				throw new ArgumentException("The provided type parameter must be a ValueTuple type.");
+			}
+			if (IsPseudoIndex(startIndex)) {
+				throw new ArgumentException("The start index must be an absolute or relative stack index, and cannot be a pseudo-index or upvalue.", nameof(startIndex));
+			}
+			lock (_stateLock) {
+				startIndex = AbsoluteIndex(startIndex);
+				result = default!;
+
+				Type[] desiredTypes = ValueTupleAccessor.GetValueTupleTypes(typeof(TValueTuple)).ToArray();
+				int endIndex = startIndex + (desiredTypes.Length - 1);
+				if (GetTop() < endIndex && requireTotalSuccess) return false;
+
+				object?[] values = new object?[desiredTypes.Length];
+				for (int typeIndex = 0; typeIndex < desiredTypes.Length; typeIndex++) {
+					int stackIndex = typeIndex + startIndex;
+					LuauType? readType = TryToObject(desiredTypes[typeIndex], stackIndex, out object? value, checkedArithmetic);
+					if (readType == null && requireTotalSuccess) {
+						result = default!;
+						return false;
+					}
+					values[typeIndex] = value;
+				}
+
+				result = UnmanagedHacks.As<object, TValueTuple>(ValueTupleAccessor.MakeValueTuple(typeof(TValueTuple), values));
+				return true;
+			}
+		}
+
+		/// <inheritdoc cref="TryToObject{T}"/>
+		/// <param name="type">The type to convert to.</param>
+		/// <param name="index">The index of the object to read on the Luau stack.</param>
+		/// <param name="result">The resulting object that was read.</param>
+		/// <param name="checkedArithmetic">If <see langword="true"/>, conversions to integer types are checked and will raise <see cref="OverflowException"/>.</param>
+		public LuauType? TryToObject(Type type, int index, out object? result, bool checkedArithmetic = true) {
+			if (ValueTupleAccessor.IsValueTupleType(type)) throw new NotSupportedException($"ValueTuple types cannot be used in this method. Use {nameof(TryToManyObjects)}");
+
+			lock (_stateLock) {
+				// C#: The primitive types are Boolean, Byte, SByte, Int16, UInt16, Int32, UInt32, Int64, UInt64, IntPtr, UIntPtr, Char, Double, and Single.
+
+				LuauType storedType = TypeOf(index);
+				result = default;
+				if (storedType is LuauType.Nil or LuauType.None) {
+					return storedType;
+
+				} else if (storedType == LuauType.Boolean) {
+					if (type == typeof(bool) || type == typeof(object)) {
+						result = ToBoolean(index);
+						return storedType;
+					}
+
+				} else if (storedType == LuauType.String) {
+					if (type == typeof(string) || type == typeof(object)) {
+						result = ToString(index)!;
+						return storedType;
+#if ENABLE_GODOT_STRINGNAME
+					} else if (type == typeof(Godot.StringName)) {
+						result = (Godot.StringName)ToString(index)!;
+						return storedType;
+#endif
+					}
+
+				} else if (storedType is LuauType.Number or LuauType.Integer) {
+					if (type == typeof(sbyte)) {
+						long realValue = ToInteger(index);
+						sbyte desiredValue;
+						if (checkedArithmetic) {
+							desiredValue = checked((sbyte)realValue);
+						} else {
+							desiredValue = unchecked((sbyte)realValue);
+						}
+						result = desiredValue;
+						return storedType;
+
+					} else if (type == typeof(byte)) {
+						long realValue = ToInteger(index);
+						byte desiredValue;
+						if (checkedArithmetic) {
+							desiredValue = checked((byte)realValue);
+						} else {
+							desiredValue = unchecked((byte)realValue);
+						}
+						result = desiredValue;
+						return storedType;
+
+					} else if (type == typeof(short)) {
+						long realValue = ToInteger(index);
+						short desiredValue;
+						if (checkedArithmetic) {
+							desiredValue = checked((short)realValue);
+						} else {
+							desiredValue = unchecked((short)realValue);
+						}
+						result = desiredValue;
+						return storedType;
+
+					} else if (type == typeof(ushort)) {
+						long realValue = ToInteger(index);
+						ushort desiredValue;
+						if (checkedArithmetic) {
+							desiredValue = checked((ushort)realValue);
+						} else {
+							desiredValue = unchecked((ushort)realValue);
+						}
+						result = desiredValue;
+						return storedType;
+
+					} else if (type == typeof(int)) {
+						long realValue = ToInteger(index);
+						int desiredValue;
+						if (checkedArithmetic) {
+							desiredValue = checked((int)realValue);
+						} else {
+							desiredValue = unchecked((int)realValue);
+						}
+						result = desiredValue;
+						return storedType;
+
+					} else if (type == typeof(uint)) {
+						long realValue = ToInteger(index);
+						uint desiredValue;
+						if (checkedArithmetic) {
+							desiredValue = checked((uint)realValue);
+						} else {
+							desiredValue = unchecked((uint)realValue);
+						}
+						result = desiredValue;
+						return storedType;
+
+					} else if (type == typeof(long)) {
+						// Nothing special here.
+						result = ToInteger(index);
+						return storedType;
+
+					} else if (type == typeof(ulong)) {
+						long realValue = ToInteger(index);
+						ulong desiredValue;
+						if (checkedArithmetic) {
+							desiredValue = checked((ulong)realValue);
+						} else {
+							desiredValue = unchecked((ulong)realValue);
+						}
+						result = desiredValue;
+						return storedType;
+
+					} else if (type == typeof(ssize_t)) {
+						long realValue = ToInteger(index);
+						ssize_t desiredValue;
+						if (checkedArithmetic) {
+							desiredValue = checked((ssize_t)realValue);
+						} else {
+							desiredValue = unchecked((ssize_t)realValue);
+						}
+						result = desiredValue;
+						return storedType;
+
+					} else if (type == typeof(size_t)) {
+						long realValue = ToInteger(index);
+						size_t desiredValue;
+						if (checkedArithmetic) {
+							desiredValue = checked((size_t)realValue);
+						} else {
+							desiredValue = unchecked((size_t)realValue);
+						}
+						result = desiredValue;
+						return storedType;
+
+					} else if (type == typeof(Half)) {
+						result = (Half)ToNumber(index);
+						return storedType;
+
+					} else if (type == typeof(float)) {
+						result = (float)ToNumber(index);
+						return storedType;
+
+					} else if (type == typeof(double)) {
+						result = ToNumber(index);
+						return storedType;
+
+					} else if (type == typeof(decimal)) {
+						if (storedType == LuauType.Integer) {
+							// If it's an integer, we should prefer that, since double cannot cleanly represent integers near the 64 bit limit.
+							result = (decimal)ToInteger(index);
+							return storedType;
+						} else {
+							result = (decimal)ToNumber(index);
+							return storedType;
+						}
+
+					} else if (type == typeof(char)) {
+						long realValue = ToInteger(index);
+						char desiredValue;
+						if (checkedArithmetic) {
+							desiredValue = checked((char)realValue);
+						} else {
+							desiredValue = unchecked((char)realValue);
+						}
+						result = desiredValue;
+						return storedType;
+
+					} else if (type.IsEnum) {
+						result = Enum.ToObject(type, ToInteger(index));
+						return storedType;
+
+					} else if (type == typeof(object) || type == typeof(ValueType)) {
+						if (storedType == LuauType.Number) {
+							result = ToInteger(index);
+						} else {
+							result = ToNumber(index);
+						}
+						return storedType;
+					}
+
+				} else if (storedType == LuauType.Vector) {
+					if (type == typeof(Vector4)) {
+						result = ToVector(index);
+						return storedType;
+
+					} else if (type == typeof(Vector3)) {
+						result = ToVector(index).AsVector3();
+						return storedType;
+
+					} else if (type == typeof(Vector2)) {
+						result = ToVector(index).AsVector2();
+						return storedType;
+
+					} else if (type == typeof(Vector128<float>)) {
+						result = ToVector(index).AsVector128();
+						return storedType;
+
+					} else if (type == typeof(Quaternion)) {
+						result = ToVector(index).AsQuaternion();
+						return storedType;
+
+					} else if (type == typeof(Plane)) {
+						result = ToVector(index).AsPlane();
+						return storedType;
+
+					} else if (type == typeof(object) || type == typeof(ValueType)) {
+						result = ToVector(index);
+						return storedType;
+					}
+
+				} else if (storedType == LuauType.Buffer) {
+					if (type == typeof(byte[]) || type == typeof(object)) {
+						result = ToBuffer(index);
+						return storedType;
+					}
+
+				} else if (storedType == LuauType.Table) {
+					if (type == typeof(StrongTableReference) || type == typeof(IEnumerable<ReadOnlySpan<object?>>) || type == typeof(object)) {
+						result = new StrongTableReference(this, index);
+						return storedType;
+					}
+
+				} else if (storedType == LuauType.Function) {
+					if (type == typeof(StrongFunctionReference) || type == typeof(object)) {
+						result = new StrongFunctionReference(this, index);
+						return storedType;
+					}
+
+				} else if (storedType == LuauType.Userdata) {
+					if (type == typeof(StrongUserdataReference)) {
+						result = new StrongUserdataReference(this, index);
+						return storedType;
+					}
+
+					int tag = GetUserdataTag(index);
+					if (ObjLen(index) == sizeof(UserdataHandle)) {
+						if (tag == LuauTypeStorage.USERDATA_TAG_CSHARP_INSTANCE) {
+							UserdataHandle* udHandle = (UserdataHandle*)ToUserdata(index);
+							UserdataType udType = udHandle->type;
+
+							if (udType == UserdataType.GCHandle) {
+								GCHandle gcHandle = GCHandle.FromIntPtr(udHandle->value);
+								if (gcHandle.IsAllocated) {
+									result = gcHandle.Target;
+									return storedType;
+								} else {
+									Debugger.Break();
+								}
+
+							} else {
+								Type? csType = Type.GetTypeFromHandle(RuntimeTypeHandle.FromIntPtr(udHandle->typeHandle));
+								if (csType != null) {
+									int sizeStored = UnmanagedHacks.SizeOf(csType);
+									// If we want it boxed, we can't rely on the size of T to sanity check.
+									if (type == typeof(Enum) || type == typeof(ValueType) || type == typeof(object)) {
+										if (csType.IsEnum) {
+											// Enum.ToObject will box it for us, and it accepts any integer, even if it's not the enum's underlying type.
+											// Also, Enum can be cast to ValueType, which can be cast to object. So this always works.
+											result = Enum.ToObject(csType, (ulong)udHandle->value);
+											return storedType;
+										} else if (type != typeof(Enum)) {
+											// In this case, we have a struct. We can represent it as object or ValueType, but not as Enum.
+											void* srcAddress = udType == UserdataType.TinyUnmanagedMemory ? &udHandle->value : udHandle->valuePtr;
+											ReadOnlySpan<byte> safeView = new ReadOnlySpan<byte>(srcAddress, sizeStored);
+											result = UnmanagedHacks.Read(csType, safeView);
+											return storedType;
+										}
+									}
+									// Other types can't be supported here.
+								}
+							}
+						} else if (tag == LuauTypeStorage.USERDATA_TAG_CSHARP_TYPE_DECLARATION) {
+							UserdataHandle* udHandle = (UserdataHandle*)ToUserdata(index);
+							UserdataType udType = udHandle->type;
+							if (udType == UserdataType.GCHandle) {
+								GCHandle gcHandle = GCHandle.FromIntPtr(udHandle->value);
+								if (gcHandle.IsAllocated && gcHandle.Target is Type referencedType) {
+									if (type == typeof(object) || type.IsAssignableTo(typeof(Type))) {
+										result = referencedType;
+										return storedType;
+									} else if (type == typeof(RuntimeTypeHandle)) {
+										result = referencedType.TypeHandle;
+										return storedType;
+									}
+								} else {
+									Debugger.Break();
+								}
+							} else {
+								Debugger.Break();
+							}
+						}
+					}
+
+				} else if (storedType == LuauType.LightUserdata) {
+					if (type == typeof(StrongUserdataReference)) {
+						result = new StrongUserdataReference(this, index);
+						return storedType;
+					}
+				}
+				return null;
+			}
+		}
+
+		#endregion
+
+		#region C# => Luau
+
+		/// <summary>
+		/// Push a C# object, boxed struct, or value to the stack. If the <paramref name="instance"/> is <see langword="null"/>, this is the same as
+		/// <see cref="PushNil"/>. This has almost the same type support as <see cref="TryToObject"/>. It supports all primitive types, 
+		/// (<see cref="bool"/>, <see cref="sbyte"/>, <see cref="byte"/>, <see cref="short"/>, <see cref="ushort"/>, <see cref="int"/>, <see cref="uint"/>,
+		/// <see cref="long"/>, <see cref="ulong"/>, <see cref="ssize_t"/>, <see cref="size_t"/>, <see cref="char"/>, <see cref="float"/>, and <see cref="double"/>),
+		/// <see cref="byte"/>[], <see cref="Type"/>, <see cref="RuntimeTypeHandle"/>, Vector types (<see cref="Vector2"/>, <see cref="Vector3"/>, <see cref="Vector4"/>, 
+		/// <see cref="Vector128{T}"/> of <see cref="float"/>), <see cref="Quaternion"/>, <see cref="Plane"/>, <see cref="string"/>, <see cref="Godot.StringName"/>, 
+		/// <see cref="Half"/>, <see cref="decimal"/>, the intermediary types provided by this library (<see cref="StrongFunctionReference"/>, 
+		/// <see cref="StrongTableReference"/>, <see cref="StrongUserdataReference"/>, <see cref="LuauState"/>, <see cref="EventHandle"/>, and <see cref="EventConnection"/>). 
+		/// This also supports boxing values, including into <see cref="ValueType"/> and <see cref="Enum"/>.
+		/// <para/>
+		/// <strong>Notice:</strong> Pushing managed objects <strong>always allocates a new <see cref="GCHandle"/> for that object.</strong> A new userdata is allocated
+		/// every time. The exception to this is pushing <see cref="Type"/>, which pushes a light userdata instead (which is just a number).
+		/// </summary>
+		/// <param name="instance">The instance of an object to push.</param>
+		/// <param name="checkedArithmetic">If true, certain casts will be checked. In particular this affects <see cref="ulong"/> and <see cref="nuint"/> which will raise <see cref="OverflowException"/> if greater than <see cref="long.MaxValue"/></param>
+		/// <exception cref="OverflowException">If <paramref name="checkedArithmetic"/> is <see langword="true"/> and the input value is a <see cref="ulong"/> or <see cref="nuint"/> greater than <see cref="long.MaxValue"/>.</exception>
+		public void Push<T>(T? instance, bool checkedArithmetic = true) {
+			if (ValueTupleAccessor.IsValueTupleType(typeof(T))) throw new NotSupportedException($"ValueTuple types cannot be used in this method. Push each field manually in sequence.");
+
+			lock (_stateLock) {
+				if (instance is null) {
+					PushNil();
+					return;
+
+				} else if (instance is string str) {
+					PushString(str);
+					return;
+#if ENABLE_GODOT_STRINGNAME
+				} else if (instance is Godot.StringName strName) {
+					PushString(strName);
+					return;
+#endif
+				} else if (instance is sbyte s8) {
+					PushInteger(s8);
+					return;
+				} else if (instance is byte u8) {
+					PushInteger(u8);
+					return;
+				} else if (instance is short s16) {
+					PushInteger(s16);
+					return;
+				} else if (instance is ushort u16) {
+					PushInteger(u16);
+					return;
+				} else if (instance is int s32) {
+					PushInteger(s32);
+					return;
+				} else if (instance is uint u32) {
+					PushInteger(u32);
+					return;
+				} else if (instance is long s64) {
+					PushInteger(s64);
+					return;
+				} else if (instance is ulong u64) {
+					if (checkedArithmetic) {
+						PushInteger(checked((long)u64));
+					} else {
+						PushInteger(unchecked((long)u64));
+					}
+					return;
+
+				} else if (instance is ssize_t ssize) {
+					PushInteger(ssize);
+					return;
+
+				} else if (instance is size_t size) {
+					if (checkedArithmetic) {
+						PushInteger(checked((long)size));
+					} else {
+						PushInteger(unchecked((long)size));
+					}
+					return;
+
+				} else if (instance is Half f16) {
+					PushNumber((double)f16);
+					return;
+				} else if (instance is float f32) {
+					PushNumber(f32);
+					return;
+				} else if (instance is double f64) {
+					PushNumber(f64);
+					return;
+				} else if (instance is decimal m) {
+					if (decimal.IsInteger(m)) {
+						if (m >= long.MinValue && m <= long.MaxValue) {
+							PushInteger((long)m);
+							return;
+						}
+					}
+					PushNumber((double)m);
+					return;
+				} else if (instance is bool b) {
+					PushBoolean(b);
+					return;
+				} else if (instance is Vector2 v2) {
+					PushVector(v2);
+					return;
+				} else if (instance is Vector3 v3) {
+					PushVector(v3);
+					return;
+				} else if (instance is Vector4 v4) {
+					PushVector(v4);
+					return;
+				} else if (instance is Vector128<float> xmm) {
+					PushVector(xmm);
+					return;
+				} else if (instance is Quaternion q) {
+					PushVector(q.AsVector4());
+					return;
+				} else if (instance is Plane p) {
+					PushVector(p.AsVector4());
+					return;
+				} else if (instance is StrongFunctionReference function) {
+					function.PushToStack(this);
+					return;
+				} else if (instance is StrongTableReference table) {
+					table.PushToStack(this);
+					return;
+				} else if (instance is StrongUserdataReference userdataHandle) {
+					userdataHandle.PushToStack(this);
+					return;
+				} else if (instance is LuauState state) {
+					PushThread(state);
+					return;
+				} else if (instance is byte[] buffer) {
+					PushBuffer(buffer);
+					return;
+				} else if (instance is Type type) {
+					UserdataHandle* udHandle = NewUserdataTaggedWithMetatable<UserdataHandle>(LuauTypeStorage.USERDATA_TAG_CSHARP_TYPE_DECLARATION);
+					*udHandle = UserdataHandle.Referencing(instance);
+					return;
+				} else if (instance is RuntimeTypeHandle typeHandle) {
+					Type resolvedType = Type.GetTypeFromHandle(typeHandle) ?? throw new ArgumentException("The provided type handle is not resolvable.");
+					UserdataHandle* udHandle = NewUserdataTaggedWithMetatable<UserdataHandle>(LuauTypeStorage.USERDATA_TAG_CSHARP_TYPE_DECLARATION);
+					*udHandle = UserdataHandle.Referencing(resolvedType);
+					return;
+				} else {
+					UserdataHandle* udHandle = NewUserdataTaggedWithMetatable<UserdataHandle>(LuauTypeStorage.USERDATA_TAG_CSHARP_INSTANCE);
+					if (RuntimeHelpers.IsReferenceOrContainsReferences<T>()) {
+						*udHandle = UserdataHandle.Referencing(instance);
+					} else {
+						*udHandle = UserdataHandle.Storing(in instance);
+					}
+					return;
+				}
+			}
+		}
+
+		/// <inheritdoc cref="Push{T}"/>
+		/// <param name="instance">The instance of an object to push.</param>
+		/// <param name="checkedArithmetic">If true, certain casts will be checked. In particular this affects <see cref="ulong"/> and <see cref="nuint"/> which will raise <see cref="OverflowException"/> if greater than <see cref="long.MaxValue"/></param>
+		public void Push(object? instance, bool checkedArithmetic = true) {
+			if (instance is not null && ValueTupleAccessor.IsValueTupleType(instance.GetType())) throw new NotSupportedException($"ValueTuple types cannot be used in this method. Push each field manually in sequence.");
+
+			lock (_stateLock) {
+				if (instance is null) {
+					PushNil();
+					return;
+
+				} else if (instance is string str) {
+					PushString(str);
+					return;
+#if ENABLE_GODOT_STRINGNAME
+				} else if (instance is Godot.StringName strName) {
+					PushString(strName);
+					return;
+#endif
+				} else if (instance is sbyte s8) {
+					PushInteger(s8);
+					return;
+				} else if (instance is byte u8) {
+					PushInteger(u8);
+					return;
+				} else if (instance is short s16) {
+					PushInteger(s16);
+					return;
+				} else if (instance is ushort u16) {
+					PushInteger(u16);
+					return;
+				} else if (instance is int s32) {
+					PushInteger(s32);
+					return;
+				} else if (instance is uint u32) {
+					PushInteger(u32);
+					return;
+				} else if (instance is long s64) {
+					PushInteger(s64);
+					return;
+				} else if (instance is ulong u64) {
+					if (checkedArithmetic) {
+						PushInteger(checked((long)u64));
+					} else {
+						PushInteger(unchecked((long)u64));
+					}
+					return;
+
+				} else if (instance is ssize_t ssize) {
+					PushInteger(ssize);
+					return;
+
+				} else if (instance is size_t size) {
+					if (checkedArithmetic) {
+						PushInteger(checked((long)size));
+					} else {
+						PushInteger(unchecked((long)size));
+					}
+					return;
+
+				} else if (instance is Half f16) {
+					PushNumber((double)f16);
+					return;
+				} else if (instance is float f32) {
+					PushNumber(f32);
+					return;
+				} else if (instance is double f64) {
+					PushNumber(f64);
+					return;
+				} else if (instance is decimal m) {
+					if (decimal.IsInteger(m)) {
+						if (m >= long.MinValue && m <= long.MaxValue) {
+							PushInteger((long)m);
+							return;
+						}
+					}
+					PushNumber((double)m);
+					return;
+				} else if (instance is bool b) {
+					PushBoolean(b);
+					return;
+				} else if (instance is Vector2 v2) {
+					PushVector(v2);
+					return;
+				} else if (instance is Vector3 v3) {
+					PushVector(v3);
+					return;
+				} else if (instance is Vector4 v4) {
+					PushVector(v4);
+					return;
+				} else if (instance is Vector128<float> xmm) {
+					PushVector(xmm);
+					return;
+				} else if (instance is Quaternion q) {
+					PushVector(q.AsVector4());
+					return;
+				} else if (instance is Plane p) {
+					PushVector(p.AsVector4());
+					return;
+				} else if (instance is StrongFunctionReference function) {
+					function.PushToStack(this);
+					return;
+				} else if (instance is StrongTableReference table) {
+					table.PushToStack(this);
+					return;
+				} else if (instance is StrongUserdataReference userdataHandle) {
+					userdataHandle.PushToStack(this);
+					return;
+				} else if (instance is LuauState state) {
+					PushThread(state);
+					return;
+				} else if (instance is byte[] buffer) {
+					PushBuffer(buffer);
+					return;
+				} else if (instance is Type type) {
+					UserdataHandle* udHandle = NewUserdataTaggedWithMetatable<UserdataHandle>(LuauTypeStorage.USERDATA_TAG_CSHARP_TYPE_DECLARATION);
+					*udHandle = UserdataHandle.Referencing(instance);
+					return;
+				} else if (instance is RuntimeTypeHandle typeHandle) {
+					Type resolvedType = Type.GetTypeFromHandle(typeHandle) ?? throw new ArgumentException("The provided type handle is not resolvable.");
+					UserdataHandle* udHandle = NewUserdataTaggedWithMetatable<UserdataHandle>(LuauTypeStorage.USERDATA_TAG_CSHARP_TYPE_DECLARATION);
+					*udHandle = UserdataHandle.Referencing(resolvedType);
+					return;
+				} else {
+					UserdataHandle* udHandle = NewUserdataTaggedWithMetatable<UserdataHandle>(LuauTypeStorage.USERDATA_TAG_CSHARP_INSTANCE);
+					*udHandle = UserdataHandle.Referencing(instance);
+					return;
+				}
+			}
+		}
+
+		#endregion
+
+		#region Metadata
+
+		/// <summary>
+		/// A custom version of <see cref="ToString(int)"/> that has unique behavior for non-string types,
+		/// like functions and C# type references.
+		/// </summary>
+		/// <param name="index">The index of the value on the stack to print.</param>
+		/// <param name="useMetamethod">If true, the <c>__tostring</c> metamethod is used on tables and userdatas, when available.</param>
+		/// <returns></returns>
+		public string ToStringRich(int index, bool useMetamethod) {
+			lock (_stateLock) {
+				int top = GetTop();
+				try {
+					index = AbsoluteIndex(index);
+					LuauType type = TypeOf(index);
+					if (type == LuauType.Nil) {
+						return "nil";
+					} else if (type == LuauType.None) {
+						return "no value";
+					} else if (type == LuauType.Boolean) {
+						return ToBoolean(index) ? "true" : "false";
+					} else if (type == LuauType.Number) {
+						return ToNumber(index).ToString("R");
+					} else if (type == LuauType.Integer) {
+						return ToInteger(index).ToString();
+					} else if (type == LuauType.Vector) {
+						return ToVector(index).ToString();
+					} else if (type == LuauType.Thread) {
+						LuauState thread = ToThread(index)!;
+						if (thread == GlobalStatePrivate) {
+							return "Luau :: CORE STATE";
+						} else {
+							LuauCustomThreadData threadData = thread.GetThreadData();
+							return $"Luau :: {threadData.Name}";
+						}
+					} else if (type == LuauType.Buffer) {
+						int length = ObjLen(index);
+						return $"byte[{length}] @ 0x{((size_t)ToPointer(index)):X16}";
+					} else if (type == LuauType.Table) {
+						return $"table @ 0x{((size_t)ToPointer(index)):X16}";
+					} else if (type == LuauType.Function) {
+						void* ptr = ToPointer(index);
+						string? functionName = GetFunctionName(index);
+						if (IsCFunction(index)) {
+							return $"C# Method :: {functionName} @ 0x{(size_t)ptr:X16}";
+						} else {
+							if (ptr == null) {
+								return $"Lua Function :: {functionName ?? "<nil, somehow?>"} @  <? ERROR NO ADDRESS ?>";
+							} else {
+								if (string.IsNullOrWhiteSpace(functionName)) {
+									functionName = "<anonymous function>";
+								}
+								return $"Lua Function :: {functionName} @ 0x{(size_t)ptr:X16}";
+							}
+						}
+
+					} else if (type == LuauType.Userdata) {
+						void* ptr = ToPointer(index);
+						string? asString = null;
+						if (useMetamethod) {
+							asString = ToString(index, true);
+						}
+						return asString ?? $"userdata @ 0x{(size_t)ptr:X16}";
+
+					} else if (type == LuauType.LightUserdata) {
+						void* ptr = ToPointer(index);
+						string? asString = null;
+						if (useMetamethod) {
+							asString = ToString(index, true);
+						}
+						return asString ?? $"0x{(size_t)ptr:X16}"; // Just the address alone, since that's what light userdata is.
+
+					} else {
+						string? asString = useMetamethod ? ToString(index, true) : null;
+						return asString ?? $"<unhandled type {type}>";
+
+					}
+				} finally {
+					SetTop(top); // Reset the stack state in case something shits the bed mid-edit.
+				}
+			}
+		}
+
+		/// <summary>
+		/// A more advanced version of <see cref="TypeNameOf"/> that will extract the specific class of
+		/// (light)userdatas.
+		/// </summary>
+		/// <param name="index">The index on the stack to get the type name from.</param>
+		/// <returns></returns>
+		public string RichTypeNameOf(int index) {
+			lock (_stateLock) {
+				LuauType type = TypeOf(index);
+				if (type == LuauType.Nil) {
+					return "nil";
+				} else if (type == LuauType.None) {
+					return "no value";
+				}
+
+				if (type == LuauType.Userdata) {
+					int tag = GetUserdataTag(index);
+					if (tag is LuauTypeStorage.USERDATA_TAG_CSHARP_INSTANCE) {
+						UserdataHandle* udHandle = (UserdataHandle*)ToUserdata(index);
+						RuntimeTypeHandle handle = RuntimeTypeHandle.FromIntPtr(udHandle->typeHandle);
+						Type? csType = Type.GetTypeFromHandle(handle);
+						if (csType != null) {
+							return csType.Name;
+						}
+						return "void (invalid userdata)";
+					}
+				}
+
+				return TypeNameOf(type);
+			}
+		}
+
+		/// <summary>
+		/// Returns the <see cref="Type"/> associated with the userdata on the stack at the provided <paramref name="index"/>.
+		/// Returns <see langword="null"/> if value is not tagged userdata.
+		/// <para/>
+		/// If this userdata is a type declaration, this returns the declared type.
+		/// </summary>
+		/// <param name="index">The index on the stack to get the type from.</param>
+		/// <returns></returns>
+		public Type? TypeOfUserdata(int index) {
+			lock (_stateLock) {
+				LuauType valueType = TypeOf(index);
+				if (valueType == LuauType.Userdata) {
+					int tag = GetUserdataTag(index);
+					if (ObjLen(index) == sizeof(UserdataHandle)) {
+						if (tag == LuauTypeStorage.USERDATA_TAG_CSHARP_INSTANCE) {
+							// Read from the typeHandle
+							UserdataHandle* udHandle = (UserdataHandle*)ToUserdata(index);
+							return Type.GetTypeFromHandle(RuntimeTypeHandle.FromIntPtr(udHandle->typeHandle));
+
+						} else if (tag == LuauTypeStorage.USERDATA_TAG_CSHARP_TYPE_DECLARATION) {
+							// If it's an explicit type storage declaration though, read the literal value
+							UserdataHandle* udHandle = (UserdataHandle*)ToUserdata(index);
+							if (udHandle->type != UserdataType.GCHandle) throw new InvalidOperationException("Corrupted userdata; tag expected type storage, but userdata was not wrapping a GCHandle to a type!");
+
+							GCHandle gcHandle = GCHandle.FromIntPtr(udHandle->value);
+							if (!gcHandle.IsAllocated) throw new InvalidOperationException("Corrupted userdata; GCHandle was not allocated.");
+
+							return (Type)gcHandle.Target!; // Let the cast exception go through.
+						}
+					}
+				}
+				return null;
+			}
+		}
+
+		/// <summary>
+		/// An extension of <see cref="TypeOfUserdata(int)"/> that works on every Luau type.
+		/// <para/>
+		/// This returns <see langword="null"/> if the index is out of range of the Luau stack.
+		/// <para/>
+		/// Tables and Functions return <see cref="StrongTableReference"/> and <see cref="StrongFunctionReference"/>.
+		/// Threads return <see cref="LuauState"/>. Vectors return <see cref="Vector4"/>.
+		/// (Light) Userdatas will try to use <see cref="TypeOfUserdata(int)"/>, but if that fails, it will fall back
+		/// to returning <see cref="StrongUserdataReference"/>.
+		/// </summary>
+		/// <param name="index"></param>
+		/// <returns></returns>
+		public Type? TypeOfAny(int index) {
+			lock (_stateLock) {
+				LuauType type = TypeOf(index);
+				return type switch {
+					LuauType.Nil or LuauType.None => null,
+					LuauType.Boolean => typeof(bool),
+					LuauType.Number => typeof(double),
+					LuauType.Integer => typeof(long),
+					LuauType.Vector => typeof(Vector4),
+					LuauType.String => typeof(string),
+					LuauType.Table => typeof(StrongTableReference),
+					LuauType.Function => typeof(StrongFunctionReference),
+					LuauType.Thread => typeof(LuauState),
+					LuauType.Buffer => typeof(byte[]),
+					LuauType.Userdata or LuauType.LightUserdata => TypeOfUserdata(index) ?? typeof(StrongUserdataReference),
+					_ => null
+				};
+			}
+		}
+
+		#endregion
+
+		/// <summary>
+		/// A helper method which converts an enum value into a string by analyzing its values. This assembles it in the form of
+		/// <c>TypeName[Flag1 | Flag2 | Flag3 | ... | 0xABCD]</c> where all named flags are first, and then any numeric value that
+		/// is not covered by any flags is added as a hex value.
+		/// <para/>
+		/// If the enum is not a flag-type enum, it will try to get the named constant. If none exists, the numeric value is displayed
+		/// as hex. If the value is zero and is not named, it is displayed as "&lt;none&gt;".
+		/// </summary>
+		/// <typeparam name="T"></typeparam>
+		/// <param name="value"></param>
+		/// <returns></returns>
+		public static string EnumToStringShared<T>(T value) where T : unmanaged, Enum {
+			bool isFlags = typeof(T).GetCustomAttribute<FlagsAttribute>() != null;
+			if (isFlags) {
+				T[] values = Enum.GetValues<T>();
+				List<string> namedFlags = [];
+				ulong value64 = EnumIntConverter.EnumAsUInt64(value);
+				foreach (T defined in values) {
+					ulong defined64 = EnumIntConverter.EnumAsUInt64(defined);
+					if ((value64 & defined64) != 0) {
+						bool isPO2 = defined64 != 0 && (defined64 & (defined64 - 1)) == 0;
+						if (isPO2) {
+							namedFlags.Add(Enum.GetName(defined)!);
+							value64 &= ~defined64;
+						}
+					}
+				}
+				if (value64 != 0) {
+					namedFlags.Add(sizeof(T) switch {
+						1 => $"0x{value64:X2}",
+						2 => $"0x{value64:X4}",
+						4 => $"0x{value64:X8}",
+						8 => $"0x{value64:X16}",
+						_ => throw new NotSupportedException($"Size of enum backing type is {sizeof(T)} (expected 1, 2, 4, or 8. Are you in the future?)"),
+					});
+				}
+				if (namedFlags.Count == 0) {
+					return $"{typeof(T).Name}[{Enum.GetName(default(T)) ?? "<none>"}]";
+				} else {
+					return $"{typeof(T).Name}[{string.Join(" | ", namedFlags)}]";
+				}
+			} else {
+				string? name = Enum.GetName(value);
+				if (name == null) {
+					ulong value64 = EnumIntConverter.EnumAsUInt64(value);
+					if (value64 == 0) {
+						return $"{typeof(T).Name}[<none>]";
+					} else {
+						return sizeof(T) switch {
+							1 => $"{typeof(T).Name}[0x{value64:X2}]",
+							2 => $"{typeof(T).Name}[0x{value64:X4}]",
+							4 => $"{typeof(T).Name}[0x{value64:X8}]",
+							8 => $"{typeof(T).Name}[0x{value64:X16}]",
+							_ => throw new NotSupportedException($"Size of enum backing type is {sizeof(T)} (expected 1, 2, 4, or 8. Are you in the future?)"),
+						};
+					}
+				} else {
+					return name;
+				}
+			}
+		}
+
+
+		/// <summary>
+		/// The destructor for userdatas which are represented by <see cref="UserdataHandle"/>
+		/// </summary>
+		/// <param name="L">The luau state</param>
+		/// <param name="userdataMemoryBlock">The pointer to userdata.</param>
+		[UnmanagedCallersOnly]
+		private static void SharedUserdataDestructor(void* L, void* userdataMemoryBlock) {
+			UserdataHandle* handle = (UserdataHandle*)userdataMemoryBlock;
+			if (handle->type == UserdataType.UnmanagedMemory) {
+				// Free the unmanaged memory block.
+				NativeMemory.AlignedFree((void*)handle->value);
+
+			} else if (handle->type is UserdataType.TinyUnmanagedMemory or UserdataType.Enum) {
+				// Nothing here. The userdata itself *is* the value.
+
+			} else if (handle->type == UserdataType.GCHandle) {
+				// Free the GCHandle
+				GCHandle gcHandle = GCHandle.FromIntPtr(handle->value);
+				if (gcHandle.IsAllocated) {
+					gcHandle.Free();
+				} else {
+					throw new InvalidOperationException("Unexpected scenario where GCHandle was not allocated.");
+				}
+
+			} else if (handle->type == UserdataType.None) {
+				throw new InvalidOperationException($"This {nameof(UserdataHandle)} has already been freed, or was uninitialized!");
+
+			} else {
+				throw new NotSupportedException($"Unknown {nameof(UserdataHandle)} type!");
+			}
+
+			handle->type = UserdataType.None;
+			handle->value = 0;
+		}
+	}
+}

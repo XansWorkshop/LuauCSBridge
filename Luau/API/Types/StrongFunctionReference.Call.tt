@@ -1,0 +1,90 @@
+<#@ template debug="false" hostspecific="false" language="C#" #>
+<#@ assembly name="System.Core" #>
+<#@ import namespace="System.Linq" #>
+<#@ import namespace="System.Text" #>
+<#@ import namespace="System.Collections.Generic" #>
+<#@ output extension=".tt.cs" #>
+<#
+const int OVERLOADS_TO_GENERATE = 16;
+#>
+
+using System;
+using System.CodeDom.Compiler;
+
+using Luau.API.Access;
+
+namespace Luau.API.Types {
+	partial class StrongFunctionReference {
+
+<#
+string genericArguments = "T1?";
+string genericArgumentsNotNullable = "T1";
+string genericParameters = "T1? t1";
+for (int i = 0; i < OVERLOADS_TO_GENERATE; i++) {
+#>
+		/// <summary>
+		/// Invokes this function using the provided parameter types and return type.
+		/// </summary>
+		/// <returns></returns>
+		[GeneratedCode("StrongFunctionReference.Call.tt", "1.0.0")]
+		public TReturn? CallReturning<<#=genericArgumentsNotNullable#>, TReturn>(<#=genericParameters#>) {
+			ObjectDisposedException.ThrowIf(!IsValid, this);
+			State.EnterLock();
+			try {
+				bool isTupleType = ValueTupleAccessor.IsValueTupleType(typeof(TReturn));
+				int returnCount = isTupleType ? ValueTupleAccessor.GetValueTupleSize(typeof(TReturn)) : 1;
+
+				PushToStack();
+<#
+	for (int j = 0; j <= i; j++) {
+#>
+				State.Push(t<#=j+1#>);
+<#
+	}
+#>
+				State.Call(<#=i+1#>, returnCount);
+
+				TReturn? retval;
+				if (isTupleType) {
+					State.TryToManyObjects(-returnCount, out retval);
+				} else {
+					State.TryToObject(-1, out retval);
+				}
+				return retval;
+			} finally {
+				State.ExitLock();
+			}
+		}
+
+		/// <summary>
+		/// Invokes this function using the provided parameter types.
+		/// </summary>
+		/// <returns></returns>
+		[GeneratedCode("StrongFunctionReference.Call.tt", "1.0.0")]
+		public void Call<<#=genericArgumentsNotNullable#>>(<#=genericParameters#>) {
+			ObjectDisposedException.ThrowIf(!IsValid, this);
+			State.EnterLock();
+			try {
+				PushToStack();
+<#
+	for (int j = 0; j <= i; j++) {
+#>
+				State.Push(t<#=j+1#>);
+<#
+	}
+#>
+				State.Call(<#=i+1#>, 0);
+			} finally {
+				State.ExitLock();
+			}
+		}
+
+<#
+	genericArguments += $", T{i+2}?";
+	genericArgumentsNotNullable += $", T{i+2}";
+	genericParameters += $", T{i+2}? t{i+2}";
+}
+#>
+
+	}
+}

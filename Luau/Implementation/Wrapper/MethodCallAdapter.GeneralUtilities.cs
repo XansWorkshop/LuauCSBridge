@@ -1,0 +1,228 @@
+#if false
+using System;
+using System.Collections.Generic;
+using System.Reflection;
+using System.Reflection.Emit;
+using System.Text;
+
+using Luau.API;
+using Luau.Native;
+
+namespace Luau.Interop.Wrapper {
+	partial class MethodCallAdapter {
+
+		/// <summary>
+		///	General purpose utilities that make IL simpler.
+		/// </summary>
+		private static class GeneralUtilities {
+
+			/// <summary>
+			/// A helper method which emits instructions that loads many strings then joins them together. This optimizes by joining adjacent constant strings
+			/// together into a single ldstr instruction, intended for use with <see cref="ConstOrLocal{T}"/>.
+			/// </summary>
+			/// <param name="il">The <see cref="ILGenerator"/> to write to.</param>
+			/// <param name="strings">One or more literal or parameterized strings.</param>
+			internal static void EmitManyStrings(ILGenerator il, params List<ConstOrLocal<string>> strings) {
+				StringBuilder currentRun = new StringBuilder();
+				int stringsOnStack = 0;
+				for (int i = 0; i < strings.Count; i++) {
+					ConstOrLocal<string> str = strings[i];
+					if (str.isConst) {
+						if (str.constValue == string.Empty) continue;
+						currentRun.Append(str.constValue);
+					} else {
+						if (currentRun.Length != 0) {
+							il.Emit(OpCodes.Ldstr, currentRun.ToString());
+							currentRun.Clear();
+							stringsOnStack++;
+							if (stringsOnStack == 4) {
+								il.Emit(OpCodes.Call, STRING_CONCAT_4);
+								stringsOnStack = 1;
+							}
+						}
+						str.EmitLoad(il);
+						stringsOnStack++;
+						if (stringsOnStack == 4) {
+							il.Emit(OpCodes.Call, STRING_CONCAT_4);
+							stringsOnStack = 1;
+						}
+					}
+				}
+				if (currentRun.Length != 0) {
+					il.Emit(OpCodes.Ldstr, currentRun.ToString());
+					currentRun.Clear();
+					stringsOnStack++;
+				}
+				if (stringsOnStack == 2) {
+					il.Emit(OpCodes.Call, STRING_CONCAT_2);
+					stringsOnStack = 1;
+				} else if (stringsOnStack == 3) {
+					il.Emit(OpCodes.Call, STRING_CONCAT_3);
+					stringsOnStack = 1;
+				} else if (stringsOnStack == 4) {
+					il.Emit(OpCodes.Call, STRING_CONCAT_4);
+					stringsOnStack = 1;
+				} else if (stringsOnStack > 4) {
+					throw new InvalidOperationException();
+				}
+			}
+
+
+			/// <summary>
+			/// Emits IL that does a string comparison, and if the two strings are <strong>NOT</strong> equal, will jump to the returnd <see cref="Label"/>.
+			/// This will optimize constant comparisons into the <see cref="OpCodes.Br"/> instruction (or no instruction at all).
+			/// <para/>
+			/// The primary intent of this method is checking the string of a property name.
+			/// </summary>
+			/// <param name="il">The <see cref="ILGenerator"/> to write to.</param>
+			/// <param name="left">The first of the two strings to compare.</param>
+			/// <param name="right">The second of the two strings to compare.</param>
+			/// <param name="comparison">The technique to use when comparing.</param>
+			internal static Label EmitStringNotEqualsJump(ILGenerator il, ConstOrLocal<string> left, ConstOrLocal<string> right, StringComparison comparison = StringComparison.Ordinal) {
+				if (left.isConst && right.isConst) {
+					// Can be optimized into a jump (or nothing).
+					string? leftStr = left.constValue;
+					string? rightStr = right.constValue;
+					if (ReferenceEquals(leftStr, rightStr)) {
+						// This will never jump. Just make a dummy label and return it.
+						return il.DefineLabel();
+					} else if (leftStr is null || rightStr is null) {
+						// Not equal tested up above, so this means one is not null.
+						// This always jumps.
+						return il.EmitJump(OpCodes.Br);
+					} else {
+						// Neither is null.
+						if (leftStr.Equals(rightStr, comparison)) {
+							return il.DefineLabel();
+						} else {
+							return il.EmitJump(OpCodes.Br);
+						}
+					}
+				} else if (left.isConst || right.isConst) {
+					// One of the two is constant.
+					bool constantIsNull = (left.isConst && left.constValue == null) || (right.isConst && right.constValue == null);
+					if (constantIsNull) {
+						// Can be optimized.
+						if (left.isConst) {
+							// Left is null, so we are checking (null != right) aka "right is nonzero"
+							right.EmitLoad(il);
+							return il.EmitJump(OpCodes.Brtrue);
+						} else {
+							// See above, except right is null this time (left != null)
+							left.EmitLoad(il);
+							return il.EmitJump(OpCodes.Brtrue);
+						}
+					}
+				}
+
+				// At this point we have to actually emit the comparison.
+				left.EmitLoad(il);
+				right.EmitLoad(il);
+				il.Emit(OpCodes.Ldc_I4, (int)comparison);
+				il.Emit(OpCodes.Call, STRING_EQUALS);
+				return il.EmitJump(OpCodes.Brfalse);
+			}
+
+			/// <summary>
+			/// Emits the IL that raises the common form of error for a property or method not being part of a type. Grammar is modified based on the type and
+			/// expected usage.
+			/// <para/>
+			/// <strong>This method is terminal</strong>. It emits the IL to return/leave.
+			/// </summary>
+			/// <param name="il">The <see cref="ILGenerator"/> to emit to.</param>
+			/// <param name="stateLocal">The <see cref="LocalBuilder"/> storing the <see cref="LuauState"/>.</param>
+			/// <param name="memberName">The name of the property, either in a local variable or in a constant string.</param>
+			/// <param name="declaringType">The type that is being indexed.</param>
+			/// <param name="memberIsProperty">If true or false, choose specific wording for properties or methods respectively. If null, just use "property/method".</param>
+			internal static void EmitRaiseNoSuchMemberError(ILGenerator il, LocalBuilder stateLocal, ConstOrLocal<string> memberName, Type declaringType, bool? memberIsProperty) {
+				il.Emit(OpCodes.Ldloc, stateLocal);
+				string doesNotHave = declaringType.IsEnum ? "does not have a value named" : "does not declare nor inherit a property or function named";
+				List<ConstOrLocal<string>> parts = [$"Type {declaringType} "];
+				if (declaringType.IsEnum) {
+					parts.Add("does not define a value named '");
+					parts.Add(memberName);
+					parts.Add("'.");
+				} else {
+					parts.Add("does not define nor inherit a ");
+					if (memberIsProperty.HasValue) {
+						if (memberIsProperty.Value) {
+							parts.Add("property named '");
+						} else {
+							parts.Add("method named '");
+						}
+					} else {
+						parts.Add("property/method named '");
+					}
+					parts.Add(memberName);
+					parts.Add("'.");
+				}
+				EmitManyStrings(il, parts);
+				il.Emit(OpCodes.Call, ERROR_DEBUG);
+				il.EmitAutoReturn();
+			}
+
+			/// <summary>
+			/// Emits a common error message which reads <c>Invalid type for parameter '<paramref name="parameterName"/>' (expected <paramref name="expectedTypeName"/>, got <see cref="LuauState.RichTypeNameOf(int)"/>).</c>
+			/// (where, of course, <see cref="LuauState.RichTypeNameOf(int)"/> is called to get the given type).
+			/// <para/>
+			/// <strong>This method is terminal</strong>. It emits the IL to return/leave.
+			/// </summary>
+			/// <param name="il">The <see cref="ILGenerator"/> to write the error message with.</param>
+			/// <param name="stateLocal">The local variable storing the currently executing <see cref="LuauState"/>.</param>
+			/// <param name="expectedTypeName">The text to display as the name of the expected type. Traditionally either the result of <see cref="LuauState.RichTypeNameOf"/>, or a C# type name.</param>
+			/// <param name="luauStackIndex">The index of the erroneous value on the Luau stack.</param>
+			/// <param name="parameterName">The name of the parameter or variable that the erroneous value would be stored into in C# if it was correct.</param>
+			/// <param name="isExtendable">If true, the type is extendable, which edits the message to clarify "or a derived type" in the expected type name.</param>
+			/// <param name="overrideGotTypeName">Can be used to force a specific string value for the "got ..." section of the type error.</param>
+			internal static void EmitInvalidTypeError(ILGenerator il, LocalBuilder stateLocal, string expectedTypeName, ConstOrLocal<int> luauStackIndex, ConstOrLocal<string> parameterName, bool isExtendable, string? overrideGotTypeName = null) {
+				string orDerivedType = isExtendable ? " or a derived type" : string.Empty;
+
+				il.Emit(OpCodes.Ldloc, stateLocal);
+				if (overrideGotTypeName != null) {
+					EmitManyStrings(il, [
+						"Invalid type for parameter '",
+						parameterName,
+						$"' (expected {expectedTypeName}{orDerivedType}, got {overrideGotTypeName})."
+					]);
+				} else {
+					EmitManyStrings(il, [
+						"Invalid type for parameter '",
+						parameterName,
+						$"' (expected {expectedTypeName}{orDerivedType}, got "
+					]);
+
+					il.Emit(OpCodes.Ldloc, stateLocal);
+					luauStackIndex.EmitLoad(il);
+					il.Emit(OpCodes.Call, LUAU_STATE_RICH_TYPE_NAME_OF);
+
+					il.Emit(OpCodes.Ldstr, ").");
+					il.Emit(OpCodes.Call, STRING_CONCAT_3);
+				}
+				il.Emit(OpCodes.Call, ERROR_DEBUG);
+				il.EmitAutoReturn();
+			}
+
+			/// <summary>
+			/// Filters the object at the provided <paramref name="index"/> in the Luau stack. If the value is a C# Type or Object,
+			/// it will push <see cref="LuauType.Table"/> (if it's the type), or <see cref="LuauType.Userdata"/>/<see cref="LuauType.LightUserdata"/>.
+			/// </summary>
+			/// <param name="state"></param>
+			/// <param name="index"></param>
+			/// <returns></returns>
+			private static LuauType GetAccessType(LuauState state, int index) {
+				state.EnterLock();
+				try {
+					LuauType type = state.TypeOf(index);
+					if (type == LuauType.Table) {
+						// If it's a table, then 
+						state.PushClassTableForType()
+					}
+				} finally {
+					state.ExitLock();
+				}
+			}
+
+		}
+	}
+}
+#endif

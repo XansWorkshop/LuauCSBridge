@@ -1,3 +1,4 @@
+#if false
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -83,7 +84,7 @@ namespace Luau.API {
 				return false;
 			}
 			if (method.DeclaringType != null) {
-				if (method.DeclaringType.IsGenericType && !method.DeclaringType.IsConstructedGenericType && method.GetGenericArguments().Any(static type => type.IsGenericTypeParameter)) {
+				if (method.DeclaringType.IsGenericType && !method.DeclaringType.IsConstructedGenericType && method.IsGenericMethod && method.GetGenericArguments().Any(static type => type.IsGenericTypeParameter)) {
 					return false;
 				}
 			}
@@ -128,15 +129,17 @@ namespace Luau.API {
 				} else if (type == typeof(Vector128<float>)) {
 					return true;
 				}
-			} else if (type == typeof(LuauFunctionHandle) || type == typeof(LuauTableHandle)) {
+			} else if (type.IsGenericTypeDefinition) {
+				return false;
+			} else if (type == typeof(StrongFunctionReference) || type == typeof(StrongTableReference)) {
 				return true;
 			} else if (type == typeof(Vector4) || type == typeof(Vector3) || type == typeof(Vector2)) {
 				return true;
 			}
 			if (type.IsGenericParameter) return false;
 			if (type.IsPointer) return false;
-			if (type.IsInterface) return false;
-			if (type.IsAbstract) return false;
+			//if (type.IsInterface) return false;
+			//if (type.IsAbstract) return false;
 
 			if (type == typeof(string)) return true;
 #if ENABLE_GODOT_STRINGNAME
@@ -184,15 +187,17 @@ namespace Luau.API {
 				} else if (type == typeof(Vector128<float>)) {
 					return true;
 				}
-			} else if (type == typeof(LuauFunctionHandle) || type == typeof(LuauTableHandle)) {
+			} else if (type.IsGenericTypeDefinition) {
+				return false;
+			} else if (type == typeof(StrongFunctionReference) || type == typeof(StrongTableReference)) {
 				return true;
 			} else if (type == typeof(Vector4) || type == typeof(Vector3) || type == typeof(Vector2)) {
 				return true;
 			}
 			if (type.IsGenericParameter) return false;
 			if (type.IsPointer) return false;
-			if (type.IsInterface) return false;
-			if (type.IsAbstract) return false;
+			//if (type.IsInterface) return false;
+			//if (type.IsAbstract) return false;
 
 			if (type == typeof(string)) return true;
 #if ENABLE_GODOT_STRINGNAME
@@ -206,3 +211,4 @@ namespace Luau.API {
 
 	}
 }
+#endif

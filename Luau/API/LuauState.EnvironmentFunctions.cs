@@ -1,12 +1,54 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
+using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text;
 
+using Luau.API.Access;
+using Luau.API.Compiler;
+using Luau.API.Debugging;
+using Luau.API.Types;
+using Luau.Implementation.Wrapper.TypeManagement;
 using Luau.Native;
 
 namespace Luau.API {
+
 	unsafe partial class LuauState {
+
+#if false
+		private static class NamespaceCache {
+
+			private static readonly Dictionary<Assembly, SortedList<string, Type>> CACHE = [];
+
+			internal static ImmutableArray<Type> ResolveTypesFromNamespace(LuauState state, ReadOnlySpan<char> @namespace) {
+				bool loadAllTypes = @namespace[^1] == '*';
+				if (loadAllTypes) {
+					Span<Range> ranges = stackalloc Range[64];
+					int count = @namespace.Split(ranges, Type.Delimiter);
+					if (count == 64) throw new InvalidOperationException("Namespace depth exceeds maximum.");
+					ranges = ranges[..count];
+
+					// This is the main reason I opted for SortedList
+					// If I want to import an entire namespace without making a new container for each namespace, a SortedList allows me to do this:
+					foreach (Assembly asm in state.TypeSearchAssemblies) {
+						if (!CACHE.TryGetValue(asm, out SortedList<string, Type>? subcache)) {
+							subcache = new SortedList<string, Type>();
+							for (int i = 0; i < subcache.)
+						}
+					}
+
+
+					for (int i = 0; i < count; i++) {
+
+					}
+				} else {
+
+				}
+			}
+
+		}
+#endif
 
 #pragma warning disable IDE1006
 
@@ -18,65 +60,61 @@ namespace Luau.API {
 		/// <param name="L"></param>
 		/// <returns></returns>
 		[UnmanagedCallersOnly]
-		private static int _OutputLogCommon(lua_State L) {
+		private static int _OutputLogCommon(PLuaState L) {
 			using LuauState state = new LuauState(L);
 			state.EnterLock();
 			try {
 				int top = state.GetTop();
-				LuauCustomThreadData threadData = state.GetThreadData();
-				int lineNumber = state.GetCurrentLineNumber(1);
-				StringBuilder sb = new StringBuilder(128);
-
+				LuauDebugInfo debugInfo = state.GetDebugInfo(1, LuauDebugInfoKind.SourceCodeInfo | LuauDebugInfoKind.FunctionName | LuauDebugInfoKind.LineNumber);
+				int lineNumber = debugInfo.CurrentLine;
+				string programName = debugInfo.ShortSource ?? $"[{debugInfo.CurrentCodeKind}]";
+				string? functionName = debugInfo.FunctionName;
+				
 				string prefix = state.ToString(UpvalueIndex(1))!;
 				GCHandle eventCallerHandle = GCHandle.FromIntPtr((ssize_t)state.ToLightUserdata(UpvalueIndex(2)));
 				Action<LuauState, string> eventCaller = (Action<LuauState, string>)eventCallerHandle.Target!;
 
-				sb.Append('[');
-				sb.Append(prefix);
-				sb.Append(']');
-
-				sb.Append(" (");
-				sb.Append(threadData.Name);
-				sb.Append(':');
-				sb.Append(lineNumber);
-				sb.Append("): ");
+				StringBuilder sb = new StringBuilder();
 				for (int i = 1; i <= top; i++) {
 					sb.Append(state.ToStringRich(i, true));
 					if (i < top) {
 						sb.Append('\t');
 					}
 				}
-				eventCaller(state, sb.ToString());
+				eventCaller(state, AssembleOutputLog(prefix, programName, functionName, lineNumber, sb.ToString()));
 				return 0;
 			} finally {
 				state.ExitLock();
 			}
 		}
 
+		private static string AssembleOutputLog(string prefix, string? programName, string? functionName, int lineNumber, ReadOnlySpan<char> message) {
+			if (programName != null) {
+				if (functionName != null) {
+					return $"[{prefix}] {programName}::{functionName}:{lineNumber}: {message}";
+				} else {
+					return $"[{prefix}] {programName}:{lineNumber}: {message}";
+				}
+			} else {
+				if (functionName != null) {
+					return $"[{prefix}] <?>::{functionName}:{lineNumber}: {message}";
+				} else {
+					return $"[{prefix}] <?>:{lineNumber}: {message}";
+				}
+			}
+		}
+
+#if false
 		/// <summary>
-		/// Code for the custom using() function which imports all classes in a namespace.
+		/// Code for the custom include() function which imports all classes in a namespace.
 		/// </summary>
 		/// <param name="L"></param>
 		/// <returns></returns>
 		[UnmanagedCallersOnly]
-		private static int _Using(lua_State L) {
+		private static int _Include(PLuaState L) {
 			using LuauState state = new LuauState(L);
 			state.EnterLock();
 			try {
-				if (state.IsTable(1)) {
-					state.PushNil();
-					while (state.Next(1)) {
-						int key = state.AbsoluteIndex(-2);
-						int value = state.AbsoluteIndex(-1);
-						state.PushValue(key); // Push key copy.
-						state.PushValue(value); // Push value copy.
-						state.RawSet(LUA_GLOBALSINDEX); // Set _G["TypeNameHere"] = TypeNameHere. Pops the above two off of the stack.
-														// ^ n.b. yes this is doing it with an arbitrary table. We sandboxed _G.
-														// It's fine. If someone wants to shoot themselves in the foot then they can go do it. 
-						state.Pop(); // Pop the original value off of the stack. Now only the original key remains, for the next iteration.
-					}
-					return 0;
-				}
 				if (!state.IsString(1)) return state.Error($"Invalid type for parameter 'namespace' (expected (table | string), got {state.RichTypeNameOf(1)}).");
 
 				string real = state.ToString(1)!;
@@ -145,6 +183,7 @@ namespace Luau.API {
 				state.ExitLock();
 			}
 		}
+#endif
 
 		/// <summary>
 		/// The main code for <c>deferredRequire()</c>, which returns a function that calls require with the arguments provided.
@@ -152,7 +191,7 @@ namespace Luau.API {
 		/// <param name="L"></param>
 		/// <returns></returns>
 		[UnmanagedCallersOnly]
-		private static int _DeferredRequire(lua_State L) {
+		private static int _DeferredRequire(PLuaState L) {
 			using LuauState state = new LuauState(L);
 			state.EnterLock();
 			try {
@@ -194,12 +233,12 @@ namespace Luau.API {
 		}
 
 		/// <summary>
-		/// This is the function that <see cref="_DeferredRequire(void*)"/> returns. It has one upvalue, a table of every argument.
+		/// This is the function that <see cref="_DeferredRequire"/> returns. It has one upvalue, a table of every argument.
 		/// </summary>
 		/// <param name="L"></param>
 		/// <returns></returns>
 		[UnmanagedCallersOnly]
-		private static int _DeferredRequireImpl(lua_State L) {
+		private static int _DeferredRequireImpl(PLuaState L) {
 			using LuauState state = new LuauState(L);
 			state.EnterLock();
 			try {
@@ -244,7 +283,7 @@ namespace Luau.API {
 		/// <param name="L"></param>
 		/// <returns></returns>
 		[UnmanagedCallersOnly]
-		private static int _Require(lua_State L) {
+		private static int _Require(PLuaState L) {
 			// The state in question here is the one where require() was called.
 			using LuauState requiringState = new LuauState(L);
 			requiringState.EnterLock();
@@ -253,14 +292,31 @@ namespace Luau.API {
 				// target script twice.
 				GlobalState.EnterLock();
 				try {
-					LuauRequireBehavior.CacheType cacheType = CustomRequireBehavior!.TryGetCached(requiringState);
+					// First see if it's a string for a namespace inclusion.
+					if (requiringState.IsString(1)) {
+						string fullName = requiringState.ToString(1)!;
+						foreach (MemberAccessMarshal accessMarshal in CSharpMemberAllowance) {
+							Type? resolved = accessMarshal.GetTypeByName(fullName);
+							if (resolved != null) {
+								UserdataHandle* udHandle = requiringState.NewUserdataTaggedWithMetatable<UserdataHandle>(LuauTypeStorage.USERDATA_TAG_CSHARP_TYPE_DECLARATION);
+								*udHandle = UserdataHandle.Referencing(resolved);
+								return 1;
+							}
+						}
+					}
+
+					if (CustomRequireBehavior == null) {
+						return requiringState.Error($"No such module located at {requiringState.ToStringRich(1, true)}");
+					}
+
+					LuauRequireBehavior.CacheType cacheType = CustomRequireBehavior.TryGetCached(requiringState);
 					if (cacheType == LuauRequireBehavior.CacheType.Present) return 1;
 
 					if (cacheType == LuauRequireBehavior.CacheType.BeingRequired) {
 						return requiringState.Error($"This require() call is cyclic. To avoid this, restructure your code, or use deferredRequire().");
 					}
 
-					if (!CustomRequireBehavior.TryGetSource(requiringState, out string codeOrError, out string? name, out LuauCompilerOptions? compilerOptions)) {
+					if (!CustomRequireBehavior.TryGetSource(requiringState, out string codeOrError, out string? name, out CompilerOptions? compilerOptions)) {
 						return requiringState.Error(codeOrError);
 					}
 
@@ -294,6 +350,23 @@ namespace Luau.API {
 				}
 			} finally {
 				requiringState.ExitLock();
+			}
+		}
+
+		/// <summary>
+		/// A dummy function which replaces getfenv/setfenv to raise an error instead.
+		/// </summary>
+		/// <param name="L"></param>
+		/// <returns></returns>
+		[UnmanagedCallersOnly]
+		private static int _GetSetFEnvShortCircuit(PLuaState L) {
+			using LuauState state = new LuauState(L);
+			state.EnterLock();
+			try {
+				string? funcName = state.ToString(UpvalueIndex(1)); // The first upvalue is the name of the function in this case.
+				return state.Error($"{funcName}() is not available, because its use disables all Luau optimizations.");
+			} finally {
+				state.ExitLock();
 			}
 		}
 

@@ -1,0 +1,287 @@
+using System;
+using System.Collections.Generic;
+using System.Data;
+using System.Linq;
+using System.Linq.Expressions;
+using System.Reflection;
+using System.Reflection.Emit;
+using System.Text;
+
+using Luau.API;
+using Luau.API.Access;
+using Luau.API.Delegates;
+using Luau.Implementation.Wrapper.IL;
+using Luau.Native;
+
+namespace Luau.Implementation.Wrapper {
+
+	/// <summary>
+	/// This type is responsible for dynamically generating adapters which permit C# methods to be called from Luau.
+	/// </summary>
+	public static class MethodAdapter {
+
+		private static readonly Dictionary<int, LuauCFunction> CACHE = [];
+
+
+		/// <summary>
+		/// Wraps the provided member into a newly compiled delegate which can be passed directly to Luau, to allowing invoking C# code from the VM.
+		/// Calling this more than once will try to pull from a cache.
+		/// <para/>
+		/// <strong>Note for <see cref="Delegate"/> arguments:</strong> Instance delegates are valid, but note that the returned adapter is implemented
+		/// statically (meaning you can reuse an instance delegate even across other instances, as it is transformed into a static method where the first
+		/// parameter is the target type, not an instance method).
+		/// </summary>
+		/// <returns></returns>
+		public static LuauCFunction MakeAdapter(Delegate @delegate) => MakeAdapter(@delegate.Method);
+
+		/// <inheritdoc cref="MakeAdapter(Delegate)"/>
+		public static LuauCFunction MakeAdapter(MethodInfo method) {
+			if (CACHE.TryGetValue(method.MetadataToken, out LuauCFunction? existing)) {
+				return existing;
+			}
+			(DynamicMethod dyn, MethodBuilder? builder) = LuauStateILUtilities.MakeLuauStateMethods(DYNAMIC_TYPE, $"<LUAU_CS_BRIDGE>_{method.DeclaringType!.FullName}::{method.Name} 0x{method.MetadataToken:X8}");
+			List<ParameterInfo> parameters = method.GetParameters().ToList();
+			if (!method.IsStatic) {
+				parameters.Insert(0, new ThisParameterInfo(method.DeclaringType));
+			}
+			CompileAdapter(dyn.GetILGenerator(), method, parameters);
+			if (builder != null) {
+				CompileAdapter(builder.GetILGenerator(), method, parameters);
+			}
+			try {
+				return CACHE[method.MetadataToken] = dyn.CreateDelegate<LuauCFunction>();
+			} catch {
+#if GENERATE_DEBUGGING_ASSEMBLY
+				_ = DYNAMIC_TYPE.CreateType();
+				DYNAMIC_ASSEMBLY.Save("./debug_luau_adapter_assembly.dll");
+#endif
+				throw;
+			}
+		}
+
+		/// <inheritdoc cref="MakeAdapter(Delegate)"/>
+		public static LuauCFunction MakeAdapter(ConstructorInfo ctor) {
+			if (CACHE.TryGetValue(ctor.MetadataToken, out LuauCFunction? existing)) {
+				return existing;
+			}
+			(DynamicMethod dyn, MethodBuilder? builder) = LuauStateILUtilities.MakeLuauStateMethods(DYNAMIC_TYPE, $"<LUAU_CS_BRIDGE>_{ctor.DeclaringType!.FullName}::{ctor.DeclaringType!.Name} 0x{ctor.MetadataToken:X8}");
+			List<ParameterInfo> parameters = ctor.GetParameters().ToList();
+			CompileAdapter(dyn.GetILGenerator(), ctor, parameters);
+			if (builder != null) {
+				CompileAdapter(builder.GetILGenerator(), ctor, parameters);
+			}
+			try {
+				return CACHE[ctor.MetadataToken] = dyn.CreateDelegate<LuauCFunction>();
+			} catch {
+#if GENERATE_DEBUGGING_ASSEMBLY
+				_ = DYNAMIC_TYPE.CreateType();
+				DYNAMIC_ASSEMBLY.Save("./debug_luau_adapter_assembly.dll");
+#endif
+				throw;
+			}
+		}
+
+		/// <summary>
+		/// Compiles a method call adapter. The generated IL can be applied to a <see cref="DynamicMethod"/> with the same signature
+		/// as <see cref="LuauCFunction"/>, which can then be passed into Luau directly.
+		/// </summary>
+		/// <param name="il">The <see cref="ILGenerator"/> for the method.</param>
+		/// <param name="methodOrCtor">The method or constructor to call.</param>
+		/// <param name="parameters">The parameters that the method accepts. If the method is an instance method, the first parameter should be its "this" parameter.</param>
+		private static void CompileAdapter(ILGenerator il, MethodBase methodOrCtor, List<ParameterInfo> parameters) {
+			if (methodOrCtor.DeclaringType == null) throw new NotSupportedException("The method or constructor does not have a declaring type.");
+
+			using (LuauStateILUtilities.LuauMethod(il, out LocalBuilder stateLocal)) {
+				LocalBuilder[] parameterLocals = new LocalBuilder[parameters.Count];
+				ParameterFlags[] parameterFlags = new ParameterFlags[parameters.Count];
+
+				Type[]? genericTypeArguments = methodOrCtor.DeclaringType.IsConstructedGenericType ? methodOrCtor.DeclaringType.GetGenericArguments() : null;
+				Type[]? genericMethodArguments = methodOrCtor.IsConstructedGenericMethod ? methodOrCtor.GetGenericArguments() : null;
+
+				for (int i = 0; i < parameters.Count; i++) {
+					ParameterInfo parameter = parameters[i];
+					Type type = parameter.ParameterType;
+					if (type.IsGenericTypeParameter) {
+						type = genericTypeArguments![type.GenericParameterPosition];
+					} else if (type.IsGenericMethodParameter) {
+						type = genericMethodArguments![type.GenericParameterPosition];
+					}
+
+					LocalBuilder local = parameterLocals[i] = il.DeclareNamedLocal(parameter.ParameterType, parameter.Name ?? $"A_{i}");
+					if (parameter.HasDefaultValue) {
+						VariableStorageILUtilities.EmitStoreDefaultParameterValue(il, local, parameter.ParameterType, parameter.DefaultValue);
+						parameterFlags[i] |= ParameterFlags.HasDefaultValue;
+					}
+					if (parameter.ParameterType.IsConstructedGenericType && parameter.ParameterType.GetGenericTypeDefinition() == typeof(Nullable<>)) {
+						parameterFlags[i] |= ParameterFlags.IsNullable;
+					}
+				}
+
+				LocalBuilder stackTop = il.DeclareNamedLocal(typeof(int), "top");
+				LocalBuilder loadedType = il.DeclareNamedLocal(typeof(LuauType?), "type");
+
+				il.Emit(OpCodes.Ldloc, stateLocal);
+				il.Emit(OpCodes.Call, LUAU_STATE_GET_TOP);
+				il.Emit(OpCodes.Stloc, stackTop);
+
+				for (int i = 0; i < parameters.Count; i++) {
+					ParameterInfo parameter = parameters[i];
+
+					il.Emit(OpCodes.Ldloc, stateLocal);
+					il.Emit(OpCodes.Ldstr, parameter.Name ?? $"A_{i}");
+					il.Emit(OpCodes.Ldc_I4, i + 1); // Yes it's safe to go above the top of the stack. See: LuauType.None
+					il.Emit(OpCodes.Ldloca, parameterLocals[i]);
+					il.Emit(OpCodes.Ldc_I4_1);
+					il.Emit(OpCodes.Call, LUAU_STATE_TO_OBJECT_OR_ERROR.MakeGenericMethod(parameter.ParameterType));
+
+					if (parameterFlags[i] == 0) {
+						// Not nullable, no default value
+						il.Emit(OpCodes.Stloc, loadedType);
+
+						Label isNotNil = il.DefineLabel();
+						il.Emit(OpCodes.Ldloc, loadedType);
+						il.Emit(OpCodes.Ldc_I4_0);
+						il.Emit(OpCodes.Bgt, isNotNil);
+
+						il.Emit(OpCodes.Ldloc, stateLocal);
+						il.Emit(OpCodes.Ldstr, $"Invalid type for parameter '{parameter.Name}' (expected {parameter.ParameterType.Name}, got nil).");
+						il.Emit(OpCodes.Call, LUAU_E_ERROR);
+						il.Emit(OpCodes.Throw);
+
+						il.MarkLabel(isNotNil);
+					} else {
+						il.Emit(OpCodes.Pop); // Discard the LuauType, we don't care.
+					}
+				}
+
+				// Once all parameters are primed with their values, we must call.
+				if (methodOrCtor is MethodInfo method) {
+					for (int i = 0; i < parameters.Count; i++) {
+						if (i == 0 && !method.IsStatic) {
+							il.Emit(OpCodes.Ldloca, parameterLocals[i]);
+						} else {
+							il.Emit(OpCodes.Ldloc, parameterLocals[i]);
+						}
+						ParameterInfo parameter = parameters[i];
+						if (parameter.ParameterType.IsGenericTypeParameter || parameter.ParameterType.IsGenericMethodParameter) {
+							il.Emit(OpCodes.Castclass, parameter.ParameterType);
+						}
+					}
+					if (method.IsStatic) {
+						il.Emit(OpCodes.Call, method);
+					} else {
+						il.Emit(OpCodes.Constrained, parameterLocals[0].LocalType);
+						il.Emit(OpCodes.Callvirt, method);
+					}
+
+					// If the return type is a tuple, there is a bit of work to do.
+					Type returnType = method.ReturnType;
+					if (returnType != typeof(void)) {
+						LocalBuilder returnValue = il.DeclareNamedLocal(returnType, "result");
+						il.Emit(OpCodes.Stloc, returnValue);
+
+						int size = ValueTupleAccessor.GetValueTupleSize(returnType);
+						if (size != -1) {
+							// It's a tuple. Zero size is valid!
+							for (int i = 0; i < size; i++) {
+								il.Emit(OpCodes.Ldloc, stateLocal);
+								Type fieldType = TupleILUtilities.EmitLoadTupleField(il, returnValue, returnType, i);
+								il.Emit(OpCodes.Ldc_I4_1);
+								il.Emit(OpCodes.Call, LUAU_STATE_PUSH.MakeGenericMethod(fieldType));
+							}
+							il.Emit(OpCodes.Ldc_I4, size);
+							il.EmitAutoReturn();
+						} else {
+							il.Emit(OpCodes.Ldloc, stateLocal);
+							il.Emit(OpCodes.Ldloc, returnValue);
+							il.Emit(OpCodes.Ldc_I4_1);
+							il.Emit(OpCodes.Call, LUAU_STATE_PUSH.MakeGenericMethod(returnType));
+							il.Emit(OpCodes.Ldc_I4_1);
+							il.EmitAutoReturn();
+						}
+					} else {
+						il.Emit(OpCodes.Ldc_I4_0);
+						il.EmitAutoReturn();
+					}
+
+				} else if (methodOrCtor is ConstructorInfo ctor) {
+					il.Emit(OpCodes.Ldloc, stateLocal);
+					for (int i = 0; i < parameters.Count; i++) {
+						il.Emit(OpCodes.Ldloc, parameterLocals[i]);
+					}
+					il.Emit(OpCodes.Newobj, ctor);
+					il.Emit(OpCodes.Ldc_I4_1);
+					il.Emit(OpCodes.Call, LUAU_STATE_PUSH.MakeGenericMethod(methodOrCtor.DeclaringType));
+					il.Emit(OpCodes.Ldc_I4_1);
+					il.EmitAutoReturn();
+				} else {
+					throw new NotSupportedException("The method must be either a MethodInfo or ConstructorInfo.");
+				}
+			}
+		}
+
+		#region Required Members
+
+#if GENERATE_DEBUGGING_ASSEMBLY
+		private static readonly PersistedAssemblyBuilder DYNAMIC_ASSEMBLY;
+
+		private static readonly ModuleBuilder DYNAMIC_MODULE;
+
+		private static readonly TypeBuilder DYNAMIC_TYPE;
+
+		static MethodAdapter() { 
+			DYNAMIC_ASSEMBLY = new PersistedAssemblyBuilder(new AssemblyName("LuauBindingCode"), typeof(object).Assembly);
+			DYNAMIC_MODULE = DYNAMIC_ASSEMBLY.DefineDynamicModule("LuauBindingCode");
+			DYNAMIC_TYPE = DYNAMIC_MODULE.DefineType("LuauTranslationLayer");
+		}
+#else
+
+		private static readonly TypeBuilder? DYNAMIC_TYPE = null;
+#endif
+
+		private static readonly MethodInfo LUAU_STATE_GET_TOP = typeof(LuauState).GetMethod(nameof(LuauState.GetTop), BindingFlags.Instance | BindingFlags.Public)!;
+
+		private static readonly MethodInfo LUAU_STATE_TO_OBJECT_OR_ERROR = typeof(LuauState).GetMethod(nameof(LuauState.ToObjectOrLuauError), BindingFlags.Public | BindingFlags.Instance)!;
+
+		private static readonly MethodInfo LUAU_STATE_PUSH = typeof(LuauState).GetMethod(nameof(LuauState.Push), 1, BindingFlags.Public | BindingFlags.Instance, [Type.MakeGenericMethodParameter(0), typeof(bool)])!;
+
+		private static readonly MethodInfo LUAU_E_ERROR = typeof(LuauState).GetMethod(nameof(LuauState.EError), BindingFlags.Public | BindingFlags.Instance, [typeof(string)])!;
+		private static readonly MethodInfo NULLABLE_HAS_VALUE = typeof(Nullable<>).GetProperty(nameof(Nullable<>.HasValue), BindingFlags.Public | BindingFlags.Instance)!.GetMethod!;
+
+		private static readonly MethodInfo NULLABLE_LUAUTYPE_HAS_VALUE = typeof(LuauType?).GetProperty(nameof(Nullable<>.HasValue), BindingFlags.Public | BindingFlags.Instance)!.GetMethod!;
+		private static readonly MethodInfo NULLABLE_GET_VALUE = typeof(Nullable<>).GetProperty(nameof(Nullable<>.Value), BindingFlags.Public | BindingFlags.Instance)!.GetMethod!;
+
+		private static readonly MethodInfo NULLABLE_LUAUTYPE_GET_VALUE = typeof(LuauType?).GetProperty(nameof(Nullable<>.Value), BindingFlags.Public | BindingFlags.Instance)!.GetMethod!;
+
+		#endregion
+
+		[Flags]
+		private enum ParameterFlags {
+
+			HasDefaultValue = 1 << 0,
+
+			IsNullable = 1 << 1,
+
+		}
+
+	}
+
+	/// <summary>
+	/// A dummy <see cref="ParameterInfo"/> for the static representation of instance methods.
+	/// </summary>
+	file class ThisParameterInfo : ParameterInfo {
+
+		public override string? Name => "self";
+
+		public override Type ParameterType { get; }
+
+		public override bool HasDefaultValue => false;
+
+		public override object? DefaultValue => null;
+
+		public ThisParameterInfo(Type type) {
+			ParameterType = type;
+		}
+
+	}
+}

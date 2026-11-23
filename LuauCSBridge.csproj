@@ -1,30 +1,65 @@
-<Project Sdk="Godot.NET.Sdk/4.7.3-rc">
-  <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
-    <TargetFramework Condition=" '$(GodotTargetPlatform)' == 'android' ">net9.0</TargetFramework>
-    <EnableDynamicLoading>true</EnableDynamicLoading>
-    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <Nullable>enable</Nullable>
-    <RootNamespace>$(empty)</RootNamespace>
-    <Configurations>Debug;ExportDebug;ExportRelease;DebugRelease</Configurations>
-    <GenerateDocumentationFile>True</GenerateDocumentationFile>
-  </PropertyGroup>
-  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|AnyCPU'">
-    <DefineConstants>$(DefineConstants);CONSTRUCTORS_USE_CALL;ENABLE_GODOT_STRINGNAME</DefineConstants>
-  </PropertyGroup>
-  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='DebugRelease|AnyCPU'">
-    <DefineConstants>$(DefineConstants);CONSTRUCTORS_USE_CALL;ENABLE_GODOT_STRINGNAME</DefineConstants>
-    <Optimize>True</Optimize>
-  </PropertyGroup>
-  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='ExportDebug|AnyCPU'">
-    <DefineConstants>$(DefineConstants);CONSTRUCTORS_USE_CALL;ENABLE_GODOT_STRINGNAME</DefineConstants>
-  </PropertyGroup>
-  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='ExportRelease|AnyCPU'">
-    <DefineConstants>$(DefineConstants);CONSTRUCTORS_USE_CALL;ENABLE_GODOT_STRINGNAME</DefineConstants>
-  </PropertyGroup>
-  <ItemGroup>
-    <None Include="Include\LuauNative.dll">
-      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
-    </None>
-  </ItemGroup>
+﻿<Project Sdk="Godot.NET.Sdk/4.7.3-rc">
+	<PropertyGroup>
+		<TargetFramework>net10.0</TargetFramework>
+		<TargetFramework Condition=" '$(GodotTargetPlatform)' == 'android' ">net9.0</TargetFramework>
+		<EnableDynamicLoading>true</EnableDynamicLoading>
+		<AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+		<Nullable>enable</Nullable>
+		<RootNamespace>$(empty)</RootNamespace>
+		<Configurations>Debug;ExportDebug;ExportRelease;DebugRelease</Configurations>
+		<GenerateDocumentationFile>True</GenerateDocumentationFile>
+	</PropertyGroup>
+	<PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|AnyCPU'">
+		<DefineConstants>$(DefineConstants);CONSTRUCTORS_USE_CALL;ENABLE_GODOT_STRINGNAME;USE_SAFE_ALTERNATIVES_FOR_ILVERIFY;GENERATE_DEBUGGING_ASSEMBLY</DefineConstants>
+	</PropertyGroup>
+	<PropertyGroup Condition="'$(Configuration)|$(Platform)'=='DebugRelease|AnyCPU'">
+		<DefineConstants>$(DefineConstants);CONSTRUCTORS_USE_CALL;ENABLE_GODOT_STRINGNAME</DefineConstants>
+		<Optimize>True</Optimize>
+	</PropertyGroup>
+	<PropertyGroup Condition="'$(Configuration)|$(Platform)'=='ExportDebug|AnyCPU'">
+		<DefineConstants>$(DefineConstants);CONSTRUCTORS_USE_CALL;ENABLE_GODOT_STRINGNAME</DefineConstants>
+	</PropertyGroup>
+	<PropertyGroup Condition="'$(Configuration)|$(Platform)'=='ExportRelease|AnyCPU'">
+		<DefineConstants>$(DefineConstants);CONSTRUCTORS_USE_CALL;ENABLE_GODOT_STRINGNAME</DefineConstants>
+	</PropertyGroup>
+	<ItemGroup>
+		<None Include="Include\LuauNative.dll">
+			<CopyToOutputDirectory>Always</CopyToOutputDirectory>
+		</None>
+		<None Include="Luau\API\Types\StrongFunctionReference.CreateDelegate.tt">
+		  <Generator>TextTemplatingFileGenerator</Generator>
+		  <LastGenOutput>StrongFunctionReference.CreateDelegate.tt.cs</LastGenOutput>
+		</None>
+		<None Include="Luau\API\Types\StrongFunctionReference.Call.tt">
+		  <Generator>TextTemplatingFileGenerator</Generator>
+		  <LastGenOutput>StrongFunctionReference.Call.tt.cs</LastGenOutput>
+		</None>
+	</ItemGroup>
+	<ItemGroup>
+		<Service Include="{508349b6-6b84-4df5-91f0-309beebad82d}" />
+	</ItemGroup>
+	<ItemGroup>
+		<Content Include="Luau\API\Types\StrongFunctionReference.CreateDelegate.tt.cs">
+		  <DesignTime>True</DesignTime>
+		  <AutoGen>True</AutoGen>
+		  <DependentUpon>StrongFunctionReference.CreateDelegate.tt</DependentUpon>
+		</Content>
+		<Content Include="Luau\API\Types\StrongFunctionReference.Call.tt.cs">
+		  <DesignTime>True</DesignTime>
+		  <AutoGen>True</AutoGen>
+		  <DependentUpon>StrongFunctionReference.Call.tt</DependentUpon>
+		</Content>
+	</ItemGroup>
+	<ItemGroup>
+	  <Compile Update="Luau\API\Types\StrongFunctionReference.Call.tt.cs">
+	    <DesignTime>True</DesignTime>
+	    <AutoGen>True</AutoGen>
+	    <DependentUpon>StrongFunctionReference.Call.tt</DependentUpon>
+	  </Compile>
+	  <Compile Update="Luau\API\Types\StrongFunctionReference.CreateDelegate.tt.cs">
+	    <DesignTime>True</DesignTime>
+	    <AutoGen>True</AutoGen>
+	    <DependentUpon>StrongFunctionReference.CreateDelegate.tt</DependentUpon>
+	  </Compile>
+	</ItemGroup>
 </Project>

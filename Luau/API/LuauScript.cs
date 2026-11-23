@@ -6,7 +6,10 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Xml.Linq;
 
-using Luau.Interop.Attributes;
+using Luau.API.Access;
+using Luau.API.Compiler;
+using Luau.API.Types;
+using Luau.Implementation.Attributes;
 using Luau.Native;
 
 namespace Luau.API {
@@ -32,18 +35,20 @@ namespace Luau.API {
 		/// Returns <see langword="true"/> if the underlying state of this script has not been closed
 		/// via disposal.
 		/// </summary>
+		[ExposeToLuau]
 		public bool IsLive => State.IsLive;
 
 		/// <summary>
 		/// The name of this script, which is usually its file name.
 		/// </summary>
-		[LuauProperty]
+		[ExposeToLuau]
 		public virtual string Name => state.GetThreadData().Name;
 
 		/// <summary>
 		/// The path to this script, if it is reprented by a file or other resource. This is used by the default
 		/// <c>require</c> implementation when possible.
 		/// </summary>
+		[ExposeToLuau]
 		public virtual string? Path { get; }
 
 		/// <summary>
@@ -51,7 +56,7 @@ namespace Luau.API {
 		/// </summary>
 		/// <param name="file">The file containing the source code.</param>
 		/// <param name="options">Optional parameters which configure how the compiler works. Not generally recommended; the defaults are sufficient for basically everything.</param>
-		public LuauScript(FileInfo file, LuauCompilerOptions? options = null) : this("@" + file.Name, File.ReadAllText(file.FullName), options) {
+		public LuauScript(FileInfo file, CompilerOptions? options = null) : this("@" + file.Name, File.ReadAllText(file.FullName), options) {
 			Path = file.FullName;
 		}
 
@@ -61,7 +66,7 @@ namespace Luau.API {
 		/// <param name="name">The name of this source. Used to identify it in logs. This name can be prefixed, see <see cref="LuauState.Load(string, ReadOnlySpan{byte})"/></param>
 		/// <param name="sourceCode">The Luau source code to load.</param>
 		/// <param name="options">Optional parameters which configure how the compiler works. Not generally recommended; the defaults are sufficient for basically everything.</param>
-		public LuauScript(string name, string sourceCode, LuauCompilerOptions? options = null) {
+		public LuauScript(string name, string sourceCode, CompilerOptions? options = null) {
 			ArgumentException.ThrowIfNullOrWhiteSpace(name);
 			state = new LuauState();
 			LuauCustomThreadData data = state.GetThreadData();
@@ -121,8 +126,20 @@ namespace Luau.API {
 		/// before compiling and loading the script contents.
 		/// </summary>
 		protected virtual void SetupGlobals() {
-			state.PushManaged(this, true);
+			state.Push(this);
 			state.SetGlobal("script");
+		}
+
+		/// <summary>
+		/// When called by Lua, this returns the <see cref="LuauScript"/> that is actively running the caller.
+		/// </summary>
+		/// <returns></returns>
+		[ExposeToLuau]
+		public static LuauScript? GetExecutingScript() {
+			LuauState? current = LuauState.Current;
+			if (current == null) return null;
+			LuauCustomThreadData data = current.GetThreadData();
+			return data.Script;
 		}
 
 		/// <summary>

@@ -1,0 +1,48 @@
+<#@ template debug="false" hostspecific="false" language="C#" #>
+<#@ assembly name="System.Core" #>
+<#@ import namespace="System.Linq" #>
+<#@ import namespace="System.Text" #>
+<#@ import namespace="System.Collections.Generic" #>
+<#@ output extension=".tt.cs" #>
+<#
+const int OVERLOADS_TO_GENERATE = 16;
+#>
+
+using System;
+using System.CodeDom.Compiler;
+
+using Luau.API.Access;
+
+namespace Luau.API.Types {
+	partial class StrongFunctionReference {
+
+<#
+string genericArguments = "T1?";
+string genericArgumentsNotNullable = "T1";
+string genericParameters = "T1? t1";
+for (int i = 0; i < OVERLOADS_TO_GENERATE; i++) {
+#>
+		/// <summary>
+		/// Wraps this function in the provided <c>Func</c> delegate type, allowing it to be invoked from C#.
+		/// To return multiple values, the return parameter can be a <see cref="ValueTuple"/> type.
+		/// </summary>
+		/// <returns></returns>
+		[GeneratedCode("StrongFunctionReference.CreateDelegate.tt", "1.0.0")]
+		public Func<<#=genericArguments#>, TReturn?> CreateFunc<<#=genericArgumentsNotNullable#>, TReturn>() => CallReturning<<#=genericArguments#>, TReturn>;
+
+		/// <summary>
+		/// Wraps this function in the provided <c>Action</c> delegate type, allowing it to be invoked from C#.
+		/// </summary>
+		/// <returns></returns>
+		[GeneratedCode("StrongFunctionReference.CreateDelegate.tt", "1.0.0")]
+		public Action<<#=genericArguments#>> CreateAction<<#=genericArgumentsNotNullable#>>() => Call<<#=genericArguments#>>;
+
+<#
+	genericArguments += $", T{i+2}?";
+	genericArgumentsNotNullable += $", T{i+2}";
+	genericParameters += $", T{i+2}? t{i+2}";
+}
+#>
+
+	}
+}

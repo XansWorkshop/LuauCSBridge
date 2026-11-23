@@ -1,27 +1,66 @@
 using System;
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
-using Luau.Delegates;
+using Luau.API.Delegates;
 
 namespace Luau.Native {
 	using unsafe USERDATA_DTOR = delegate* unmanaged<void*, void*, void>;
 
+	using unsafe lua_CompileConstant = void*;
 
 	internal unsafe partial class NativeBindings {
 		private const string LUAU_COMBINED = "Include/LuauNative";
 
-		[LibraryImport(LUAU_COMBINED, StringMarshalling = StringMarshalling.Utf8)]
-		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-		internal static partial void* luau_compile(string source, size_t size, lua_CompileOptions* options, out size_t outsize);
+		#region Compiler
 
 		[LibraryImport(LUAU_COMBINED, StringMarshalling = StringMarshalling.Utf8)]
 		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-		internal static partial int luau_load(void* L, string name, ReadOnlySpan<byte> bytecode, size_t size, int env);
+		internal static partial void* luau_compile(string source, size_t size, LuaCompileOptions* options, out size_t outsize);
 
 		[LibraryImport(LUAU_COMBINED, StringMarshalling = StringMarshalling.Utf8)]
 		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
 		internal static partial void* luau_compile(ReadOnlySpan<byte> sourceUTF8, size_t size, void* options, out size_t outsize);
+
+
+		// when libraryMemberConstantCb is called, these methods can be used to set a value of the opaque lua_CompileConstant struct
+		// vector component 'w' is not visible to VM runtime configured with LUA_VECTOR_SIZE == 3, but can affect constant folding during compilation
+		// string storage must outlive the invocation of 'luau_compile' which used the callback
+
+		[LibraryImport(LUAU_COMBINED)]
+		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+		internal static partial void luau_set_compile_constant_nil(lua_CompileConstant* constant);
+
+		[LibraryImport(LUAU_COMBINED)]
+		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+		internal static partial void luau_set_compile_constant_boolean(lua_CompileConstant* constant, int boolean);
+
+		[LibraryImport(LUAU_COMBINED)]
+		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+		internal static partial void luau_set_compile_constant_number(lua_CompileConstant* constant, double number);
+
+		[LibraryImport(LUAU_COMBINED)]
+		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+		internal static partial void luau_set_compile_constant_integer64(lua_CompileConstant* constant, long integer);
+
+		[LibraryImport(LUAU_COMBINED)]
+		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+		internal static partial void luau_set_compile_constant_vector(lua_CompileConstant* constant, float x, float y, float z, float w);
+
+		[LibraryImport(LUAU_COMBINED)]
+		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+		internal static partial void luau_set_compile_constant_vectord(lua_CompileConstant* constant, double x, double y, double z, double w);
+
+		[LibraryImport(LUAU_COMBINED)]
+		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+		internal static partial void luau_set_compile_constant_string(lua_CompileConstant* constant, byte* text, size_t length);
+
+		#endregion
+
+		[LibraryImport(LUAU_COMBINED, StringMarshalling = StringMarshalling.Utf8)]
+		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+		internal static partial int luau_load(void* L, string name, ReadOnlySpan<byte> bytecode, size_t size, int env);
 
 		[LibraryImport(LUAU_COMBINED, StringMarshalling = StringMarshalling.Utf8)]
 		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
@@ -65,7 +104,7 @@ namespace Luau.Native {
 
 		[LibraryImport(LUAU_COMBINED)]
 		[UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-		internal static partial int lua_call(void* L, int nargs, int nresults);
+		internal static partial void lua_call(void* L, int nargs, int nresults);
 
 		[LibraryImport(LUAU_COMBINED)]
 		[UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
@@ -185,7 +224,7 @@ namespace Luau.Native {
 
 		[LibraryImport(LUAU_COMBINED, EntryPoint = "lua_pushcclosurek", StringMarshalling = StringMarshalling.Utf8)]
 		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-		internal static partial void lua_pushcclosurek_unmanaged(void* L, delegate* unmanaged<lua_State, int> function, string debugname, int parameterCount, LuauContinuation? continuation);
+		internal static partial void lua_pushcclosurek_unmanaged(void* L, delegate* unmanaged<PLuaState, int> function, string debugname, int parameterCount, LuauContinuation? continuation);
 
 		[LibraryImport(LUAU_COMBINED, StringMarshalling = StringMarshalling.Utf8)]
 		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
@@ -193,7 +232,7 @@ namespace Luau.Native {
 
 		[LibraryImport(LUAU_COMBINED, EntryPoint = "lua_pushcclosurek", StringMarshalling = StringMarshalling.Utf8)]
 		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-		internal static partial void lua_pushcclosurek_unmanaged(void* L, delegate* unmanaged<lua_State, int> function, ReadOnlySpan<byte> debugnameUTF8, int parameterCount, LuauContinuation? continuation);
+		internal static partial void lua_pushcclosurek_unmanaged(void* L, delegate* unmanaged<PLuaState, int> function, ReadOnlySpan<byte> debugnameUTF8, int parameterCount, LuauContinuation? continuation);
 
 		[LibraryImport(LUAU_COMBINED)]
 		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
@@ -313,23 +352,18 @@ namespace Luau.Native {
 
 		[LibraryImport(LUAU_COMBINED, StringMarshalling = StringMarshalling.Utf8)]
 		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+		[DoesNotReturn]
 		internal static partial int luaL_errorL(void* L, string message);
 
 		[LibraryImport(LUAU_COMBINED, StringMarshalling = StringMarshalling.Utf8)]
 		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+		[DoesNotReturn]
 		internal static partial int luaL_errorL(void* L, ReadOnlySpan<byte> messageUTF8);
 
 		[LibraryImport(LUAU_COMBINED)]
 		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+		[DoesNotReturn]
 		internal static partial int lua_error(void* L);
-
-		[LibraryImport(LUAU_COMBINED)]
-		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-		internal static partial void* lua_newuserdatauv(void* L, size_t size, int nuvalue);
-
-		[LibraryImport(LUAU_COMBINED, StringMarshalling = StringMarshalling.Utf8)]
-		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-		internal static partial int luaL_newmetatable(void* L, string name);
 
 		[LibraryImport(LUAU_COMBINED, StringMarshalling = StringMarshalling.Utf8)]
 		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
@@ -417,11 +451,11 @@ namespace Luau.Native {
 
 		[LibraryImport(LUAU_COMBINED)]
 		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-		internal static partial void lua_rawsetp(void* L, int index, void* p);
+		internal static partial void lua_rawsetptagged(void* L, int index, void* p, int tag);
 
 		[LibraryImport(LUAU_COMBINED)]
 		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-		internal static partial int lua_rawgetp(void* L, int index, void* p);
+		internal static partial int lua_rawgetptagged(void* L, int index, void* p, int tag);
 
 		[LibraryImport(LUAU_COMBINED)]
 		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
@@ -519,19 +553,39 @@ namespace Luau.Native {
 		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
 		internal static partial int lua_getinfo(void* L, int level, ReadOnlySpan<byte> what, LuauNativeDebugStruct* ar);
 
+		[LibraryImport(LUAU_COMBINED)]
+		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+		internal static partial void lua_clonetable(void* L, int index);
+
+		[LibraryImport(LUAU_COMBINED)]
+		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+		internal static partial void lua_cleartable(void* L, int index);
+
+		[LibraryImport(LUAU_COMBINED)]
+		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+		internal static partial void lua_clonefunction(void* L, int index);
+
 		// Xan's API
 
 		[LibraryImport(LUAU_COMBINED, StringMarshalling = StringMarshalling.Utf8)]
 		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-		internal static partial int xan_getFunctionName(void* L, int idx, byte* result, int maxLength);
+		internal static partial int xan_getFunctionName(void* L, int index, byte* result, int maxLength);
 
 		[LibraryImport(LUAU_COMBINED)]
 		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-		internal static partial void xan_setOutputHandler(delegate* unmanaged<void*, byte*, size_t, void> callback);
+		internal static partial void xan_setCustomDebugPushError(delegate* unmanaged<PLuaState, byte*, int> callback);
 
 		[LibraryImport(LUAU_COMBINED)]
 		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
 		internal static partial void xan_getLuauConfig(int* maxUserdataTags, int* maxLightUserdataTags, int* vectorComponentCount, int* isDoublePrecision, int* idSize);
+
+		[LibraryImport(LUAU_COMBINED)]
+		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+		internal static partial void* xan_getLocal(void* L, int localNumber);
+
+		[LibraryImport(LUAU_COMBINED)]
+		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+		internal static partial void* xan_findLocal(void* L, int localReg);
 
 		[LibraryImport(LUAU_COMBINED)]
 		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
@@ -540,6 +594,18 @@ namespace Luau.Native {
 		[LibraryImport(LUAU_COMBINED)]
 		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
 		internal static partial int xan_getLineNumber(void* L, int level);
+
+		[LibraryImport(LUAU_COMBINED)]
+		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+		internal static partial int xan_isRunningTopLevelFunction(void* L);
+
+		/// <summary>
+		/// Receives the lua state and the userdata tag. Returns a byte* for a UTF-8 encoded string, or null to use "userdata".
+		/// </summary>
+		/// <param name="callback"></param>
+		[LibraryImport(LUAU_COMBINED)]
+		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+		internal static partial void xan_setTypeMetamethodShim(delegate* unmanaged<PLuaState, int, byte*> callback);
 	}
 
 }

@@ -71,5 +71,15 @@ namespace Luau.Native {
 			}
 		}
 
+		/// <summary>
+		/// Returns true if the enum is backed by a signed type.
+		/// </summary>
+		/// <typeparam name="TEnum"></typeparam>
+		/// <returns></returns>
+		public static bool IsEnumSignedType<TEnum>() where TEnum : unmanaged, Enum {
+			TypeCode tc = Type.GetTypeCode(Enum.GetUnderlyingType(typeof(TEnum)));
+			return tc is TypeCode.SByte or TypeCode.Int16 or TypeCode.Int32 or TypeCode.Int64;
+		}
+
 	}
 }

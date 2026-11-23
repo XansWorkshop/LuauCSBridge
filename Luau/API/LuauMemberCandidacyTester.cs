@@ -1,3 +1,4 @@
+#if false
 using System;
 using System.Collections.Frozen;
 using System.Collections.Generic;
@@ -5,14 +6,17 @@ using System.Linq;
 using System.Reflection;
 using System.Text;
 
-using Luau.Interop.Attributes;
-using Luau.Interop.Wrapper;
+using Luau.Implementation.Attributes;
+using Luau.Implementation.Wrapper;
 
 namespace Luau.API {
 
 	/// <summary>
 	/// A class which contains several predicates designed to filter types in the Lua type binding.
+	/// <para/>
+	/// For convenience, it is recommended that you use the <see cref="Builder"/>, rather than deriving this type.
 	/// </summary>
+	[Obsolete("The candidacy tester is no longer the desired technique.")]
 	public abstract class LuauMemberCandidacyTester {
 
 		/// <summary>
@@ -22,7 +26,8 @@ namespace Luau.API {
 		/// </summary>
 		/// <param name="assembly"></param>
 		/// <returns></returns>
-		public abstract bool ShouldParseTypesInAssembly(Assembly assembly);
+		[Obsolete("Assembly filtering is no longer used.")]
+		public virtual bool ShouldParseTypesInAssembly(Assembly assembly) => true;
 
 		/// <summary>
 		/// Determines if a type is allowed to be probed. If this returns <see langword="false"/>, the type is ignored entirely and no members are checked.
@@ -70,7 +75,7 @@ namespace Luau.API {
 
 		private sealed class Constructed : LuauMemberCandidacyTester {
 
-			private readonly FrozenSet<Assembly> _assemblies;
+			//private readonly FrozenSet<Assembly> _assemblies;
 
 			private readonly FrozenSet<Type> _types;
 
@@ -81,14 +86,12 @@ namespace Luau.API {
 			private readonly FrozenDictionary<PropertyInfo, (bool, bool)> _properties;
 
 			internal Constructed(Builder builder) {
-				_assemblies = builder.assemblies.ToFrozenSet();
+				//_assemblies = builder.assemblies.ToFrozenSet();
 				_types = builder.types.ToFrozenSet();
 				_constructors = builder.typesWithConstructors.Values.ToFrozenSet();
 				_methods = builder.methods.ToFrozenSet();
 				_properties = builder.properties.ToFrozenDictionary();
 			}
-
-			public override bool ShouldParseTypesInAssembly(Assembly assembly) => _assemblies.Contains(assembly);
 
 			public override bool ShouldUseType(Type type) => _types.Contains(type);
 
@@ -111,11 +114,15 @@ namespace Luau.API {
 		/// </summary>
 		public sealed class Builder {
 
-			internal readonly HashSet<Assembly> assemblies = [];
+			//internal readonly HashSet<Assembly> assemblies = [];
 
 			internal readonly HashSet<Type> types = [];
 
 			internal readonly Dictionary<Type, ConstructorInfo> typesWithConstructors = [];
+
+			internal readonly Dictionary<Type, HashSet<string>> usedMethodNames = [];
+
+			internal readonly Dictionary<Type, HashSet<string>> usedPropertyNames = [];
 
 			internal readonly HashSet<MethodInfo> methods = [];
 
@@ -128,17 +135,24 @@ namespace Luau.API {
 			public LuauMemberCandidacyTester Build() => new Constructed(this);
 
 			/// <summary>
-			/// Register the provided <paramref name="method"/> for use.
+			/// Register the provided <paramref name="method"/> for use. This method must be unique within its type (overloads are not supported).
+			/// <para/>
+			/// <strong>Note:</strong> While supported, you should generally avoid using generic methods (where the method has its own generic 
+			/// parameters; generic parameters from the declaring type don't count). Generic methods require using reflection to create them 
+			/// dynamically given the arguments passed by Luau, which imposes a performance penalty.
 			/// </summary>
 			/// <param name="method"></param>
 			public Builder AddMethod(MethodInfo method) {
-				// #error Implement this!
-				LuauCompliance.AssertValidMethod(method, true);
-				if (!methods.Add(method)) {
-					throw new InvalidOperationException("This method was already added.");
+				ArgumentNullException.ThrowIfNull(method);
+				Type? declaringType = method.DeclaringType;
+				if (declaringType == null) throw new NotSupportedException("The method must have a declaring type.");
+				if (method.IsSpecialName && (method.Name.StartsWith("get_") || method.Name.StartsWith("set_") || method.Name.StartsWith("add_") || method.Name.StartsWith("remove_") || method.Name.StartsWith("raise_"))) {
+					throw new NotSupportedException("You cannot directly add property/event accessors.");
 				}
+				if (declaringType.IsConstructedGenericType) throw new NotSupportedException("Methods must be acquired from the parent type's generic definition. The declaring type is a constructed generic type, with its type arguments set to something.");
+				
+				methods.Add(method);
 				types.Add(method.DeclaringType!);
-				assemblies.Add(method.DeclaringType!.Assembly);
 				return this;
 			}
 
@@ -155,15 +169,9 @@ namespace Luau.API {
 			/// <exception cref="ArgumentNullException">The <paramref name="property"/> is null.</exception>
 			public Builder AddProperty(PropertyInfo property, bool allowGet = true, bool? allowSet = null) {
 				ArgumentNullException.ThrowIfNull(property);
-				if (property.GetMethod != null) LuauCompliance.AssertValidMethod(property.GetMethod, false);
-				if (property.SetMethod != null) LuauCompliance.AssertValidMethod(property.SetMethod, false);
-
 				allowSet ??= !LuauPropertyAttribute.UsesInitNotSet(property);
-				if (!properties.TryAdd(property, (allowGet && property.GetMethod != null, allowSet.Value && property.SetMethod != null))) {
-					throw new InvalidOperationException("This property was already added.");
-				}
+				properties[property] = (allowGet && property.GetMethod != null, allowSet.Value && property.SetMethod != null);
 				types.Add(property.DeclaringType!);
-				assemblies.Add(property.DeclaringType!.Assembly);
 				return this;
 			}
 
@@ -178,7 +186,7 @@ namespace Luau.API {
 					throw new NotSupportedException("Only one constructor can be exposed.");
 				}
 				types.Add(constructor.DeclaringType!);
-				assemblies.Add(constructor.DeclaringType!.Assembly);
+				//assemblies.Add(constructor.DeclaringType!.Assembly);
 				return this;
 			}
 
@@ -213,3 +221,4 @@ namespace Luau.API {
 		}
 	}
 }
+#endif

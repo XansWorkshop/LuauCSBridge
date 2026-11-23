@@ -78,14 +78,14 @@ namespace Luau.Native {
 		/// <para/>
 		/// Parameters: state, context, requirer_chunkname (const char*)
 		/// </summary>
-		public delegate* unmanaged<lua_State, void*, byte*, bool> is_require_allowed;
+		public delegate* unmanaged<PLuaState, void*, byte*, bool> is_require_allowed;
 
 		/// <summary>
 		/// Resets the internal state to point at the requirer module.
 		/// <para/>
 		/// Parameters: state, context, requirer_chunkname (const char*)
 		/// </summary>
-		public delegate* unmanaged<lua_State, void*, byte*, luarequire_NavigateResult> reset;
+		public delegate* unmanaged<PLuaState, void*, byte*, luarequire_NavigateResult> reset;
 
 		/// <summary>
 		/// Resets the internal state to point at an aliased module, given its exact
@@ -94,7 +94,7 @@ namespace Luau.Native {
 		/// <para/>
 		/// Parameters: state, context, path (const char*)
 		/// </summary>
-		public delegate* unmanaged<lua_State, void*, byte*, luarequire_NavigateResult> jump_to_alias;
+		public delegate* unmanaged<PLuaState, void*, byte*, luarequire_NavigateResult> jump_to_alias;
 
 		/// <summary>
 		/// Provides an initial alias override opportunity prior to searching for
@@ -103,7 +103,7 @@ namespace Luau.Native {
 		/// <para/>
 		/// Parameters: state, context, alias_unprefixed (const char*)
 		/// </summary>
-		public delegate* unmanaged<lua_State, void*, byte*, luarequire_NavigateResult> to_alias_override;
+		public delegate* unmanaged<PLuaState, void*, byte*, luarequire_NavigateResult> to_alias_override;
 
 		/// <summary>
 		/// Provides a final opportunity to resolve an alias if it cannot be found in
@@ -112,28 +112,28 @@ namespace Luau.Native {
 		/// <para/>
 		/// Parameters: state, context, alias_unprefixed (const char*)
 		/// </summary>
-		public delegate* unmanaged<lua_State, void*, byte*, luarequire_NavigateResult> to_alias_fallback;
+		public delegate* unmanaged<PLuaState, void*, byte*, luarequire_NavigateResult> to_alias_fallback;
 
 		/// <summary>
 		/// Navigates through the context by making mutations to the internal state.
 		/// <para/>
 		/// Parameters: state, context
 		/// </summary>
-		public delegate* unmanaged<lua_State, void*, luarequire_NavigateResult> to_parent;
+		public delegate* unmanaged<PLuaState, void*, luarequire_NavigateResult> to_parent;
 
 		/// <summary>
 		/// Navigates through the context by making mutations to the internal state.
 		/// <para/>
 		/// Parameters: state, context, name (const char*)
 		/// </summary>
-		public delegate* unmanaged<lua_State, void*, byte*, luarequire_NavigateResult> to_child;
+		public delegate* unmanaged<PLuaState, void*, byte*, luarequire_NavigateResult> to_child;
 
 		/// <summary>
 		/// Returns whether the context is currently pointing at a module.
 		/// <para/>
 		/// Parameters: state, context
 		/// </summary>
-		public delegate* unmanaged<lua_State, void*, bool> is_module_present;
+		public delegate* unmanaged<PLuaState, void*, bool> is_module_present;
 
 		/// <summary>
 		/// Provides a chunkname for the current module. This will be accessible
@@ -144,7 +144,7 @@ namespace Luau.Native {
 		/// <para/>
 		/// For information on size_out, see <see cref="luarequire_WriteResult"/>
 		/// </summary>
-		public delegate* unmanaged<lua_State, void*, byte*, size_t, size_t*, luarequire_WriteResult> get_chunkname;
+		public delegate* unmanaged<PLuaState, void*, byte*, size_t, size_t*, luarequire_WriteResult> get_chunkname;
 
 		/// <summary>
 		/// Provides a loadname that identifies the current module and is passed to
@@ -154,7 +154,7 @@ namespace Luau.Native {
 		/// <para/>
 		/// For information on size_out, see <see cref="luarequire_WriteResult"/>
 		/// </summary>
-		public delegate* unmanaged<lua_State, void*, byte*, size_t, size_t*, luarequire_WriteResult> get_loadname;
+		public delegate* unmanaged<PLuaState, void*, byte*, size_t, size_t*, luarequire_WriteResult> get_loadname;
 
 		/// <summary>
 		/// Provides a cache key representing the current module. This function is
@@ -164,7 +164,7 @@ namespace Luau.Native {
 		/// <para/>
 		/// For information on size_out, see <see cref="luarequire_WriteResult"/>
 		/// </summary>
-		public delegate* unmanaged<lua_State, void*, byte*, size_t, size_t*, luarequire_WriteResult> get_cache_key;
+		public delegate* unmanaged<PLuaState, void*, byte*, size_t, size_t*, luarequire_WriteResult> get_cache_key;
 
 		/// <summary>
 		/// Returns whether a configuration file is present in the current context,
@@ -174,7 +174,7 @@ namespace Luau.Native {
 		/// <para/>
 		/// Parameters: state, context
 		/// </summary>
-		public delegate* unmanaged<lua_State, void*, luarequire_ConfigStatus> get_config_status;
+		public delegate* unmanaged<PLuaState, void*, luarequire_ConfigStatus> get_config_status;
 
 		/// <summary>
 		/// Parses the configuration file in the current context for the given alias
@@ -188,7 +188,7 @@ namespace Luau.Native {
 		/// <para/>
 		/// For information on size_out, see <see cref="luarequire_WriteResult"/>
 		/// </summary>
-		public delegate* unmanaged<lua_State, void*, byte*, byte*, size_t, size_t*, luarequire_WriteResult> get_alias;
+		public delegate* unmanaged<PLuaState, void*, byte*, byte*, size_t, size_t*, luarequire_WriteResult> get_alias;
 
 		/// <summary>
 		/// Provides the contents of the configuration file in the current context.
@@ -201,7 +201,7 @@ namespace Luau.Native {
 		/// <para/>
 		/// For information on size_out, see <see cref="luarequire_WriteResult"/>
 		/// </summary>
-		public delegate* unmanaged<lua_State, void*, byte*, size_t, size_t*, luarequire_WriteResult> get_config;
+		public delegate* unmanaged<PLuaState, void*, byte*, size_t, size_t*, luarequire_WriteResult> get_config;
 
 		/// <summary>
 		/// Returns the maximum number of milliseconds to allow for executing a given
@@ -212,7 +212,7 @@ namespace Luau.Native {
 		/// <para/>
 		/// Parameters: state, context
 		/// </summary>
-		public delegate* unmanaged<lua_State, void*, int> get_luau_config_timeout;
+		public delegate* unmanaged<PLuaState, void*, int> get_luau_config_timeout;
 
 		/// <summary>
 		/// Executes the module and places the result on the stack. Returns the
@@ -225,7 +225,7 @@ namespace Luau.Native {
 		/// <para/>
 		/// Parameters: state, context, path (const char*), chunkname (const char*), loadname (const char*)
 		/// </summary>
-		public delegate* unmanaged<lua_State, void*, byte*, byte*, byte*, int> load;
+		public delegate* unmanaged<PLuaState, void*, byte*, byte*, byte*, int> load;
 	}
 
 #endif

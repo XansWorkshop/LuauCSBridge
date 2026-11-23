@@ -1,9 +1,11 @@
+#if false
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Reflection;
 using System.Text;
 
-using Luau.Interop.Attributes;
+using Luau.Implementation.Attributes;
 
 namespace Luau.API {
 
@@ -12,9 +14,15 @@ namespace Luau.API {
 	/// </summary>
 	public sealed class LuauMemberCandidacyByAttribute : LuauMemberCandidacyTester {
 
+		/// <summary>
+		/// A shared instance of this tester.
+		/// </summary>
+		public static LuauMemberCandidacyByAttribute Instance { get; } = new LuauMemberCandidacyByAttribute();
+
+
 		/// <inheritdoc/>
 		public override bool ShouldParseTypesInAssembly(Assembly assembly) {
-			return true;
+			return assembly.GetTypes().Any(ShouldUseType);
 		}
 
 		/// <inheritdoc/>
@@ -43,3 +51,4 @@ namespace Luau.API {
 		}
 	}
 }
+#endif
