@@ -9,7 +9,8 @@ using Godot;
 using Luau.Implementation.Attributes;
 
 namespace Luau.API.Tests {
-
+	
+	[ExposeToLuau]
 	public class TestGenericType<T> {
 
 		[ExposeToLuau]

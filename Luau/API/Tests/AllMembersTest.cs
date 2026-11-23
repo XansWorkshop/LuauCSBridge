@@ -11,7 +11,7 @@ using Luau.Implementation.Attributes;
 namespace Luau.API.Tests {
 
 	[ExposeToLuau(ExposeIterator = true)]
-	internal class AllMembersTest : IEnumerable {
+	internal class AllMembersTest : IEnumerable<string> {
 
 		[ExposeToLuau]
 		public static void TestStaticMethod() {
@@ -48,11 +48,13 @@ namespace Luau.API.Tests {
 			return $"Field: {field}; Property: {Property}; Property (Read-only in Luau): {ThisIsReadOnlyInLuau}";
 		}
 
-		public IEnumerator GetEnumerator() {
+		public IEnumerator<string> GetEnumerator() {
 			for (int i = 0; i < 10; i++) {
-				yield return i;
+				yield return $"Value {i}";
 			}
 		}
+
+		IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
 	}
 }
 

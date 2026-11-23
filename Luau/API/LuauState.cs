@@ -502,7 +502,7 @@ namespace Luau.API {
 
 			GlobalStatePrivate.EnterLock();
 			try {
-				CoreMetatables.MakeMasterMetatable(GlobalStatePrivate);
+				CoreMetatableBuilder.MakeMasterMetatable(GlobalStatePrivate);
 				int masterMetatable = GlobalStatePrivate.GetTop();
 
 				// Duplicate the metatable twice so we can assign it as the shared userdata metatable:

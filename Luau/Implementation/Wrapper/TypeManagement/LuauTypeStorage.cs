@@ -42,15 +42,6 @@ namespace Luau.Implementation.Wrapper.TypeManagement {
 		/// </summary>
 		public const int USERDATA_TAG_CSHARP_TYPE_DECLARATION = 2;
 
-		/// <summary>
-		/// This is the tag number assigned to light userdatas which represent the static class declaration of a C# type. This object
-		/// provides access to static methods and properties, and can (usually) be <c>__call</c>ed to create an instance.
-		/// <para/>
-		/// Userdatas with this tag point to a <see cref="ssize_t"/> which is the numeric value of a <see cref="RuntimeTypeHandle"/>
-		/// </summary>
-		[Obsolete("Types must be represented as a full userdata.", true)]
-		public const int LIGHT_USERDATA_TAG_LUAU_CS_TYPE_DECLARATION = 1;
-
 		// FUTURE XAN IMPORTANT :::::::::::::::::::::::::::::::::::::::::::::::::::::::::
 		// You may look at this some time in the future and say something to yourself along the lines of
 		// "Am I stupid? Why didn't I make enums into a light userdata? It's the same way C# represents them, a typed integer."

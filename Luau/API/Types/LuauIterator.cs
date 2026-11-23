@@ -223,7 +223,7 @@ namespace Luau.API.Types {
 
 				if (enumerator.MoveNext()) {
 					state.PushInteger(accumulator + 1);
-					state.PushValue(1);
+					state.Push(enumerator.Current);
 				} else {
 					state.PushNil();
 					state.PushNil();

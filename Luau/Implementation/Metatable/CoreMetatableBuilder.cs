@@ -22,7 +22,7 @@ namespace Luau.Implementation.Metatable {
 	/// This class controls the creation of the "core" metatables, which are the universal metatables applied to all (light)userdata
 	/// instances managed by this system.
 	/// </summary>
-	internal static unsafe class CoreMetatables {
+	internal static unsafe class CoreMetatableBuilder {
 
 		/// <summary>
 		/// Creates the metatable used for <see cref="LuauTypeStorage.USERDATA_TAG_CSHARP_INSTANCE"/> and <see cref="LuauTypeStorage.USERDATA_TAG_CSHARP_TYPE_DECLARATION"/> itself.
@@ -156,11 +156,24 @@ namespace Luau.Implementation.Metatable {
 			try {
 				object? value = null;
 				state.ToObjectOrLuauError("self", 1, ref value);
-				if (value is IEnumerable enumerable) {
-					return LuauIterator.PushIteratorToLuauStack(state, enumerable);
-				} else {
-					return state.Error("This type is not enumerable; you cannot iterate over it in a for loop.");
+				int tag = state.GetUserdataTag(1);
+				if (tag == LuauTypeStorage.USERDATA_TAG_CSHARP_TYPE_DECLARATION) {
+					return state.Error("Iterators are not static. To iterate over an object, it must be an instance of that type, not the type declaration itself.");
 				}
+				if (value is IEnumerable enumerable) {
+					bool canIterate = false;
+					Type type = value.GetType();
+					foreach (MemberAccessMarshal marshal in LuauState.CSharpMemberAllowance) {
+						if (marshal.OnCheckingIteratorCompatibility(type)) {
+							canIterate = true;
+							break;
+						}
+					}
+					if (canIterate) {
+						return LuauIterator.PushIteratorToLuauStack(state, enumerable);
+					}
+				}
+				return state.Error("This type is not enumerable; you cannot iterate over it in a for loop.");
 			} finally {
 				state.ExitLock();
 			}
