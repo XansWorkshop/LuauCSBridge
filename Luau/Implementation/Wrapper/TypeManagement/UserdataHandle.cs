@@ -54,6 +54,7 @@ namespace Luau.Implementation.Wrapper.TypeManagement {
 			this.typeHandle = typeHandle.Value;
 		}
 
+		/*
 		/// <summary>
 		/// Create a new <see cref="UserdataHandle"/> from a managed reference. This allocates a <see cref="GCHandle"/>
 		/// which allows Luau to keep the object alive. Luau's GC will dispose of the <see cref="GCHandle"/> for you, so
@@ -70,6 +71,24 @@ namespace Luau.Implementation.Wrapper.TypeManagement {
 			ArgumentNullException.ThrowIfNull(@object);
 			GCHandle gcHandle = GCHandle.Alloc(@object);
 			return new UserdataHandle(UserdataType.GCHandle, GCHandle.ToIntPtr(gcHandle), typeof(T).TypeHandle);
+		}
+		*/
+
+		/// <summary>
+		/// Create a new <see cref="UserdataHandle"/> from a managed reference. This allocates a <see cref="GCHandle"/>
+		/// which allows Luau to keep the object alive. Luau's GC will dispose of the <see cref="GCHandle"/> for you, so
+		/// there is no need to perform additional management.
+		/// <para/>
+		/// See also: <see cref="Storing{T}"/> (which should be used whenever possible on structs, and is how you store enums).
+		/// <para/>
+		/// The object cannot be null. If you wish to store null in Luau, use <see cref="LuauState.PushNil"/>.
+		/// </summary>
+		/// <param name="object"></param>
+		/// <returns></returns>
+		internal static UserdataHandle Referencing(object @object) {
+			ArgumentNullException.ThrowIfNull(@object);
+			GCHandle gcHandle = GCHandle.Alloc(@object);
+			return new UserdataHandle(UserdataType.GCHandle, GCHandle.ToIntPtr(gcHandle), @object.GetType().TypeHandle);
 		}
 
 		/// <summary>

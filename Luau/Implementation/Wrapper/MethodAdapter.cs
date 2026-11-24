@@ -10,6 +10,7 @@ using System.Text;
 using Luau.API;
 using Luau.API.Access;
 using Luau.API.Delegates;
+using Luau.Implementation.Attributes;
 using Luau.Implementation.Wrapper.IL;
 using Luau.Native;
 
@@ -115,10 +116,13 @@ namespace Luau.Implementation.Wrapper {
 					if (parameter.ParameterType.IsConstructedGenericType && parameter.ParameterType.GetGenericTypeDefinition() == typeof(Nullable<>)) {
 						parameterFlags[i] |= ParameterFlags.IsNullable;
 					}
+					if (parameter.GetCustomAttribute<AllowNilAttribute>() != null) {
+						parameterFlags[i] |= ParameterFlags.HasAllowNilAttribute;
+					}
 				}
 
 				LocalBuilder stackTop = il.DeclareNamedLocal(typeof(int), "top");
-				LocalBuilder loadedType = il.DeclareNamedLocal(typeof(LuauType?), "type");
+				LocalBuilder loadedType = il.DeclareNamedLocal(typeof(LuauType), "type");
 
 				il.Emit(OpCodes.Ldloc, stateLocal);
 				il.Emit(OpCodes.Call, LUAU_STATE_GET_TOP);
@@ -126,17 +130,44 @@ namespace Luau.Implementation.Wrapper {
 
 				for (int i = 0; i < parameters.Count; i++) {
 					ParameterInfo parameter = parameters[i];
+					bool isThisParameter = i == 0 && !methodOrCtor.IsStatic;
+					string parameterName = isThisParameter ? "this" : parameter.Name ?? $"A_{i}";
+
+					// Can't use ToObjectOrError as it will raise the traditional invalid type parameter error.
+					// When we call with nothing i.e something.Method() it works fine, but if we have an argument,
+					// like something.Method(123), this special code path needs to run *before* we try to read the arg.
+					if (isThisParameter) {
+						il.Emit(OpCodes.Ldloc, stateLocal);
+						il.Emit(OpCodes.Ldc_I4_1);
+						il.Emit(OpCodes.Call, LUAU_STATE_TYPE_OF);
+						il.Emit(OpCodes.Stloc, loadedType);
+
+						Label isUserdata = il.DefineLabel();
+						il.Emit(OpCodes.Ldloc, loadedType);
+						il.Emit(OpCodes.Ldc_I4, (int)LuauType.Userdata);
+						il.Emit(OpCodes.Beq, isUserdata);
+						il.Emit(OpCodes.Ldloc, loadedType);
+						il.Emit(OpCodes.Ldc_I4, (int)LuauType.LightUserdata);
+						il.Emit(OpCodes.Beq, isUserdata);
+
+						il.Emit(OpCodes.Ldloc, stateLocal);
+						il.Emit(OpCodes.Ldstr, $"Method must be called using a ':', not a '.', like 'something:Method()', not 'something.Method()'");
+						il.Emit(OpCodes.Call, LUAU_E_ERROR);
+						il.Emit(OpCodes.Throw);
+
+						il.MarkLabel(isUserdata);
+					}
 
 					il.Emit(OpCodes.Ldloc, stateLocal);
-					il.Emit(OpCodes.Ldstr, parameter.Name ?? $"A_{i}");
+					il.Emit(OpCodes.Ldstr, parameterName);
 					il.Emit(OpCodes.Ldc_I4, i + 1); // Yes it's safe to go above the top of the stack. See: LuauType.None
 					il.Emit(OpCodes.Ldloca, parameterLocals[i]);
 					il.Emit(OpCodes.Ldc_I4_1);
 					il.Emit(OpCodes.Call, LUAU_STATE_TO_OBJECT_OR_ERROR.MakeGenericMethod(parameter.ParameterType));
+					il.Emit(OpCodes.Stloc, loadedType);
 
 					if (parameterFlags[i] == 0) {
-						// Not nullable, no default value
-						il.Emit(OpCodes.Stloc, loadedType);
+						// Not nullable, no default value, and not AllowNil
 
 						Label isNotNil = il.DefineLabel();
 						il.Emit(OpCodes.Ldloc, loadedType);
@@ -144,13 +175,15 @@ namespace Luau.Implementation.Wrapper {
 						il.Emit(OpCodes.Bgt, isNotNil);
 
 						il.Emit(OpCodes.Ldloc, stateLocal);
-						il.Emit(OpCodes.Ldstr, $"Invalid type for parameter '{parameter.Name}' (expected {parameter.ParameterType.Name}, got nil).");
+						if (isThisParameter) {
+							il.Emit(OpCodes.Ldstr, $"Method must be called using a ':', not a '.', like 'something:Method()', not 'something.Method()'");
+						} else {
+							il.Emit(OpCodes.Ldstr, $"Invalid type for parameter '{parameter.Name}' (expected {parameter.ParameterType.Name}, got nil).");
+						}
 						il.Emit(OpCodes.Call, LUAU_E_ERROR);
 						il.Emit(OpCodes.Throw);
 
 						il.MarkLabel(isNotNil);
-					} else {
-						il.Emit(OpCodes.Pop); // Discard the LuauType, we don't care.
 					}
 				}
 
@@ -186,7 +219,7 @@ namespace Luau.Implementation.Wrapper {
 							for (int i = 0; i < size; i++) {
 								il.Emit(OpCodes.Ldloc, stateLocal);
 								Type fieldType = TupleILUtilities.EmitLoadTupleField(il, returnValue, returnType, i);
-								il.Emit(OpCodes.Ldc_I4_1);
+								il.Emit(OpCodes.Ldc_I4_0);
 								il.Emit(OpCodes.Call, LUAU_STATE_PUSH.MakeGenericMethod(fieldType));
 							}
 							il.Emit(OpCodes.Ldc_I4, size);
@@ -194,7 +227,7 @@ namespace Luau.Implementation.Wrapper {
 						} else {
 							il.Emit(OpCodes.Ldloc, stateLocal);
 							il.Emit(OpCodes.Ldloc, returnValue);
-							il.Emit(OpCodes.Ldc_I4_1);
+							il.Emit(OpCodes.Ldc_I4_0);
 							il.Emit(OpCodes.Call, LUAU_STATE_PUSH.MakeGenericMethod(returnType));
 							il.Emit(OpCodes.Ldc_I4_1);
 							il.EmitAutoReturn();
@@ -245,6 +278,8 @@ namespace Luau.Implementation.Wrapper {
 
 		private static readonly MethodInfo LUAU_STATE_PUSH = typeof(LuauState).GetMethod(nameof(LuauState.Push), 1, BindingFlags.Public | BindingFlags.Instance, [Type.MakeGenericMethodParameter(0), typeof(bool)])!;
 
+		private static readonly MethodInfo LUAU_STATE_TYPE_OF = typeof(LuauState).GetMethod(nameof(LuauState.TypeOf), BindingFlags.Public | BindingFlags.Instance)!;
+
 		private static readonly MethodInfo LUAU_E_ERROR = typeof(LuauState).GetMethod(nameof(LuauState.EError), BindingFlags.Public | BindingFlags.Instance, [typeof(string)])!;
 		private static readonly MethodInfo NULLABLE_HAS_VALUE = typeof(Nullable<>).GetProperty(nameof(Nullable<>.HasValue), BindingFlags.Public | BindingFlags.Instance)!.GetMethod!;
 
@@ -261,6 +296,8 @@ namespace Luau.Implementation.Wrapper {
 			HasDefaultValue = 1 << 0,
 
 			IsNullable = 1 << 1,
+
+			HasAllowNilAttribute = 1 << 2,
 
 		}
 

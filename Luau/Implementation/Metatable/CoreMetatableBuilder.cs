@@ -2,11 +2,12 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.Linq;
+using System.Linq.Expressions;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
-
-using Godot;
 
 using Luau.API;
 using Luau.API.Access;
@@ -47,41 +48,47 @@ namespace Luau.Implementation.Metatable {
 			state.PushCFunctionPtr(&CallMetamethod, "__call", 1);
 			state.SetField(metatable, "__call");
 
-			state.PushInteger((long)OperatorExposer.Operator.Equals);
+			state.PushInteger((long)Operator.Equals);
 			state.PushCFunctionPtr(&UniversalOperatorMetamethod, "__lt", 1);
 			state.SetField(metatable, "__eq");
 
-			state.PushInteger((long)OperatorExposer.Operator.LessThan);
+			state.PushInteger((long)Operator.LessThan);
 			state.PushCFunctionPtr(&UniversalOperatorMetamethod, "__lt", 1);
 			state.SetField(metatable, "__lt");
 
-			state.PushInteger((long)OperatorExposer.Operator.LessEqual);
+			state.PushInteger((long)Operator.LessEqual);
 			state.PushCFunctionPtr(&UniversalOperatorMetamethod, "__le", 1);
 			state.SetField(metatable, "__le");
 
-			state.PushInteger((long)OperatorExposer.Operator.Add);
+			state.PushInteger((long)Operator.Add);
 			state.PushCFunctionPtr(&UniversalOperatorMetamethod, "__add", 1);
 			state.SetField(metatable, "__add");
 
-			state.PushInteger((long)OperatorExposer.Operator.Subtract);
+			state.PushInteger((long)Operator.Subtract);
 			state.PushCFunctionPtr(&UniversalOperatorMetamethod, "__sub", 1);
 			state.SetField(metatable, "__sub");
 
-			state.PushInteger((long)OperatorExposer.Operator.Multiply);
+			state.PushInteger((long)Operator.Multiply);
 			state.PushCFunctionPtr(&UniversalOperatorMetamethod, "__mul", 1);
 			state.SetField(metatable, "__mul");
 
-			state.PushInteger((long)OperatorExposer.Operator.Divide);
+			state.PushInteger((long)Operator.Divide);
 			state.PushCFunctionPtr(&UniversalOperatorMetamethod, "__div", 1);
 			state.SetField(metatable, "__div");
 
-			state.PushInteger((long)OperatorExposer.Operator.UnaryMinus);
+			state.PushInteger((long)Operator.UnaryMinus);
 			state.PushCFunctionPtr(&UniversalOperatorMetamethod, "__unm", 1);
 			state.SetField(metatable, "__unm");
 
-			state.PushInteger((long)OperatorExposer.Operator.Modulus);
+			state.PushInteger((long)Operator.Modulus);
 			state.PushCFunctionPtr(&UniversalOperatorMetamethod, "__mod", 1);
 			state.SetField(metatable, "__mod");
+
+			state.PushCFunctionPtr(&ConcatMetamethod, "__concat", 0);
+			state.SetField(metatable, "__concat");
+
+			state.PushCFunctionPtr(&PowMetamethod, "__pow", 0);
+			state.SetField(metatable, "__pow");
 
 			state.PushCFunctionPtr(&ToStringMetamethod, "__tostring", 0);
 			state.SetField(metatable, "__tostring");
@@ -99,21 +106,101 @@ namespace Luau.Implementation.Metatable {
 			state.PushBoolean(true);
 			state.RawSetField(metatable, "__xan_metatable_hidden");
 
+			/*
 			// Part of my fork of Luau. Used to make __type call out to an injected shim method that returns a string.
 			// In base Luau this does nothing so it's safe to keep here.
 			state.PushBoolean(true);
 			state.RawSetField(metatable, "__type");
 
 			NativeBindings.xan_setTypeMetamethodShim(&TypeNameShim);
+			*/
 
 			state.SetTableReadOnly(metatable, true);
 			// Metatable is on the stack here.
 		}
 
+		/// <summary>
+		/// Used in <c>__index</c> to try to get built in methods. Returns -1 if no member is found.
+		/// </summary>
+		/// <param name="state"></param>
+		/// <param name="name"></param>
+		/// <returns></returns>
+		private static int TryIndexingBuiltInMethod(LuauState state, string name) {
+			Enum? boxedEnum = null;
+			switch (name) {
+				case nameof(CastTo):
+					state.PushCFunctionPtr(&CastTo, "CastTo", 0);
+					return 1;
+				case nameof(TryCastTo):
+					state.PushCFunctionPtr(&TryCastTo, "TryCastTo", 0);
+					return 1;
+				case nameof(IsA):
+					state.PushCFunctionPtr(&IsA, "IsA", 0);
+					return 1;
+				case nameof(GetType):
+					state.PushCFunctionPtr(&GetType, "GetType", 0);
+					return 1;
+				case nameof(IsEnum):
+					state.PushCFunctionPtr(&IsEnum, "IsEnum", 0);
+					return 1;
+				case nameof(Combine):
+					// For Enums: These method names are kind of general and locking them out of ALL types just
+					// because Enum wants the name is not fair nor practical. So, we soft-fail if it's not an enum.
+					state.TryToObject(1, out boxedEnum);
+					if (boxedEnum == null) break;
+
+					state.PushCFunctionPtr(&Combine, "Combine", 0);
+					return 1;
+				case nameof(Remove):
+					state.TryToObject(1, out boxedEnum);
+					if (boxedEnum == null) break;
+
+					state.PushCFunctionPtr(&Remove, "Remove", 0);
+					return 1;
+				case nameof(Mask):
+					state.TryToObject(1, out boxedEnum);
+					if (boxedEnum == null) break;
+
+					state.PushCFunctionPtr(&Mask, "Mask", 0);
+					return 1;
+				case nameof(HasAnyOf):
+					state.TryToObject(1, out boxedEnum);
+					if (boxedEnum == null) break;
+
+					state.PushCFunctionPtr(&HasAnyOf, "HasAnyOf", 0);
+					return 1;
+				case nameof(HasAllOf):
+					state.TryToObject(1, out boxedEnum);
+					if (boxedEnum == null) break;
+
+					state.PushCFunctionPtr(&HasAllOf, "HasAllOf", 0);
+					return 1;
+				case nameof(HasNoneOf):
+					state.TryToObject(1, out boxedEnum);
+					if (boxedEnum == null) break;
+
+					state.PushCFunctionPtr(&HasNoneOf, "HasNoneOf", 0);
+					return 1;
+				case "Name":
+					state.TryToObject(1, out boxedEnum);
+					if (boxedEnum == null) break;
+
+					state.PushString(Enum.GetName(boxedEnum.GetType(), boxedEnum));
+					return 1;
+			}
+
+			// If we don't handle it, maybe someone else will.
+			foreach (MemberAccessMarshal marshal in LuauState.MemberAccessMarshals) {
+				int retSize = marshal.OnGettingUniversalMembers(state, name);
+				if (retSize >= 0) return retSize;
+			}
+			return -1;
+		}
+
 		#region Core Metamethods
 
 		/// <summary>
-		/// Uses one upvalue for a value of <see cref="OperatorExposer.Operator"/>
+		/// Uses one upvalue for a value of <see cref="Operator"/>
 		/// </summary>
 		/// <param name="L"></param>
 		/// <returns></returns>
@@ -122,9 +209,47 @@ namespace Luau.Implementation.Metatable {
 			using LuauState state = new LuauState(L);
 			state.EnterLock();
 			try {
-				OperatorExposer.Operator @operator = (OperatorExposer.Operator)state.ToInteger(LuauState.UpvalueIndex(1));
+				Operator @operator = (Operator)state.ToIntegerExplicit(LuauState.UpvalueIndex(1));
 				Func<LuauState, int> function = OperatorExposer.GetOperatorFrom(state, @operator);
 				return function(state);
+			} finally {
+				state.ExitLock();
+			}
+		}
+
+		[UnmanagedCallersOnly]
+		private static int ConcatMetamethod(PLuaState L) {
+			using LuauState state = new LuauState(L);
+			state.EnterLock();
+			try {
+				object? concat = default;
+				state.ToObjectOrLuauError("this", 1, ref concat);
+				state.TryToObject(2, out object? whatever);
+				if (concat is IConcatMetamethod concatImpl) {
+					state.Push(concatImpl.Concat(whatever));
+					return 1;
+				} else {
+					return state.Error($"Concatenation is not supported; ({(concat?.GetType()?.Name ?? "nil")} .. {state.RichTypeNameOf(2)}) is not implemented.");
+				}
+			} finally {
+				state.ExitLock();
+			}
+		}
+
+		[UnmanagedCallersOnly]
+		private static int PowMetamethod(PLuaState L) {
+			using LuauState state = new LuauState(L);
+			state.EnterLock();
+			try {
+				object? pow = default;
+				state.ToObjectOrLuauError("this", 1, ref pow);
+				state.TryToObject(2, out object? whatever);
+				if (pow is IPowMetamethod powImpl) {
+					state.Push(powImpl.Pow(whatever));
+					return 1;
+				} else {
+					return state.Error($"Exponentiation is not supported; ({(pow?.GetType()?.Name ?? "nil")} ^ {state.RichTypeNameOf(2)}) is not implemented.");
+				}
 			} finally {
 				state.ExitLock();
 			}
@@ -137,7 +262,11 @@ namespace Luau.Implementation.Metatable {
 			try {
 				object? self = null;
 				state.ToObjectOrLuauError("self", 1, ref self);
-				state.PushString(self?.ToString() ?? "null");
+				if (self is Enum enumValue) {
+					state.PushString(LuauState.EnumToStringShared(enumValue));
+				} else {
+					state.PushString(self?.ToString() ?? "null");
+				}
 				return 1;
 			} finally {
 				state.ExitLock();
@@ -154,16 +283,30 @@ namespace Luau.Implementation.Metatable {
 			using LuauState state = new LuauState(L);
 			state.EnterLock();
 			try {
+				Type? type = state.TypeOfUserdata(1);
+				if (type == null) return state.Error($"Unexpected value for parameter 'self' (object expected, got {state.RichTypeNameOf(1)})");
+
 				object? value = null;
 				state.ToObjectOrLuauError("self", 1, ref value);
+				if (value == null) throw new InvalidOperationException("This exception should be unreachable.");
+
+				if (!LuauState.MemberAccessMarshals.Any(marshal => marshal.IsTypeAllowed(type))) {
+					return state.Error($"Type '{type}' is restricted. New instances cannot be created, and no properties nor functions are accessible.");
+				}
+
 				int tag = state.GetUserdataTag(1);
 				if (tag == LuauTypeStorage.USERDATA_TAG_CSHARP_TYPE_DECLARATION) {
-					return state.Error("Iterators are not static. To iterate over an object, it must be an instance of that type, not the type declaration itself.");
+					if (type.IsEnum) {
+						return LuauIterator.PushIteratorOverEnumMembers(state, type);
+					} else {
+						return state.Error("Cannot iterate over a type unless it is an Enum.");
+					}
 				}
 				if (value is IEnumerable enumerable) {
+#if ENABLE_LIMITING_ITERATORS
 					bool canIterate = false;
 					Type type = value.GetType();
-					foreach (MemberAccessMarshal marshal in LuauState.CSharpMemberAllowance) {
+					foreach (MemberAccessMarshal marshal in LuauState.MemberAccessMarshals) {
 						if (marshal.OnCheckingIteratorCompatibility(type)) {
 							canIterate = true;
 							break;
@@ -172,6 +315,9 @@ namespace Luau.Implementation.Metatable {
 					if (canIterate) {
 						return LuauIterator.PushIteratorToLuauStack(state, enumerable);
 					}
+#else
+					return LuauIterator.PushIteratorToLuauStack(state, enumerable);
+#endif
 				}
 				return state.Error("This type is not enumerable; you cannot iterate over it in a for loop.");
 			} finally {
@@ -179,24 +325,7 @@ namespace Luau.Implementation.Metatable {
 			}
 		}
 
-
-		[UnmanagedCallersOnly]
-		private static byte* TypeNameShim(PLuaState L, int tag) {
-			using LuauState state = new LuauState(L);
-			state.EnterLock();
-			try {
-				Type? type = state.TypeOfUserdata(1);
-				if (type != null) {
-					return UnmanagedStringCache.GetUnmanagedInternPtr(type.Name);
-				} else {
-					return null;
-				}
-			} finally {
-				state.ExitLock();
-			}
-		}
-
-		#endregion
+#endregion
 
 		#region Indexers and Constructors
 
@@ -223,6 +352,14 @@ namespace Luau.Implementation.Metatable {
 				bool targetIsType = state.GetUserdataTag(1) == LuauTypeStorage.USERDATA_TAG_CSHARP_TYPE_DECLARATION;
 				if (!targetIsType) return state.Error("To construct a new instance, call its actual type declaration like a function, not this instance.");
 
+				if (type.IsEnum) {
+					return state.Error("Enums cannot be constructed. Instead, access the individual members as properties.");
+				} else {
+					if (!LuauState.MemberAccessMarshals.Any(marshal => marshal.IsTypeAllowed(type))) {
+						return state.Error($"Type '{type.Name}' is restricted. New instances cannot be created, and no properties nor functions are accessible.");
+					}
+				}
+
 				// Try reading from cache. We store the cache in an upvalue.
 				void* cacheIndex = (void*)type.TypeHandle.Value;
 				LuauType thisTypeStorageType = state.RawGetP(LuauState.UpvalueIndex(1), cacheIndex); // Reads this type in the upvalue, which is a table
@@ -235,14 +372,14 @@ namespace Luau.Implementation.Metatable {
 					state.Call(state.GetTop(), 1);
 					return 1;
 
-				} else if (thisTypeStorageType is LuauType.Number or LuauType.Integer) {
+				} else if (thisTypeStorageType is LuauType.Integer) {
 					// Cached failure type.
-					RejectionReason cachedRejectionReason = (RejectionReason)state.ToInteger(-1);
+					RejectionReason cachedRejectionReason = (RejectionReason)state.ToIntegerExplicit(-1);
 					return state.Error(cachedRejectionReason.MakeErrorMessage(type.Name, string.Empty, false));
 				}
 
 				// At this point, nothing is cached.
-				ImmutableArray<MemberAccessMarshal> allowance = LuauState.CSharpMemberAllowance;
+				ImmutableArray<MemberAccessMarshal> allowance = LuauState.MemberAccessMarshals;
 				RejectionReason lastRejectionReason = RejectionReason.NotCreatable;
 				for (int i = 0; i < allowance.Length; i++) {
 					MemberAccessMarshal marshal = allowance[i];
@@ -284,20 +421,38 @@ namespace Luau.Implementation.Metatable {
 			using LuauState state = new LuauState(L);
 			state.EnterLock();
 			try {
-				if (!state.CheckStack(6)) {
-					// +6 is the greatest size the stack ever gets to in this method.
-					return state.Error("Stack overflow!");
-				}
 
 				Type? type = state.TypeOfUserdata(1);
 				if (type == null) return state.Error("This __index metamethod can only be used on an instance of a C# type, or a type table.");
 				bool targetIsType = state.GetUserdataTag(1) == LuauTypeStorage.USERDATA_TAG_CSHARP_TYPE_DECLARATION;
 
+				state.AssertIsString("memberName", 2, false);
+				string key = state.ToStringExplicit(2, false)!;
+
+				if (!LuauState.MemberAccessMarshals.Any(marshal => marshal.IsTypeAllowed(type))) {
+					return state.Error($"Type '{type.Name}' is restricted. New instances cannot be created, and no properties nor functions are accessible.");
+				}
+
+				// Special:
+				int builtIn = TryIndexingBuiltInMethod(state, key);
+				if (builtIn >= 0) return builtIn;
+
+				// Now that any methods are out of the way, we can index members.
+				if (type.IsEnum) {
+					// Special case.
+					if (!state.CheckStack(1)) return state.Error("Stack overflow!");
+					if (!Enum.TryParse(type, key, out object? value)) {
+						return state.Error(RejectionReasonHelpers.MakeErrorMessage(RejectionReason.NoSuchMember, type.Name, key, true));
+					}
+					state.Push((Enum)value);
+					return 1;
+				}
+
+				if (!state.CheckStack(6)) return state.Error("Stack overflow!");
+				// 6 is the greatest size.
+
 				// TODO:
 				// Should __index also access Item (the indexer in C#)?
-
-				state.AssertIsString("memberName", 2, false);
-				string key = state.ToString(2, false)!;
 
 				// Try reading from cache. We store the cache in an upvalue.
 				void* cacheIndex = (void*)type.TypeHandle.Value;
@@ -320,11 +475,11 @@ namespace Luau.Implementation.Metatable {
 						// should be called (true on properties, false on methods), the second of which
 						// is true if the method is static, and the third of which is the function itself.
 						state.RawGetI(-1, 1);
-						bool shouldCall = state.ToBoolean(-1);
+						bool shouldCall = state.ToBooleanExplicit(-1);
 						state.Pop();
 
 						state.RawGetI(-1, 2);
-						bool isStatic = state.ToBoolean(-1);
+						bool isStatic = state.ToBooleanExplicit(-1);
 						state.Pop();
 
 						state.RawGetI(-1, 3); // Push function
@@ -339,9 +494,9 @@ namespace Luau.Implementation.Metatable {
 
 						return 1; // Return it.
 
-					} else if (readCacheType is LuauType.Number or LuauType.Integer) {
+					} else if (readCacheType is LuauType.Integer) {
 						// A number indicates a cached rejection reason.
-						RejectionReason cachedRejectionReason = (RejectionReason)state.ToInteger(-1);
+						RejectionReason cachedRejectionReason = (RejectionReason)state.ToIntegerExplicit(-1);
 						return state.Error(cachedRejectionReason.MakeErrorMessage(type.Name, key, true));
 
 					} else if (readCacheType is not LuauType.Nil and not LuauType.None) {
@@ -352,11 +507,11 @@ namespace Luau.Implementation.Metatable {
 				}
 
 				// At this point, nothing is cached.
-				ImmutableArray<MemberAccessMarshal> allowance = LuauState.CSharpMemberAllowance;
+				ImmutableArray<MemberAccessMarshal> allowance = LuauState.MemberAccessMarshals;
 				RejectionReason lastRejectionReason = RejectionReason.NoSuchMember;
 				for (int i = 0; i < allowance.Length; i++) {
 					MemberAccessMarshal marshal = allowance[i];
-					if (!marshal.TypeProvidesAnyMembers(type)) continue;
+					if (!marshal.IsTypeAllowed(type)) continue;
 					MemberInfo? mbr = marshal.OnMemberGet(type, key, out lastRejectionReason);
 					if (mbr == null) {
 						if (lastRejectionReason.IsFinal) {
@@ -410,13 +565,16 @@ namespace Luau.Implementation.Metatable {
 					} else if (mbr is FieldInfo field) {
 						if (targetIsType) {
 							if (field.IsStatic) {
-								state.Push(field.GetValue(null));
+								state.Push(field.GetValue(null), false);
 								// Wait: Possible optimization.
+								// FIXME: We store failure codes as integers.
+								/*
 								if (field.IsLiteral || field.IsInitOnly) {
 									// The field is either const or readonly. We can cache its value.
 									state.Dup();
 									state.RawSetField(cachedResultStorage, key);
 								}
+								*/
 							} else {
 								return state.Error(MakeStaticAccessError("Field", key, false));
 							}
@@ -424,7 +582,7 @@ namespace Luau.Implementation.Metatable {
 							if (field.IsStatic) {
 								return state.Error(MakeStaticAccessError("Field", key, true));
 							} else {
-								state.TryToObject(1, out object? instance);
+								state.TryToObject(1, out object? instance, false);
 								state.Push(field.GetValue(instance));
 								if (field.IsInitOnly) {
 									// The field is readonly. We can cache its value.
@@ -469,28 +627,34 @@ namespace Luau.Implementation.Metatable {
 			}
 		}
 
-
 		[UnmanagedCallersOnly]
 		private static int NewIndexMetamethod(PLuaState L) {
 			using LuauState state = new LuauState(L);
 			state.EnterLock();
 			try {
-				if (!state.CheckStack(6)) {
-					// Kind of an arbitrary number.
-					return state.Error("Stack overflow!");
-				}
 
 				Type? type = state.TypeOfUserdata(1);
 				if (type == null) return state.Error("This __newindex metamethod can only be used on an instance of a C# type, or a type table.");
 				bool targetIsType = state.GetUserdataTag(1) == LuauTypeStorage.USERDATA_TAG_CSHARP_TYPE_DECLARATION;
 
+				if (!LuauState.MemberAccessMarshals.Any(marshal => marshal.IsTypeAllowed(type))) {
+					return state.Error($"Type '{type.Name}' is restricted. New instances cannot be created, and no properties nor functions are accessible.");
+				}
+
 				// TODO:
 				// Should __newindex also access Item (the indexer in C#)?
 
 				state.AssertIsString("memberName", 2, false);
-				string key = state.ToString(2, false)!;
+				string key = state.ToStringExplicit(2, false)!;
 
-				// 3 is the value.
+				if (type.IsEnum) {
+					// Special case.
+					return state.Error(RejectionReasonHelpers.MakeErrorMessage(RejectionReason.ReadOrWriteOnly, type.Name, key, false));
+				}
+
+				if (!state.CheckStack(6)) return state.Error("Stack overflow!");
+
+				// [3] is the value.
 
 				// Try reading from cache. We store the cache in an upvalue.
 				void* cacheIndex = (void*)type.TypeHandle.Value;
@@ -510,7 +674,7 @@ namespace Luau.Implementation.Metatable {
 						// A table indicates a stored property method. Unlike __index, this is always called, so it's just
 						// two values instead: {isStatic, function}
 						state.RawGetI(-1, 1);
-						bool isStatic = state.ToBoolean(-1);
+						bool isStatic = state.ToBooleanExplicit(-1);
 						state.Pop();
 
 						if (isStatic != targetIsType) return state.Error(MakeStaticAccessError("Property", key, isStatic));
@@ -521,9 +685,9 @@ namespace Luau.Implementation.Metatable {
 						state.Call(isStatic ? 1 : 2, 1); // Call function with 1 return value
 						return 0;
 
-					} else if (readCacheType is LuauType.Number or LuauType.Integer) {
+					} else if (readCacheType is LuauType.Integer) {
 						// A number indicates a cached rejection reason.
-						RejectionReason cachedRejectionReason = (RejectionReason)state.ToInteger(-1);
+						RejectionReason cachedRejectionReason = (RejectionReason)state.ToIntegerExplicit(-1);
 						return state.Error(cachedRejectionReason.MakeErrorMessage(type.Name, key, false));
 
 					} else {
@@ -534,11 +698,11 @@ namespace Luau.Implementation.Metatable {
 				}
 
 				// At this point, nothing is cached.
-				ImmutableArray<MemberAccessMarshal> allowance = LuauState.CSharpMemberAllowance;
+				ImmutableArray<MemberAccessMarshal> allowance = LuauState.MemberAccessMarshals;
 				RejectionReason lastRejectionReason = RejectionReason.NoSuchMember;
 				for (int i = 0; i < allowance.Length; i++) {
 					MemberAccessMarshal marshal = allowance[i];
-					if (!marshal.TypeProvidesAnyMembers(type)) continue;
+					if (!marshal.IsTypeAllowed(type)) continue;
 					MemberInfo? mbr = marshal.OnMemberSet(type, key, out lastRejectionReason);
 					if (mbr == null) {
 						if (lastRejectionReason.IsFinal) {
@@ -610,6 +774,284 @@ namespace Luau.Implementation.Metatable {
 				state.ExitLock();
 			}
 		}
+
+		#endregion
+
+		#region Default Implementations
+
+		[UnmanagedCallersOnly]
+		private static int TryCastTo(PLuaState L) {
+			using LuauState state = new LuauState(L);
+			state.EnterLock();
+			try {
+				int tagFrom = state.GetUserdataTag(1);
+				int tagTo = state.GetUserdataTag(2);
+
+				bool @checked = false;
+				if (state.IsBoolean(3)) @checked = state.ToBooleanExplicit(3);
+				Operator op = @checked ? Operator.CheckedCast : Operator.UncheckedCast;
+				// ^ Optional parameter.
+
+				if (tagFrom != LuauTypeStorage.USERDATA_TAG_CSHARP_INSTANCE) {
+					return state.Error($"{nameof(TryCastTo)} must be called on an instance of something.");
+				}
+				if (tagTo != LuauTypeStorage.USERDATA_TAG_CSHARP_TYPE_DECLARATION) {
+					return state.Error($"Unexpected type for parameter 'to' (expected type, got {state.RichTypeNameOf(2)}).");
+				}
+
+				state.TryToObject(1, out object? from);
+				state.TryToObject(2, out Type? to);
+				if (from is null && !to!.IsValueType) {
+					state.PushBoolean(true);
+					state.PushNil();
+					return 2;
+				} else if (from is not null && from.GetType().IsAssignableTo(to!)) {
+					state.PushBoolean(true);
+					state.Push(from);
+					return 2;
+				}
+
+				Func<LuauState, int> callback = OperatorExposer.GetCastOperatorFrom(state, op, false);
+				return callback(state);
+			} finally {
+				state.ExitLock();
+			}
+		}
+
+		[UnmanagedCallersOnly]
+		private static int CastTo(PLuaState L) {
+			using LuauState state = new LuauState(L);
+			state.EnterLock();
+			try {
+				int tagFrom = state.GetUserdataTag(1);
+				int tagTo = state.GetUserdataTag(2);
+				bool @checked = false;
+				if (state.IsBoolean(3)) @checked = state.ToBooleanExplicit(3);
+				Operator op = @checked ? Operator.CheckedCast : Operator.UncheckedCast;
+				// ^ Optional parameter.
+
+				if (tagFrom != LuauTypeStorage.USERDATA_TAG_CSHARP_INSTANCE) {
+					return state.Error($"{nameof(CastTo)} must be called on an instance of something.");
+				}
+				if (tagTo != LuauTypeStorage.USERDATA_TAG_CSHARP_TYPE_DECLARATION) {
+					return state.Error($"Unexpected type for parameter 'to' (expected type, got {state.RichTypeNameOf(2)}).");
+				}
+
+				state.TryToObject(1, out object? from);
+				state.TryToObject(2, out Type? to);
+				if (from is null && !to!.IsValueType) {
+					state.PushNil();
+					return 1;
+				} else if (from is not null && from.GetType().IsAssignableTo(to!)) {
+					state.Push(from);
+					return 1;
+				}
+
+				Func<LuauState, int> callback = OperatorExposer.GetCastOperatorFrom(state, op, true);
+				return callback(state);
+			} finally {
+				state.ExitLock();
+			}
+		}
+
+		[UnmanagedCallersOnly]
+		private static int GetType(PLuaState L) {
+			using LuauState state = new LuauState(L);
+			state.EnterLock();
+			try {
+				Type? userdataType = state.TypeOfUserdata(1);
+				if (userdataType == null || state.GetUserdataTag(1) == LuauTypeStorage.USERDATA_TAG_CSHARP_TYPE_DECLARATION) return state.Error($"{nameof(GetType)}() must be called on an instance.");
+				state.Push(userdataType);
+				return 1;
+			} finally {
+				state.ExitLock();
+			}
+		}
+
+		[UnmanagedCallersOnly]
+		private static int IsA(PLuaState L) {
+			using LuauState state = new LuauState(L);
+			state.EnterLock();
+			try {
+				// In this case, we don't actually care about static vs. instance.
+				// Type:IsA(OtherType) is valid.
+				Type? userdataType = state.TypeOfUserdata(1);
+				Type? argumentType = state.TypeOfUserdata(2);
+				if (userdataType == null) return state.Error($"{nameof(IsA)}() must be called on an instance, or on a type declaration.");
+				if (argumentType == null || state.GetUserdataTag(2) != LuauTypeStorage.USERDATA_TAG_CSHARP_TYPE_DECLARATION) return state.Error($"The argument passed to {nameof(IsA)}() must be a type declaration.");
+
+				if (!state.CheckStack(1)) return state.Error("Stack overflow!");
+				state.PushBoolean(userdataType.IsAssignableTo(argumentType));
+				return 1;
+			} finally {
+				state.ExitLock();
+			}
+		}
+
+		[UnmanagedCallersOnly]
+		private static int IsEnum(PLuaState L) {
+			using LuauState state = new LuauState(L);
+			state.EnterLock();
+			try {
+				// In this case, we don't actually care about static vs. instance.
+				// Type:IsA(OtherType) is valid.
+				Type? userdataType = state.TypeOfUserdata(1);
+				if (userdataType == null) return state.Error($"{nameof(IsEnum)}() must be called on an instance, or on a type declaration.");
+				if (!state.CheckStack(1)) return state.Error("Stack overflow!");
+				state.PushBoolean(userdataType.IsEnum);
+				return 1;
+			} finally {
+				state.ExitLock();
+			}
+		}
+
+		#region ...For Enums
+
+		private static (Type enumType, ulong[] valuesAsUInt64) CommonEnumFilter(LuauState state, bool mustBeFlags, [CallerMemberName] string methodName = "<? metadata failure in C# ?>") {
+			Type? desiredEnumType = null;
+
+			int top = state.GetTop();
+			if (top == 0) throw state.EError($"Unexpected type for parameter 'self' (expected any Enum, got no value).");
+
+			ulong[] valuesAsUInt64 = new ulong[top];
+			for (int i = 1; i <= top; i++) {
+				state.TryToObject(i, out Enum? boxedEnum);
+				if (i == 1) {
+					if (boxedEnum == null) throw state.EError($"Unexpected type for parameter 'self' (expected any Enum, got {state.RichTypeNameOf(i)}).");
+					if (mustBeFlags && boxedEnum.GetType().GetCustomAttribute<FlagsAttribute>() == null) throw state.EError($"Enum type '{boxedEnum.GetType().Name}' is not implemented as flags; The '{methodName}' function cannot be used.");
+					desiredEnumType = boxedEnum.GetType();
+				} else {
+					if (boxedEnum == null || boxedEnum.GetType() != desiredEnumType) throw state.EError($"Unexpected type for parameter 'values...[{i - 1}]' (expected {desiredEnumType!.Name}, got {state.RichTypeNameOf(i)}).");
+				}
+				valuesAsUInt64[i - 1] = EnumIntConverter.EnumAsUInt64(boxedEnum);
+			}
+			return (desiredEnumType!, valuesAsUInt64);
+		}
+
+		[UnmanagedCallersOnly]
+		private static int Combine(PLuaState L) {
+			using LuauState state = new LuauState(L);
+			state.EnterLock();
+			try {
+				(Type desiredEnumType, ulong[] valuesAsUInt64) = CommonEnumFilter(state, true);
+				ulong testValue = valuesAsUInt64[0];
+				for (int i = 1; i < valuesAsUInt64.Length; i++) {
+					testValue |= valuesAsUInt64[i];
+				}
+				state.Push(Enum.ToObject(desiredEnumType, testValue));
+				return 1;
+			} finally {
+				state.ExitLock();
+			}
+		}
+
+		[UnmanagedCallersOnly]
+		private static int Remove(PLuaState L) {
+			using LuauState state = new LuauState(L);
+			state.EnterLock();
+			try {
+				(Type desiredEnumType, ulong[] valuesAsUInt64) = CommonEnumFilter(state, true);
+				ulong testValue = valuesAsUInt64[0];
+				ulong joinedOtherValues = 0;
+				for (int i = 1; i < valuesAsUInt64.Length; i++) {
+					joinedOtherValues |= valuesAsUInt64[i];
+				}
+				testValue &= ~joinedOtherValues;
+				state.Push(Enum.ToObject(desiredEnumType, testValue));
+				return 1;
+			} finally {
+				state.ExitLock();
+			}
+		}
+
+		[UnmanagedCallersOnly]
+		private static int Mask(PLuaState L) {
+			using LuauState state = new LuauState(L);
+			state.EnterLock();
+			try {
+				(Type desiredEnumType, ulong[] valuesAsUInt64) = CommonEnumFilter(state, true);
+				ulong testValue = valuesAsUInt64[0];
+				ulong joinedOtherValues = 0;
+				for (int i = 1; i < valuesAsUInt64.Length; i++) {
+					joinedOtherValues |= valuesAsUInt64[i];
+				}
+				testValue &= joinedOtherValues;
+				state.Push(Enum.ToObject(desiredEnumType, testValue));
+				return 1;
+			} finally {
+				state.ExitLock();
+			}
+		}
+
+		[UnmanagedCallersOnly]
+		private static int HasAnyOf(PLuaState L) {
+			using LuauState state = new LuauState(L);
+			state.EnterLock();
+			try {
+				(Type desiredEnumType, ulong[] valuesAsUInt64) = CommonEnumFilter(state, true);
+				ulong testValue = valuesAsUInt64[0];
+				ulong joinedOtherValues = 0;
+				for (int i = 1; i < valuesAsUInt64.Length; i++) {
+					joinedOtherValues |= valuesAsUInt64[i];
+				}
+				state.PushBoolean((testValue & joinedOtherValues) != 0);
+				return 1;
+			} finally {
+				state.ExitLock();
+			}
+		}
+
+		[UnmanagedCallersOnly]
+		private static int HasAllOf(PLuaState L) {
+			using LuauState state = new LuauState(L);
+			state.EnterLock();
+			try {
+				(Type desiredEnumType, ulong[] valuesAsUInt64) = CommonEnumFilter(state, true);
+				ulong testValue = valuesAsUInt64[0];
+				ulong joinedOtherValues = 0;
+				for (int i = 1; i < valuesAsUInt64.Length; i++) {
+					joinedOtherValues |= valuesAsUInt64[i];
+				}
+				state.PushBoolean((testValue & joinedOtherValues) == joinedOtherValues);
+				return 1;
+			} finally {
+				state.ExitLock();
+			}
+		}
+
+		[UnmanagedCallersOnly]
+		private static int HasNoneOf(PLuaState L) {
+			using LuauState state = new LuauState(L);
+			state.EnterLock();
+			try {
+				(Type desiredEnumType, ulong[] valuesAsUInt64) = CommonEnumFilter(state, true);
+				ulong testValue = valuesAsUInt64[0];
+				ulong joinedOtherValues = 0;
+				for (int i = 1; i < valuesAsUInt64.Length; i++) {
+					joinedOtherValues |= valuesAsUInt64[i];
+				}
+				state.PushBoolean((testValue & joinedOtherValues) == 0);
+				return 1;
+			} finally {
+				state.ExitLock();
+			}
+		}
+
+		[UnmanagedCallersOnly]
+		private static int GetName(PLuaState L) {
+			using LuauState state = new LuauState(L);
+			state.EnterLock();
+			try {
+				state.TryToObject(1, out Enum? boxedEnum);
+				if (boxedEnum == null) return state.Error($"Unexpected type for parameter 'self' (expected any Enum, got {state.RichTypeNameOf(1)}).");
+				state.PushString(Enum.GetName(boxedEnum.GetType(), boxedEnum));
+				return 1;
+			} finally {
+				state.ExitLock();
+			}
+		}
+
+		#endregion
 
 		#endregion
 

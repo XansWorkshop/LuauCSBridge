@@ -23,7 +23,7 @@ namespace Luau {
 		/// This performs the setup of the C#/Luau bridge, which freezes much of the static properties of <see cref="LuauState"/>.
 		/// This must be called before the <see cref="LuauState"/> can be used.
 		/// <para/>
-		/// You should set <see cref="LuauState.CustomRequireBehavior"/> and/or <see cref="LuauState.CSharpMemberAllowance"/>
+		/// You should set <see cref="LuauState.CustomRequireBehavior"/> and/or <see cref="LuauState.MemberAccessMarshals"/>
 		/// before using this, or use <see cref="Initialize(LuauRequireBehavior, IEnumerable{MemberAccessMarshal})"/>.
 		/// </summary>
 		public static void Initialize() {
@@ -38,7 +38,7 @@ namespace Luau {
 		/// <param name="accessors"></param>
 		public static void Initialize(LuauRequireBehavior? requireBehavior, IEnumerable<MemberAccessMarshal> accessors) {
 			LuauState.CustomRequireBehavior = requireBehavior;
-			LuauState.CSharpMemberAllowance = accessors.ToImmutableArray();
+			LuauState.MemberAccessMarshals = accessors.ToImmutableArray();
 			LuauState.InitializeCSharpInterop();
 		}
 	}

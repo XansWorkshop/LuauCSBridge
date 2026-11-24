@@ -27,9 +27,9 @@ namespace Luau.API {
 #endif
 
 		/// <summary>
-		/// Used if cache lookup fails. This method should provide the source code to compile, as well as a program name,
-		/// representing the script being required based on the values present in the Luau stack of <paramref name="requiringState"/>
-		/// (typically a single string value).
+		/// Called immediately after the cache lookup returns <see cref="CacheType.NotCached"/>. This method should provide the source 
+		/// code to compile, as well as a program name, representing the script being required based on the values present in the Luau 
+		/// stack of <paramref name="requiringState"/> (typically a single string value).
 		/// <para/>
 		/// This should never load from the cache. You had your opportunity to do this in <see cref="TryGetCached(LuauState)"/>.
 		/// </summary>
@@ -41,8 +41,9 @@ namespace Luau.API {
 		public abstract bool TryGetSource(LuauState requiringState, out string sourceCodeOrError, [NotNullWhen(true)] out string? programName, out CompilerOptions? compilerOptions);
 
 		/// <summary>
-		/// Intended to try to find an existing instance of the result of requiring the module described by whatever values 
-		/// are on the stack of the <paramref name="requiringState"/> (typically a single string value).
+		/// The first method that is called when <c>require()</c> is invoked. This is intended to try to find an existing instance 
+		/// of the result of requiring the module described by whatever values are on the stack of the <paramref name="requiringState"/> 
+		/// (typically a single string value).
 		/// <para/>
 		/// If an instance exists, its reference will be pushed to the stack, and this will return <see cref="CacheType.Present"/>.
 		/// </summary>
@@ -51,8 +52,12 @@ namespace Luau.API {
 		public abstract CacheType TryGetCached(LuauState requiringState);
 
 		/// <summary>
-		/// Pops the top value off of the stack of the <paramref name="requiringState"/> (if <paramref name="isPreCache"/> is <see langword="false"/>), 
-		/// and stores that value in the cache to be returned by <see cref="TryGetCached(LuauState)"/>.
+		/// This method is called twice. Once the program is compiled, this is called for the first time with <paramref name="isPreCache"/> = <see langword="true"/>.
+		/// In this scenario, the implementor is expected to mark the loaded script/state as <see cref="CacheType.BeingRequired"/>. It should not yet be cached.
+		/// <para/>
+		/// On the second call, the script has finished execution, and <paramref name="isPreCache"/> = <see langword="false"/>. Its <see cref="CacheType"/> should 
+		/// be set to <see cref="CacheType.Present"/>, because at this point the script is known to be good and has returned its value. It should also be stored in
+		/// the cache at this point, obviously.
 		/// </summary>
 		/// <param name="requiringState">The <see cref="LuauState"/> which <c>require()</c> was called in.</param>
 		/// <param name="loadedScript">The <see cref="LuauScript"/> that was created from the resolved code found by <c>require()</c>, if a script was actually created. This reference must be held, otherwise it may unload the code.</param>
@@ -77,8 +82,11 @@ namespace Luau.API {
 #endif
 
 		/// <summary>
-		/// Called when creating a new <see cref="LuauState"/> for a program that is being <c>require()</c>d. This allows external code to create a script
-		/// when it deems it necessary, since this often injects custom globals and additional behavior.
+		/// Once <see cref="TryGetSource(LuauState, out string, out string?, out CompilerOptions?)"/> has been called and immediately <em>before</em> the 
+		/// program is compiled, this is invoked, and can be used to assign a <see cref="LuauScript"/> to the newly created <paramref name="requiredState"/>.
+		/// <para/>
+		/// This step is optional, but in general it is recommended as scripts allow injecting globals and other useful things into a script that are not
+		/// necessarily universal.
 		/// </summary>
 		/// <param name="requiringState">The state that called require()</param>
 		/// <param name="requiredState">The state that was just created with the code that was in the loaded script from <c>require()</c></param>

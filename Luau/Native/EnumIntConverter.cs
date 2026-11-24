@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.Reflection;
 using System.Reflection.Emit;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using System.Text;
 
 namespace Luau.Native {
@@ -12,6 +14,9 @@ namespace Luau.Native {
 	/// performance increase.
 	/// </summary>
 	public static class EnumIntConverter {
+
+		private static readonly MethodInfo ENUM_AS_UINT64_INTERMEDIARY = typeof(EnumIntConverter).GetMethod(nameof(EnumAsUInt64Intermediary), BindingFlags.NonPublic | BindingFlags.Static)!;
+		private static readonly Dictionary<Type, Func<Enum, ulong>> CACHED_BOX_CONVERTERS = [];
 
 		/// <summary>
 		/// Converts the value of an enum into a <see cref="ulong"/> regardless of the underlying type.
@@ -32,6 +37,29 @@ namespace Luau.Native {
 					_ => throw new NotSupportedException("Unsupported number of bytes in this value.")
 				};
 			}
+		}
+
+		/// <summary>
+		/// Converts the value of an enum into a <see cref="ulong"/> regardless of the underlying type.
+		/// <para/>
+		/// Note that this variation is significantly slower than its generic counterpart, especially on the first invocation.
+		/// </summary>
+		/// <param name="value">The enum value that will be returned as an integer.</param>
+		/// <returns></returns>
+		/// <exception cref="NotSupportedException">The underlying type is unrecognized by size. Currently, only 8 bit, 16 bit, 32 bit, and 64 bit enums are recognized.</exception>
+		public static ulong EnumAsUInt64(Enum value) {
+			ArgumentNullException.ThrowIfNull(value);
+			Type type = value.GetType();
+			if (!CACHED_BOX_CONVERTERS.TryGetValue(type, out Func<Enum, ulong>? function)) {
+				function = ENUM_AS_UINT64_INTERMEDIARY.MakeGenericMethod(type).CreateDelegate<Func<Enum, ulong>>();
+				CACHED_BOX_CONVERTERS[type] = function;
+			}
+			return function(value);
+		}
+
+		private static ulong EnumAsUInt64Intermediary<T>(Enum value) where T : unmanaged, Enum {
+			ref T byref = ref Unsafe.Unbox<T>(value);
+			return EnumAsUInt64(byref);
 		}
 
 		/// <summary>

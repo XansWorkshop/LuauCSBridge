@@ -11,7 +11,7 @@ using Luau.Implementation.Attributes;
 namespace Luau.API.Tests {
 
 	[ExposeToLuau(ExposeIterator = true)]
-	internal class AllMembersTest : IEnumerable<string> {
+	internal class AllMembersTest : IEnumerable<string>, IConcatMetamethod, IPowMetamethod {
 
 		[ExposeToLuau]
 		public static void TestStaticMethod() {
@@ -22,10 +22,13 @@ namespace Luau.API.Tests {
 		public int field;
 
 		[ExposeToLuau]
-		public string Property { get; set; } = "String value";
+		public const long MAX = long.MaxValue;
+
+		[ExposeToLuau]
+		public string Property { get; set; } = "aaaa";
 
 		[ExposeToLuau(AllowPropertySetter = 0)]
-		public string ThisIsReadOnlyInLuau { get; set; } = "String";
+		public string ThisIsReadOnlyInLuau { get; set; } = "asdfasdfa";
 
 		[ExposeToLuau]
 		public event Action<int, bool>? TestEvent;
@@ -48,6 +51,9 @@ namespace Luau.API.Tests {
 			return $"Field: {field}; Property: {Property}; Property (Read-only in Luau): {ThisIsReadOnlyInLuau}";
 		}
 
+		// Shit test:
+		public static implicit operator TestOperator(AllMembersTest @this) => new TestOperator();
+
 		public IEnumerator<string> GetEnumerator() {
 			for (int i = 0; i < 10; i++) {
 				yield return $"Value {i}";
@@ -55,6 +61,20 @@ namespace Luau.API.Tests {
 		}
 
 		IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+
+		public object? Pow(object? value) {
+			if (value is string text) {
+				return $"The power of {text}";
+			}
+			throw new InvalidOperationException();
+		}
+
+		public object? Concat(object? other) {
+			if (other is string text) {
+				return $"The concatenation of {text}";
+			}
+			throw new InvalidOperationException();
+		}
 	}
 }
 

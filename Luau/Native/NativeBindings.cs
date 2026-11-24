@@ -431,11 +431,11 @@ namespace Luau.Native {
 
 		[LibraryImport(LUAU_COMBINED)]
 		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-		internal static partial void lua_pushinteger(void* L, long n);
+		internal static partial void lua_pushinteger64(void* L, long n);
 
 		[LibraryImport(LUAU_COMBINED)]
 		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-		internal static partial long lua_tointegerx(void* L, int index, out int isNum);
+		internal static partial long lua_tointeger64(void* L, int index, out int isNum);
 
 		[LibraryImport(LUAU_COMBINED)]
 		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]

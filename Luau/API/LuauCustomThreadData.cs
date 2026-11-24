@@ -55,19 +55,10 @@ namespace Luau.API {
 		/// <summary>
 		/// If this state is owned by a script, this is the script.
 		/// <para/>
-		/// To prevent bugs, this cannot be changed once set to a non-null value (namely, this prevents an error that will occur when
-		/// attempting to clear the script so that the <see cref="LuauScript(LuauState)"/> constructor can be used, wherein the old
-		/// script will still have control over the reference to the state, and thus destroying that script would destroy the state
-		/// out from under whatever script you set this to. No, your idea to try this to hack your own script type onto an existing
-		/// script won't work. If this is blocking your progress, consider filing an issue).
+		/// To prevent bugs, this cannot be changed once set to a non-null value. You cannot change a state's associated script type
+		/// after creation, because the old script's destruction (disposal or GC) will destroy the state too. As you can imagine,
+		/// trying to wrap a closed state in a script doesn't end very well.
 		/// </summary>
-		/// <remarks>
-		/// This is a weak reference because it would otherwise cause the the <see cref="LuauScript"/> to never be garbage collected.
-		/// The <see cref="LuauScript"/> holds a reference to the <see cref="LuauState"/>, which allocates a <see cref="GCHandle"/> 
-		/// to <see cref="LuauCustomThreadData"/>, which has this reference. Because the <see cref="GCHandle"/> is allocated to hold
-		/// a persistent reference in unmanaged code, the entire cycle is considered "in use". As such, abandoning the script will 
-		/// leak it, since it won't be garbage collected. Making this weak resolves that problem.
-		/// </remarks>
 		public LuauScript? Script {
 			get {
 				_ = _script.TryGetTarget(out LuauScript? script);
@@ -79,6 +70,13 @@ namespace Luau.API {
 			}
 		}
 
+		/// <remarks>
+		/// This is a weak reference because it would otherwise cause the the <see cref="LuauScript"/> to never be garbage collected.
+		/// The <see cref="LuauScript"/> holds a reference to the <see cref="LuauState"/>, which allocates a <see cref="GCHandle"/> 
+		/// to <see cref="LuauCustomThreadData"/>, which has this reference. Because the <see cref="GCHandle"/> is allocated to hold
+		/// a persistent reference in unmanaged code, the entire cycle is considered "rooted". As such, abandoning the script will 
+		/// leak it, since it won't be garbage collected. Making this weak resolves that problem.
+		/// </remarks>
 		private readonly WeakReference<LuauScript?> _script = new WeakReference<LuauScript?>(null);
 
 		/// <summary>

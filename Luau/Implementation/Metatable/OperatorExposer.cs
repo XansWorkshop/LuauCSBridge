@@ -6,8 +6,11 @@ using System.ComponentModel;
 using System.Linq;
 using System.Reflection;
 using System.Text;
+using System.Xml.Linq;
 
 using Luau.API;
+using Luau.API.Access;
+using Luau.Implementation.Wrapper.TypeManagement;
 using Luau.Native;
 
 using static Godot.RenderingServer;
@@ -27,7 +30,7 @@ namespace Luau.Implementation.Metatable {
 
 		private const string BINARY_OPERATOR_NOT_SUPPORTED_FORMAT = "{0} is not supported; ({1} {2} {3}) is not implemented.";
 
-		private static readonly Func<LuauState, int>[] OPERATOR_NOT_SUPPORTED_ERRORS = [
+		internal static readonly ImmutableArray<Func<LuauState, int>> OPERATOR_NOT_SUPPORTED_ERRORS = [
 			static state => state.Error(string.Format(BINARY_OPERATOR_NOT_SUPPORTED_FORMAT, "Comparing equality between these types", state.RichTypeNameOf(1), "==", state.RichTypeNameOf(2))),
 			static state => state.Error(string.Format(BINARY_OPERATOR_NOT_SUPPORTED_FORMAT, "Comparing if one type is less than another", state.RichTypeNameOf(1), "<", state.RichTypeNameOf(2))),
 			static state => state.Error(string.Format(BINARY_OPERATOR_NOT_SUPPORTED_FORMAT, "Comparing if one type is less than or equal to another", state.RichTypeNameOf(1), "<=", state.RichTypeNameOf(2))),
@@ -36,7 +39,9 @@ namespace Luau.Implementation.Metatable {
 			static state => state.Error(string.Format(BINARY_OPERATOR_NOT_SUPPORTED_FORMAT, "Multiplication between these types", state.RichTypeNameOf(1), "*", state.RichTypeNameOf(2))),
 			static state => state.Error(string.Format(BINARY_OPERATOR_NOT_SUPPORTED_FORMAT, "Division between these types", state.RichTypeNameOf(1), "/", state.RichTypeNameOf(2))),
 			static state => state.Error($"Unary negation is not supported by this type; -{state.RichTypeNameOf(1)} is not implemented."),
-			static state => state.Error(string.Format(BINARY_OPERATOR_NOT_SUPPORTED_FORMAT, "Modulo between these types", state.RichTypeNameOf(1), "%", state.RichTypeNameOf(2)))
+			static state => state.Error(string.Format(BINARY_OPERATOR_NOT_SUPPORTED_FORMAT, "Modulo between these types", state.RichTypeNameOf(1), "%%", state.RichTypeNameOf(2))),
+			static state => state.Error(string.Format(BINARY_OPERATOR_NOT_SUPPORTED_FORMAT, "Conversion between these types", state.RichTypeNameOf(1), "::", state.RichTypeNameOf(2))),
+			static state => state.Error(string.Format(BINARY_OPERATOR_NOT_SUPPORTED_FORMAT, "Conversion between these types", state.RichTypeNameOf(1), "::", state.RichTypeNameOf(2)))
 		];
 
 		/// <summary>
@@ -52,7 +57,11 @@ namespace Luau.Implementation.Metatable {
 			"op_Multiply",
 			"op_Division",
 			"op_UnaryNegation",
-			"op_Modulus"
+			"op_Modulus",
+
+			// CUSTOM:
+			"<LUAU_CS_BRIDGE>_UncheckedCast",
+			"op_CheckedExplicit", // Actually a real name
 		];
 
 		/// <summary>
@@ -114,6 +123,7 @@ namespace Luau.Implementation.Metatable {
 
 					// We need to resolve it.
 					MethodInfo? method = FindOperator(op, leftType, rightType);
+
 					if (method == null || method.ReturnType == typeof(void)) {
 						if (method == null) {
 							// We may have a fallback.
@@ -153,13 +163,76 @@ namespace Luau.Implementation.Metatable {
 			}
 		}
 
+		/// <summary>
+		/// Observes the type of the values on the Luau stack at indices <c>1</c> and <c>2</c>, and then returns an action which
+		/// invokes the appropriate cast operator and pushes the result onto the Luau stack or raises an error.
+		/// </summary>
+		/// <param name="state"></param>
+		/// <param name="op"></param>
+		/// <param name="errorOnFail"></param>
+		/// <returns></returns>
+		/// <exception cref="ArgumentException"></exception>
+		internal static Func<LuauState, int> GetCastOperatorFrom(LuauState state, Operator op, bool errorOnFail) {
+			ArgumentNullException.ThrowIfNull(state);
+			if (!Enum.IsDefined(op) || op == Operator.Max) throw new ArgumentException("The operator must be defined.", nameof(op));
+			state.EnterLock();
+			try {
+				Type? fromType = state.TypeOfUserdata(1);
+				Type? toType = state.TypeOfUserdata(2);
+				if (fromType == null || toType == null) {
+					return OPERATOR_NOT_SUPPORTED_ERRORS[(int)op];
+				}
+
+				// In all C# operations, the left operand takes precedence.
+				// If the value is null, we have to assume any reference type.
+				if (!BINARY_CACHE.TryGetValue(fromType, out Dictionary<Type, OperatorDelegateStorage>? subcache)) {
+					subcache = [];
+					BINARY_CACHE[fromType] = subcache;
+				}
+				OperatorDelegateStorage? storage = null;
+				if (subcache.TryGetValue(toType!, out OperatorDelegateStorage? binaryStorage)) {
+					storage = binaryStorage;
+				} else {
+					storage = new OperatorDelegateStorage();
+					subcache[toType] = storage;
+				}
+
+				ref Func<LuauState, int>? function = ref storage[op];
+				if (function == null) {
+					MethodInfo? cast = FindCastOperator(fromType, toType, op == Operator.CheckedCast, true);
+					if (cast != null) {
+						function = (Func<LuauState, int>)MAKE_EXECUTE_OPERATOR_CAST.MakeGenericMethod(fromType, toType).Invoke(null, [cast, errorOnFail])!;
+					} else {
+						function = errorOnFail ? OPERATOR_NOT_SUPPORTED_ERRORS[(int)op] : CastSoftFail;
+					}
+				}
+
+				return function;
+
+			} finally {
+				state.ExitLock();
+			}
+		}
+
 		#region Generic Implementation for Operators
 
 		private static readonly MethodInfo MAKE_EXECUTE_OPERATOR_UNARY = typeof(OperatorExposer).GetMethod(nameof(MakeExecuteOperatorUnary), 2, BindingFlags.Static | BindingFlags.NonPublic, [typeof(MethodInfo)])!;
 		private static readonly MethodInfo MAKE_EXECUTE_OPERATOR_BINARY = typeof(OperatorExposer).GetMethod(nameof(MakeExecuteOperatorBinary), 3, BindingFlags.Static | BindingFlags.NonPublic, [typeof(MethodInfo)])!;
+		private static readonly MethodInfo MAKE_EXECUTE_OPERATOR_CAST = typeof(OperatorExposer).GetMethod(nameof(MakeExecuteOperatorCast), 2, BindingFlags.Static | BindingFlags.NonPublic, [typeof(MethodInfo), typeof(bool)])!;
 		private static readonly MethodInfo MAKE_ENUM_EQUAL_OPERATOR = typeof(OperatorExposer).GetMethod(nameof(MakeEnumEqualityOperator), 1, BindingFlags.Static | BindingFlags.NonPublic, [])!;
 		private static readonly MethodInfo MAKE_ENUM_LESS_THAN_OPERATOR = typeof(OperatorExposer).GetMethod(nameof(MakeEnumLessThanOperator), 1, BindingFlags.Static | BindingFlags.NonPublic, [])!;
 		private static readonly MethodInfo MAKE_ENUM_LESS_EQUAL_OPERATOR = typeof(OperatorExposer).GetMethod(nameof(MakeEnumLessEqualOperator), 1, BindingFlags.Static | BindingFlags.NonPublic, [])!;
+
+		private static int CastSoftFail(LuauState state) {
+			state.EnterLock();
+			try {
+				state.PushBoolean(false);
+				state.PushNil();
+				return 2;
+			} finally {
+				state.ExitLock();
+			}
+		}
 
 		/// <summary>
 		/// An implementation of an equality method which uses <see cref="object.Equals(object?, object?)"/>
@@ -216,6 +289,29 @@ namespace Luau.Implementation.Metatable {
 					state.ToObjectOrLuauError("right", 2, ref right);
 					state.Push(@delegate(left, right));
 					return 1;
+				} finally {
+					state.ExitLock();
+				}
+			};
+		}
+
+		private static Func<LuauState, int> MakeExecuteOperatorCast<TFrom, TTo>(MethodInfo op, bool errorOnFail) {
+			Func<TFrom?, TTo?> @delegate = op.CreateDelegate<Func<TFrom?, TTo?>>();
+			return delegate (LuauState state) {
+				state.EnterLock();
+				try {
+					TFrom? value = default;
+					if (!errorOnFail) {
+						if (state.TypeOf(1) is not LuauType.Userdata and not LuauType.LightUserdata) {
+							state.PushBoolean(false);
+							state.PushNil();
+							return 2;
+						}
+					}
+					state.ToObjectOrLuauError("from", 1, ref value);
+					if (!errorOnFail) state.PushBoolean(true);
+					state.Push(@delegate(value));
+					return errorOnFail ? 1 : 2;
 				} finally {
 					state.ExitLock();
 				}
@@ -415,9 +511,12 @@ namespace Luau.Implementation.Metatable {
 					if (rightP != null && !rightOK) return false;
 					return left.IsAssignableTo(leftP.ParameterType) && (rightP == null || right!.IsAssignableTo(rightP.ParameterType));
 				});
+#if ENABLE_LIMITING_OPERATORS
+				candidates = candidates.Where(candidate => LuauState.MemberAccessMarshals.Any(marshal => marshal.OnCheckingOperatorCompatibility(candidate, op)));
+#endif
 				foreach (MethodInfo candidate in candidates) {
 					if (method != null) {
-						throw new NotSupportedException($"Ambiguous operator match for {name} ({method}, {candidate}, possibly more but the check is stopped here).");
+						throw new AmbiguousMatchException($"Ambiguous operator match for {name} ({method}, {candidate}, possibly more but the check is stopped here).");
 					}
 					method = candidate;
 				}
@@ -425,34 +524,140 @@ namespace Luau.Implementation.Metatable {
 			return method;
 		}
 
-		#endregion
-
 		/// <summary>
-		/// Supported operator types.
+		/// A special helper method which finds cast operator methods. Implicit and unchecked explicit casts are considered identically as
+		/// there is no such distinction in the Luau API.
 		/// </summary>
-		internal enum Operator {
+		/// <param name="from">The type that is passed into the cast.</param>
+		/// <param name="to">The type that comes out of the cast.</param>
+		/// <param name="checked">Find the checked explicit cast operator, or otherwise find the implicit and explicit unchecked operators.</param>
+		/// <param name="doFallback">If <see langword="true"/>, search again under checked (or unchecked, depending on the value of <paramref name="checked"/>) by recursively calling this method once.</param>
+		/// <returns></returns>
+		private static MethodInfo? FindCastOperator(Type from, Type to, bool @checked, bool doFallback) {
+			const BindingFlags SEARCH = BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
+			IEnumerable<MethodInfo> candidates = from.GetMethods(SEARCH).Concat(to.GetMethods(SEARCH));
+			candidates = candidates.Where(static mtd => mtd.Name is "op_Implicit" or "op_Explicit" or "op_CheckedExplicit");
+			candidates = candidates.Where(static delegate (MethodInfo mtd) {
+				ParameterInfo[] parameters = mtd.GetParameters();
+				if (parameters.Length != 1) return false;
+				Type type = parameters[0].ParameterType;
+				if (type.IsByRef || type.IsByRefLike) return false;
+				return true;
+			});
 
-			Equals,
-			LessThan,
-			LessEqual,
-			Add,
-			Subtract,
-			Multiply,
-			Divide,
-			UnaryMinus,
-			Modulus,
 
-			/// <summary>
-			/// Not a valid operator. This is used to count.
-			/// </summary>
-			Max
+			// Filtering this is somewhat involved, since both types can declare the cast methods.
+			// If there is a type hierarchy, A, with child B, with child C, with child D, with child E
+			// And a type declares casts from itself to A, B, D, and E
+			// If I try to cast it to (C), it will cast to (D) instead.
+			// This means that C# tries to find the LEAST derived type extending the desired cast type.
+			// Basically, it won't get more specific than it needs to.
 
+			// C# will allow compilation of conflicting casts to occur, but using them is not possible.
+			// Conflicting casts are those which overlap, but also those which introduce an uncertain
+			// situation where it's not clear which is a "better match".
+
+			// This is very hard to explain so consider this example:
+			/*
+			class AA {}
+			class AB : AA {}
+			class AC : AB {}
+
+			class BA {}
+			class BB : BA {}
+			class BC : BB {}
+			class BD : BC {}
+
+			// AA declares a cast from AA => BC
+			// BB declares a cast from AC => BD
+			// I make an instance of AC and try to cast to BC
+			// This fails, because both casts are possible, and it's not clear which is better.
+			//	1. Cast AC => BD, then implicit cast result to BC from type hierarchy.
+			//	2. Implicit cast of AC => AA from type hierarchy, then cast AA => BC
+			*/
+
+			// Thus, the solution is:
+			// 1. If there is ONE exact match of either type, that is used.
+			//	1a.	If there are multiple exact matches, where the match is the destination type,
+			//		then the most derived source is used since there's an obvious best option.
+			//			explicit AA(BA)
+			//			explicit AA(BB)
+			//			Casting BC => AA will use AA(BB) because that's the best option, most derived compared to BC.
+			//	1b.	If there are multiple exact matches where the match is the source type,
+			//		then C# will select the most derived destination and then do an unsafe
+			//		implicit cast, which might (read: will probably) error during runtime.
+			//		> This is because it is technically possible for the cast method itself to return a more derived type, possibly
+			//		> equal to or more derived than the desired destination type, and the existence of that possibility is why it's
+			//		> allowed.
+			// 2. If there is ONE inexact match of either type, that is used.
+			// 3. If there is MORE THAN ONE inexact match, it is ambiguous and fails.
+
+			// I want to assert that 1b is a failure condition as well.
+
+			// The initial candidates were screened but there is one more test, filter out the checked/unchecked casts.
+			candidates = candidates.Where(mtd => (mtd.Name is "op_Implicit" or "op_Explicit") != @checked);
+#if ENABLE_LIMITING_OPERATORS
+			candidates = candidates.Where(candidate => LuauState.MemberAccessMarshals.Any(marshal => marshal.OnCheckingOperatorCompatibility(candidate, @checked ? Operator.CheckedCast : Operator.UncheckedCast)));
+#endif
+
+			// Now, maybe we got lucky?
+			MethodInfo? perfectMatch = candidates.FirstOrDefault(delegate (MethodInfo mtd) {
+				return mtd.GetParameters()[0].ParameterType == from && mtd.ReturnType == to;
+			});
+			if (perfectMatch != null) return perfectMatch;
+
+			// Start finding close enough matches.
+			IEnumerable<MethodInfo> exactMatchesFromType = candidates.Where(mtd => mtd.GetParameters()[0].ParameterType == from);
+			IEnumerable<MethodInfo> exactMatchesToType = candidates.Where(mtd => mtd.ReturnType == to);
+
+			// Now find the matches in exactMatchesSourceType in which the return type is more derived than the destination.
+			// Then filter those to find the least derived among them.
+			MethodInfo? nearestToMatch = null;
+			Type? nearestTo = null;
+			foreach (MethodInfo exactMatchFrom in exactMatchesFromType) {
+				Type testTo = exactMatchFrom.ReturnType;
+				if (!testTo.IsAssignableTo(to)) continue; // It's unrelated.
+
+				if (nearestTo == null || nearestTo.IsAssignableTo(testTo)) {
+					// If the old nearest destination can be assigned to the new one, that means the new one is less derived
+					nearestTo = testTo;
+					nearestToMatch = exactMatchFrom;
+				}
+			}
+
+			// And likewise the matches in exactMatchesDestinationType in which the input parameter is *less* derived than the source.
+			MethodInfo? nearestFromMatch = null;
+			Type? nearestFrom = null;
+			foreach (MethodInfo exactMatchTo in exactMatchesToType) {
+				Type testFrom = exactMatchTo.GetParameters()[0].ParameterType;
+				if (!from.IsAssignableTo(testFrom)) continue; // Can't pass it in as a parameter
+
+				if (nearestFrom == null || testFrom.IsAssignableTo(nearestFrom)) {
+					nearestFrom = testFrom;
+					nearestFromMatch = exactMatchTo;
+				}
+			}
+
+			if (nearestToMatch != null && nearestFromMatch != null) {
+				throw new AmbiguousMatchException($"Ambiguous cast methods are present (when going from {from} to {to}, one candidate goes from {nearestFrom} => {to}, and the other goes from {from} => {nearestTo}).");
+			}
+
+			MethodInfo? result = nearestToMatch ?? nearestFromMatch;
+			if (result == null && doFallback) {
+				return FindCastOperator(from, to, !@checked, false);
+			} else {
+				return result;
+			}
 		}
+
+#endregion
+
 
 
 		private sealed class OperatorDelegateStorage {
 
 #pragma warning disable IDE1006
+			public Func<LuauState, int>? __eq;
 
 			public Func<LuauState, int>? __lt;
 
@@ -470,9 +675,15 @@ namespace Luau.Implementation.Metatable {
 
 			public Func<LuauState, int>? __unm;
 
+			public Func<LuauState, int>? @unchecked;
+
+			public Func<LuauState, int>? @checked;
+
 			public ref Func<LuauState, int>? this[Operator op] {
 				get {
-					if (op == Operator.LessThan) {
+					if (op == Operator.Equals) {
+						return ref __eq;
+					} else if (op == Operator.LessThan) {
 						return ref __lt;
 					} else if (op == Operator.LessEqual) {
 						return ref __le;
@@ -488,6 +699,10 @@ namespace Luau.Implementation.Metatable {
 						return ref __mod;
 					} else if (op == Operator.UnaryMinus) {
 						return ref __unm;
+					} else if (op == Operator.UncheckedCast) {
+						return ref @unchecked;
+					} else if (op == Operator.CheckedCast) {
+						return ref @checked;
 					}
 					throw new ArgumentOutOfRangeException(nameof(op));
 				}

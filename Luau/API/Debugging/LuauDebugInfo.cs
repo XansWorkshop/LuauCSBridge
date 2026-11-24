@@ -19,18 +19,34 @@ namespace Luau.API.Debugging {
 		public string? CurrentCodeKind { get; internal set; }
 
 		/// <summary>
-		/// The name of the source file.
+		/// The full name of the source file.
 		/// <para/>
 		/// <strong>Exposed by:</strong> <see cref="LuauDebugInfoKind.SourceCodeInfo"/>
 		/// </summary>
 		public string? Source { get; internal set; }
 
 		/// <summary>
-		/// A truncated version of the source file.
+		/// A truncated version of the source file name.
 		/// <para/>
 		/// <strong>Exposed by:</strong> <see cref="LuauDebugInfoKind.SourceCodeInfo"/>
 		/// </summary>
 		public string? ShortSource { get; internal set; }
+
+#if true
+		/// <summary>
+		/// The same as <see cref="ShortSource"/>; a truncated version of the source file name.
+		/// <para/>
+		/// <strong>Exposed by:</strong> <see cref="LuauDebugInfoKind.SourceCodeInfo"/>
+		/// </summary>
+		public string? ProgramName => ShortSource;
+#else
+		/// <summary>
+		/// The same as <see cref="ShortSource"/>; a truncated version of the source file name.
+		/// <para/>
+		/// <strong>Exposed by:</strong> <see cref="LuauDebugInfoKind.SourceCodeInfo"/>
+		/// </summary>
+		public string? ProgramName => Source;
+#endif
 
 		/// <summary>
 		/// The line at which the current executing function was defined.

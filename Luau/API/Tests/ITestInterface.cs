@@ -37,23 +37,18 @@ namespace Luau.API.Tests {
 		[ExposeToLuau]
 		public TestInterfaceImplA() { }
 
-		[ExposeToLuau]
 		public bool IsSelf(ITestInterface test) => test is TestInterfaceImplA;
 
-		[ExposeToLuau]
 		public void PrintSelf() => GD.Print("A");
 
 	}
 
 	public class TestInterfaceImplB : ITestInterface {
 
-		[ExposeToLuau]
 		public TestInterfaceImplB() { }
 
-		[ExposeToLuau]
 		public bool IsSelf(ITestInterface test) => test is TestInterfaceImplB;
 
-		[ExposeToLuau]
 		public void PrintSelf() => GD.Print("B");
 
 	}

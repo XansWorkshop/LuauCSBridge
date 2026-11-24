@@ -37,6 +37,8 @@ using Luau.Implementation.Wrapper.TypeManagement;
 using Luau.Native;
 
 namespace Luau.API {
+	using static Godot.HttpRequest;
+
 	using Range = System.Range;
 	using unsafe USERDATA_DTOR = delegate* unmanaged<void*, void*, void>;
 
@@ -211,21 +213,6 @@ namespace Luau.API {
 		}
 
 		/// <summary>
-		/// This event is fired when logging a print/info statement.
-		/// </summary>
-		public static event Action<LuauState, string>? OnLogPrint;
-
-		/// <summary>
-		/// This event is fired when logging a warning.
-		/// </summary>
-		public static event Action<LuauState, string>? OnLogWarning;
-
-		/// <summary>
-		/// This event is fired when logging an error.
-		/// </summary>
-		public static event Action<LuauState, string>? OnLogError;
-
-		/// <summary>
 		/// Determines if the bytecode has been loaded into this state before.
 		/// </summary>
 		private bool _isLoaded;
@@ -259,7 +246,7 @@ namespace Luau.API {
 		/// The <see cref="MemberAccessMarshal"/> instances which are responsible for determining the members that are accessible
 		/// to Luau. This cannot be set to <see langword="default"/> (it will be substituted with an empty array, to avoid breaking things).
 		/// </summary>
-		public static ImmutableArray<MemberAccessMarshal> CSharpMemberAllowance {
+		public static ImmutableArray<MemberAccessMarshal> MemberAccessMarshals {
 			get;
 			set {
 				if (_isRegistryPrepared) {
@@ -286,49 +273,7 @@ namespace Luau.API {
 				}
 			}
 		} = default; // Explicitly set to default to trigger the setter.
-
-#if false
-		/// <summary>
-		/// When a namespace or type is imported via the built-in <c>import()</c> function, this predicate determines which types are visible
-		/// and thus imported to the environment. See also: <see cref="TypeSearchAssemblies"/>
-		/// <para/>
-		/// If <see langword="null"/>, all types are allowed. By default, this mirrors <see cref="LuauMemberCandidacyByAttribute.ShouldUseType(Type)"/>
-		/// </summary>
-		/// <remarks>
-		/// Note that in general, reducing type visibility on a script that has already executed, or in a script which can be executed by a different
-		/// script that has more types visible, is not a good idea. Once you give the user a type, you must assume they will retain a reference to it
-		/// even after you don't want them to have it anymore.
-		/// </remarks>
-		public Predicate<Type>? AllowedTypes { get; set; } = LuauMemberCandidacyByAttribute.Instance.ShouldUseType;
-
-		/// <summary>
-		/// Contains the assemblies that types will be acquired from when importing them via the built-in <c>import()</c> function.
-		/// The order in which these assemblies are defined also determines which assemblies take precedence if they declare a type at the
-		/// same namespace and class name.
-		/// <para/>
-		/// <strong>DANGER:</strong> <see langword="default"/> indicates to use the parent state's list. <c>[]</c> indicates to use no list.
-		/// This difference is very important! Use <see cref="GetTypeSearchAssemblies"/> for convenience.
-		/// </summary>
-		public ImmutableArray<Assembly> TypeSearchAssemblies { get; set; }
-
-		/// <summary>
-		/// Automatically resolves the real <see cref="TypeSearchAssemblies"/> to use depending on the value.
-		/// </summary>
-		/// <returns></returns>
-		public ImmutableArray<Assembly> GetTypeSearchAssemblies() {
-			if (TypeSearchAssemblies.IsDefault) {
-				LuauState? parent = GetThreadData().Parent;
-				if (parent == null || parent == GlobalState) {
-					ImmutableArray<Assembly> result = GlobalState.TypeSearchAssemblies;
-					if (result.IsDefault) return [];
-					return result;
-				}
-				return parent.GetTypeSearchAssemblies();
-			}
-			return TypeSearchAssemblies;
-		}
-		#endif
-
+		
 		static LuauState() {
 			int maxUserdataTags = 0;
 			int maxLightUserdataTags = 0;
@@ -427,7 +372,7 @@ namespace Luau.API {
 			state.PushValue(LUA_GLOBALSINDEX);
 			_originalGlobalsTableRef = state.Ref();
 
-			if (AllowEnvironmentAccess) {
+			if (!AllowEnvironmentAccess) {
 				state.PushString("getfenv");
 				state.PushCFunctionPtr(&_GetSetFEnvShortCircuit, "getfenv", 1);
 				state.SetGlobal("getfenv");
@@ -440,20 +385,12 @@ namespace Luau.API {
 			state.PushString("Luau: Conservatory Edition");
 			state.SetGlobal("_VERSION");
 
-			GCHandle invokePrintEvent = GCHandle.Alloc(static delegate(LuauState state, string message) {
-				OnLogPrint?.Invoke(state, message);
-			});
-			state.PushString("INFO");
-			state.PushLightUserdata((void*)GCHandle.ToIntPtr(invokePrintEvent));
-			state.PushCFunctionPtr(&_OutputLogCommon, "print", 2);
+			state.PushInteger((int)LogKind.Print);
+			state.PushCFunctionPtr(&_OutputLogCommon, "print", 1);
 			state.SetGlobal("print");
 
-			GCHandle invokeWarnEvent = GCHandle.Alloc(static delegate(LuauState state, string message) {
-				OnLogWarning?.Invoke(state, message);
-			});
-			state.PushString("WARN");
-			state.PushLightUserdata((void*)GCHandle.ToIntPtr(invokeWarnEvent));
-			state.PushCFunctionPtr(&_OutputLogCommon, "warn", 2);
+			state.PushInteger((int)LogKind.Warning);
+			state.PushCFunctionPtr(&_OutputLogCommon, "warn", 1);
 			state.SetGlobal("warn");
 
 			state.GetGlobal("tostring");
@@ -463,7 +400,7 @@ namespace Luau.API {
 				using LuauState state = new LuauState(L);
 				state.EnterLock();
 				try {
-					state.PushString(state.ToStringRich(1, true) ?? state.ToString(1) ?? "<error!>");
+					state.PushString(state.ToStringRich(1, true) ?? state.ToStringImplicit(1) ?? "<error!>");
 					return 1;
 				} finally {
 					state.ExitLock();
@@ -471,24 +408,21 @@ namespace Luau.API {
 			}, "tostringrich", 0);
 			state.SetGlobal("tostring");
 
-			/*
-			state.PushBoolean(false);
-			state.PushCFunctionPtr(&_Include, "include", 1);
-			state.SetGlobal("include");
-
-			state.PushBoolean(true); // The "true" upvalue indicates to return instead of injecting into the environment.
-			state.PushCFunctionPtr(&_Include, "includeAs", 1);
-			state.SetGlobal("includeAs");
-			*/
-
 			state.PushCFunctionPtr(&_Require, "require (C# Implementation)", 0);
 			state.SetGlobal("require");
+
+			state.PushCFunctionPtr(&_TypeOf, "typeof (C# Implementation)", 0);
+			state.SetGlobal("typeof");
+
+			// CUSTOMS:
 
 			state.GetGlobal("require"); // We use this as an upvalue for deferredRequire
 			state.PushCFunctionPtr(&_DeferredRequire, "deferredRequire", 1);
 			state.SetGlobal("deferredRequire");
 
-			// NativeBindings.xan_setCustomDebugPushError(&PushCustomErrorString);
+			state.PushBoolean(false);
+			state.PushCFunctionPtr(&_CSharpType, "CSharpType", 1);
+			state.SetGlobal("CSharpType");
 		}
 
 
@@ -524,186 +458,6 @@ namespace Luau.API {
 			}
 		}
 
-#if false
-		/// <summary>
-		/// This method is responsible for ensuring the registry values exist for C# type interoperability.
-		/// It must be called by the <see cref="LuauCSBridge"/>.
-		/// </summary>
-		internal static void InitializeCSharpInterop() {
-			if (_isRegistryPrepared) throw new InvalidOperationException($"Attempt to call {nameof(InitializeCSharpInterop)} twice.");
-			_isRegistryPrepared = true;
-
-			int tagCount = LuauTypeToIDBinding.GetTagCount();
-
-			// PHASE 1: REGISTER ALL EXPOSED C# TYPES:
-			LuauType readType = GlobalStatePrivate.RawGetField(LUA_REGISTRYINDEX, REGISTRY_TYPE_CACHE_NAME);
-			if (readType == LuauType.Nil) {
-				GlobalStatePrivate.Pop();
-				GlobalStatePrivate.NewArray(tagCount);
-				int storageTable = GlobalStatePrivate.GetTop();
-
-				// Do this with multiple threads. It makes a huge difference in performance to build them like this.
-				List<(string, MethodCallAdapter.AdaptedMethod)>[] pendingMethods = new List<(string, MethodCallAdapter.AdaptedMethod)>[tagCount];
-				ParallelOptions options = new ParallelOptions {
-#if GENERATE_DEBUGGING_ASSEMBLY
-					MaxDegreeOfParallelism = 1 // Can't be multithreaded.
-#else
-					MaxDegreeOfParallelism = int.Max(1, System.Environment.ProcessorCount >>> 1)
-#endif
-				};
-				Parallel.For(1, tagCount, options, delegate (int tag) {
-					Type owner = LuauTypeToIDBinding.GetTypeByTag(tag);
-					pendingMethods[tag] = MethodCallAdapter.GetAllMembers(owner, MetatableBuilder._lookup[tag]);
-				});
-
-				// Set up the namespaces. We expose all of the C# types through their namespace literals,
-				// i.e. that way I can do this:
-				// local Vector4 = System.Numerics.Vector4
-				CSharpNamespaceHierarchy globalNS = new CSharpNamespaceHierarchy {
-					name = "global::"
-				};
-
-				for (int tag = 1; tag < tagCount; tag++) {
-					// Start at 1; 0 is void
-					Type owner = LuauTypeToIDBinding.GetTypeByTag(tag);
-					string name = owner.Name;
-
-					// Make the metatable using the generated data from before.
-					MetatableBuilder.CreateMetatable(GlobalStatePrivate, owner, tag, pendingMethods[tag]);
-
-					// Put the metatable into the storage registry that contains all metatables.
-					GlobalStatePrivate.Dup();
-					GlobalStatePrivate.RawSetI(storageTable, tag);
-
-					// Below: Makes no stack difference. This basically finds (or creates) "Type.Full.Namespace" in the globalNS
-					// and registers the type we are currently generating into its pending types buffer.
-					globalNS.AddClassAtNamespace(GlobalStatePrivate, -1, owner.FullName!);
-
-					if (GlobalStatePrivate.GetMetatable(-1)) {
-						// And now set the metatable.
-						GlobalStatePrivate.SetGlobalSharedUserdataMetatable(tag); // Pops
-						GlobalStatePrivate.SetGlobalSharedUserdataDtor(tag, &SharedUserdataDestructor);
-						GlobalStatePrivate.Pop();
-					} else {
-						throw new InvalidOperationException("Unexpectedly missing metatable from global type?");
-					}
-				}
-
-				// Now that every type has been generated and is ready, we need to actually put the namespace hierarchy into the global scope.
-				// Also assemble a list of valid names, which is used by the using() built-in method added up above in EarlyEnvironmentSetup
-				GlobalStatePrivate.NewTable();
-				foreach (CSharpNamespaceHierarchy topLevelNamespace in globalNS.Children) {
-					GlobalStatePrivate.PushBoolean(true);
-					GlobalStatePrivate.RawSetField(-2, topLevelNamespace.name); // ++first, since we start at 1.
-				}
-				GlobalStatePrivate.SetTableReadOnly(-1, true);
-				GlobalStatePrivate.RawSetField(LUA_REGISTRYINDEX, REGISTRY_VALID_ROOT_NS_NAME);
-
-				// Write the namespace hierarchy:
-				globalNS.WriteToTable(GlobalStatePrivate, LUA_GLOBALSINDEX);
-
-				// Nullify this array so it can be collected.
-				pendingMethods = null!;
-
-				// And commit it.
-				GlobalStatePrivate.SetTableReadOnly(storageTable, true);
-				GlobalStatePrivate.RawSetField(LUA_REGISTRYINDEX, REGISTRY_TYPE_CACHE_NAME);
-			}
-
-			// PHASE 2: REGISTER ALL EXPOSED C# ENUM CONSTANTS:
-			readType = GlobalStatePrivate.RawGetField(LUA_REGISTRYINDEX, REGISTRY_ENUM_CACHE_NAME);
-			if (readType == LuauType.Nil) {
-				GlobalStatePrivate.Pop();
-				GlobalStatePrivate.NewArray(128); // Kind of arbitrary.
-				int storageTable = GlobalStatePrivate.GetTop();
-
-				for (int tag = 1; tag < tagCount; tag++) {
-					Type type = LuauTypeToIDBinding.GetTypeByTag(tag);
-					if (!type.IsEnum) continue;
-
-					string[] names = Enum.GetNames(type);
-					Array values = Enum.GetValues(type);
-					bool doUnsignedFirst = type.GetEnumUnderlyingType() == typeof(ulong);
-					// ^ Because every integer type can be cast checked to long, except ulong.
-					// Since values Array contains boxed Enum values, we can't unbox unless its to the correct integral type.
-					// Convert.ChangeType helps with that, and this bool determines if we try to convert to long or ulong.
-
-					// While it's here, name the type.
-					GlobalStatePrivate.SetGlobalLightUserdataName(tag, type.Name);
-
-					// Make a container array of length 2. [1] will be the names, and [2] will be the values
-					GlobalStatePrivate.NewArray(2);
-					int thisEnumStorage = GlobalStatePrivate.GetTop();
-
-					// Make names array.
-					GlobalStatePrivate.NewArray(names.Length);
-					int valuesStorage = GlobalStatePrivate.GetTop();
-
-					// Make values array (names.Length is values.Length).
-					GlobalStatePrivate.NewArray(names.Length);
-					int namesStorage = GlobalStatePrivate.GetTop();
-
-					for (int i = 0; i < names.Length; i++) {
-						GlobalStatePrivate.PushString(names[i]);
-						GlobalStatePrivate.RawSetI(namesStorage, i + 1);
-
-						object value = values.GetValue(i)!;
-						long value64;
-						if (doUnsignedFirst) {
-							// If we don't unbox as ulong, it defaults to a checked cast which fails, even if unchecked (???)
-							value64 = unchecked((long)(ulong)Convert.ChangeType(value, typeof(ulong))!);
-						} else {
-							value64 = unchecked((long)Convert.ChangeType(value, typeof(long))!);
-						}
-
-						GlobalStatePrivate.PushLightUserdataTagged((void*)value64, tag);
-						GlobalStatePrivate.GetGlobalSharedUserdataMetatable(tag);
-						GlobalStatePrivate.SetMetatable(-2);
-						GlobalStatePrivate.RawSetI(valuesStorage, i + 1);
-					}
-
-					GlobalStatePrivate.SetTableReadOnly(namesStorage, true);
-					GlobalStatePrivate.RawSetI(thisEnumStorage, 1); // pops namesStorage
-
-					GlobalStatePrivate.SetTableReadOnly(valuesStorage, true);
-					GlobalStatePrivate.RawSetI(thisEnumStorage, 2); // pops valuesStorage
-
-					GlobalStatePrivate.SetTableReadOnly(thisEnumStorage, true);
-					GlobalStatePrivate.RawSetI(storageTable, tag); // pops thisEnumStorage
-				}
-
-				GlobalStatePrivate.SetTableReadOnly(storageTable, true);
-				GlobalStatePrivate.RawSetField(LUA_REGISTRYINDEX, REGISTRY_ENUM_CACHE_NAME);
-			}
-
-			GlobalStatePrivate.SandboxCore();
-		}
-
-		/// <summary>
-		/// Pushes an array representing the names and values of the enum associated with the provided <paramref name="tag"/>.
-		/// This array is nested, such that <c>this[1]</c> is an array of every name in order, and <c>this[2]</c> is an array
-		/// of every corresponding value in order. The two are in sync, so <c>this[1][n]</c> stores the name of the value stored in <c>this[2][n]</c>.
-		/// <para/>
-		/// Pushes nil if the tag is not valid, or is not an enum.
-		/// </summary>
-		/// <param name="tag"></param>
-		public void PushArrayForEnumNames(int tag) {
-			lock (_stateLock) {
-				RawGetField(LUA_REGISTRYINDEX, REGISTRY_ENUM_CACHE_NAME);
-				int tagCount = LuauTypeToIDBinding.GetTagCount();
-				if (tag >= tagCount || tag == 0) {
-					// Pop registry cache array off of the stack and push nil for the result.
-					Pop();
-					PushNil();
-				} else {
-					// Read tag from registry cache array...
-					RawGetI(-1, tag);
-					Replace(-2); // Replace registry cache array with read tag value
-								 // ^ Might be nil. That's okay.
-				}
-			}
-		}
-#endif
 		#endregion
 
 		#region Preparation
@@ -767,7 +521,7 @@ namespace Luau.API {
 
 				LuauStatus loadResult = (LuauStatus)NativeBindings.luau_load(_state, programName, bytecode, (size_t)bytecode.Length, 0);
 				if (loadResult != LuauStatus.OK) {
-					throw new LuauStatusException(loadResult, ToString(-1), null);
+					throw new LuauStatusException(loadResult, ToStringImplicit(-1), null);
 				}
 				_isLoaded = loadResult == LuauStatus.OK;
 				return loadResult;
@@ -821,7 +575,7 @@ namespace Luau.API {
 				scoped ReadOnlySpan<byte> bytecodeBuffer = new ReadOnlySpan<byte>((byte*)bytecode, checked((int)programSize));
 				LuauStatus loadResult = (LuauStatus)NativeBindings.luau_load(_state, programName, bytecodeBuffer, (size_t)bytecodeBuffer.Length, 0);
 				if (loadResult != LuauStatus.OK) {
-					throw new LuauStatusException(loadResult, ToString(-1), null);
+					throw new LuauStatusException(loadResult, ToStringImplicit(-1), null);
 				}
 				_isLoaded = loadResult == LuauStatus.OK;
 				return loadResult;
@@ -1041,7 +795,7 @@ namespace Luau.API {
 			string? errorMessageL = null;
 			string? debugTraceL = null;
 			LuauStatus result = PCall(argumentCount, returnValueCount, delegate (LuauState state) {
-				errorMessageL = state.ToString(-1);
+				errorMessageL = state.ToStringImplicit(-1);
 				debugTraceL = state.DebugTrace();
 				if (errorMessageL != null) {
 					errorMessageL = errorMessageL.Trim();
@@ -1337,7 +1091,7 @@ namespace Luau.API {
 		/// <param name="value">The value to push.</param>
 		public void PushInteger(long value) {
 			lock (_stateLock) {
-				NativeBindings.lua_pushinteger(_state, value);
+				NativeBindings.lua_pushinteger64(_state, value);
 			}
 		}
 
@@ -2326,7 +2080,7 @@ namespace Luau.API {
 			LuauType type = TypeOf(index);
 			if (type is LuauType.Table or LuauType.String) {
 				if (GetMetatableField(index, "__len")) {
-					bool isNumber = TryToNumber(-1, out double value); // No stack edits, this is for C#.
+					bool isNumber = TryToNumberImplicit(-1, out double value); // No stack edits, this is for C#.
 					Pop(); // Pop metatable field.
 					if (isNumber && double.IsFinite(value)) {
 						value = double.Floor(value);
@@ -2553,9 +2307,26 @@ namespace Luau.API {
 		/// <returns></returns>
 		public void AssertIsNumber(string argumentName, int index, bool nullable) {
 			lock (_stateLock) {
-				if (TypeOf(index) is not LuauType.Number and not LuauType.Integer) {
+				if (!IsNumber(index)) {
 					if (nullable && IsNil(index)) return;
 					throw new ArgumentException(string.Format(INVALID_TYPE_FORMAT, argumentName, TypeNameOf(LuauType.Number), nullable ? OR_NIL : EMPTY, RichTypeNameOf(index)));
+				}
+			}
+		}
+
+		/// <summary>
+		/// Raises an <see cref="ArgumentException"/> if the type of the value on the stack is not a integer, using the
+		/// standard message format of <c>Invalid type for parameter '<paramref name="argumentName"/>' (expected type, got othertype).</c>
+		/// </summary>
+		/// <param name="argumentName">The name of the argument to show in the error.</param>
+		/// <param name="index">The index of the element on the stack to get the type of.</param>
+		/// <param name="nullable">If <see langword="true"/>, <see langword="nil"/> is allowed.</param>
+		/// <returns></returns>
+		public void AssertIsInteger(string argumentName, int index, bool nullable) {
+			lock (_stateLock) {
+				if (!IsInteger(index)) {
+					if (nullable && IsNil(index)) return;
+					throw new ArgumentException(string.Format(INVALID_TYPE_FORMAT, argumentName, TypeNameOf(LuauType.Integer), nullable ? OR_NIL : EMPTY, RichTypeNameOf(index)));
 				}
 			}
 		}
@@ -2734,33 +2505,32 @@ namespace Luau.API {
 
 		#region Type Casting
 
+		#region String (Implicit)
+
 		/// <summary>
-		/// Converts the value at the provided stack <paramref name="index"/> to a string, optionally calling its <c>__tostring()</c> metamethod (when available).
+		/// <strong>Converts</strong> the value at the provided stack <paramref name="index"/> to a string.
+		/// Conversion means that if the stack value is a number or integer, it will be converted to a string.
 		/// </summary>
 		/// <param name="index">The index of the value on the stack to convert to a string.</param>
 		/// <returns></returns>
-		public string? ToString(int index) => ToString(index, false);
+		public string? ToStringImplicit(int index) => ToStringImplicit(index, false);
 
 		/// <summary>
-		/// Converts the value at the provided stack <paramref name="index"/> to a string, optionally calling its <c>__tostring()</c> metamethod (when available).
+		/// <strong>Converts</strong> the value at the provided stack <paramref name="index"/> to a string, optionally calling its <c>__tostring()</c> 
+		/// metamethod (when available). Conversion means that if the stack value is a number or integer, it will be converted to a string.
 		/// </summary>
 		/// <param name="index">The index of the value on the stack to convert to a string.</param>
 		/// <param name="callMetamethod">If <see langword="true"/>, attempt to call the <c>__tostring</c> metamethod which allows user-defined string conversion.</param>
 		/// <returns></returns>
-		public string? ToString(int index, bool callMetamethod) {
+		public string? ToStringImplicit(int index, bool callMetamethod) {
 			lock (_stateLock) {
 				if (callMetamethod && GetMetatableField(index, "__tostring") && IsFunction(-1)) {
 					// n.b. Future Xan: GetMetatableField does not edit the stack when unsuccessful.
 					PushValue(index);
-					LuauStatus status = PCallRich(1, 1, out string? errorMessage, out string? stackTrace);
-					if (status == LuauStatus.OK) {
-						string? result = ToString(-1, false);
-						Pop();
-						return result;
-					} else {
-						Pop();
-						OnLogError?.Invoke(this, $"__tostring raised an exception, so the standard Lua fallback will be used: {errorMessage}\n{stackTrace}");
-					}
+					Call(1, 1);
+					string? result = ToStringExplicit(-1, false); // Yes, explicit
+					Pop();
+					return result;
 				}
 				byte* utf8String = NativeBindings.lua_tolstring(_state, index, out size_t length);
 				if (utf8String == null) return null;
@@ -2768,70 +2538,245 @@ namespace Luau.API {
 			}
 		}
 
+		#endregion
+
+		#region String (Explicit)
+
 		/// <summary>
-		/// Convert or parse the stack value at the provided <paramref name="index"/> to an integer, and return it to C#. 
-		/// If the value is not an integer or cannot be parsed as such, this returns 0. If this distinguishment
-		/// is required, use <see cref="TryToInteger"/>.
+		/// Reads the value at the provided stack <paramref name="index"/> as a string.
+		/// Unlike the standard Lua method, this will fail if the value on the stack is not explicitly <see cref="LuauType.String"/>.
+		/// </summary>
+		/// <param name="index">The index of the value on the stack to convert to a string.</param>
+		/// <returns></returns>
+		public string? ToStringExplicit(int index) => ToStringExplicit(index, false);
+
+		/// <summary>
+		/// Reads the value at the provided stack <paramref name="index"/> as a string, optionally calling its <c>__tostring()</c> 
+		/// metamethod (when available). 
+		/// Unlike the standard Lua method, this will fail if the value on the stack is not explicitly <see cref="LuauType.String"/>.
+		/// </summary>
+		/// <param name="index">The index of the value on the stack to convert to a string.</param>
+		/// <param name="callMetamethod">If <see langword="true"/>, attempt to call the <c>__tostring</c> metamethod which allows user-defined string conversion.</param>
+		/// <returns></returns>
+		public string? ToStringExplicit(int index, bool callMetamethod) {
+			lock (_stateLock) {
+				if (IsString(index)) {
+					byte* utf8String = NativeBindings.lua_tolstring(_state, index, out size_t length);
+					if (utf8String == null) return null;
+					return Encoding.UTF8.GetString(utf8String, checked((int)length));
+				} else {
+					if (callMetamethod && GetMetatableField(index, "__tostring") && IsFunction(-1)) {
+						// n.b. Future Xan: GetMetatableField does not edit the stack when unsuccessful.
+						PushValue(index);
+						Call(1, 1);
+						string? result = ToStringExplicit(-1, false);
+						Pop();
+						return result;
+					}
+					return null;
+				}
+			}
+		}
+
+		#endregion
+
+		#region Integer (Implicit)
+
+		/// <summary>
+		/// <strong>Convert or parse</strong> the stack value at the provided <paramref name="index"/> to an integer, and return it to C#. 
+		/// If the value is not an integer or cannot be parsed as such, this returns 0. If this distinguishment is required, use 
+		/// <see cref="TryToIntegerImplicit"/>.
 		/// </summary>
 		/// <param name="index">The index of the value on the stack to convert to an integer.</param>
 		/// <returns></returns>
-		public long ToInteger(int index) {
+		public long ToIntegerImplicit(int index) {
 			lock (_stateLock) {
-				return NativeBindings.lua_tointegerx(_state, index, out int _);
+				if (IsInteger(index)) {
+					return NativeBindings.lua_tointeger64(_state, index, out int _);
+				} else if (IsNumber(index)) {
+					return (long)ToNumberImplicit(index);
+				} else if (IsString(index)) {
+					if (long.TryParse(ToStringImplicit(index), out long result)) {
+						return result;
+					}
+				}
+				return 0;
 			}
 		}
 
 		/// <summary>
-		/// Try to convert or parse the stack value at the provided <paramref name="index"/> to an integer. 
+		/// Try to <strong>convert or parse</strong> the stack value at the provided <paramref name="index"/> to an integer. 
 		/// If the value is not an integer or cannot be parsed as such, this returns <see langword="false"/>.
 		/// Otherwise, this returns <see langword="true"/> and the numeric value is stored in <paramref name="value"/>.
 		/// </summary>
 		/// <param name="index">The index of the value on the stack to convert to an integer.</param>
 		/// <param name="value">The resulting integer value, if conversion was successful.</param>
 		/// <returns></returns>
-		public bool TryToInteger(int index, out long value) {
+		public bool TryToIntegerImplicit(int index, out long value) {
 			lock (_stateLock) {
-				value = NativeBindings.lua_tointegerx(_state, index, out int isInteger);
-				return isInteger != 0;
+				if (IsInteger(index)) {
+					value = NativeBindings.lua_tointeger64(_state, index, out int _);
+					return true;
+				} else if (IsNumber(index)) {
+					value = (long)ToNumberImplicit(index);
+					return true;
+				} else if (IsString(index)) {
+					return long.TryParse(ToStringImplicit(index), out value);
+				}
+				value = 0;
+				return false;
+			}
+		}
+
+		#endregion
+
+		#region Integer (Explicit)
+
+		/// <summary>
+		/// Strictly read the stack value at the provided <paramref name="index"/> as an integer, and return it to C#. 
+		/// If the value is not an <see cref="LuauType.Integer"/> explicitly, this returns 0. If this distinguishment 
+		/// is required, use <see cref="TryToIntegerExplicit"/>.
+		/// </summary>
+		/// <param name="index">The index of the value on the stack to read as an integer.</param>
+		/// <returns></returns>
+		public long ToIntegerExplicit(int index) {
+			lock (_stateLock) {
+				return NativeBindings.lua_tointeger64(_state, index, out int _);
 			}
 		}
 
 		/// <summary>
-		/// Convert or parse the stack value at the provided <paramref name="index"/> to a number, and return it to C#. 
-		/// If the value is not a number or cannot be parsed as such, this returns 0. If this distinguishment
-		/// is required, use <see cref="TryToNumber"/>.
+		/// Try to strictly read the stack value at the provided <paramref name="index"/> as an integer. 
+		/// If the value is not an <see cref="LuauType.Integer"/> explicitly, this returns <see langword="false"/>.
+		/// Otherwise, this returns <see langword="true"/> and the numeric value is stored in <paramref name="value"/>.
+		/// </summary>
+		/// <param name="index">The index of the value on the stack to convert to an integer.</param>
+		/// <param name="value">The resulting integer value, if conversion was successful.</param>
+		/// <returns></returns>
+		public bool TryToIntegerExplicit(int index, out long value) {
+			lock (_stateLock) {
+				value = NativeBindings.lua_tointeger64(_state, index, out int isInteger);
+				return isInteger != 0;
+			}
+		}
+
+		#endregion
+
+		#region Number (Implicit)
+
+		/// <summary>
+		/// <strong>Convert or parse</strong> the stack value at the provided <paramref name="index"/> to a number, 
+		/// and return it to C#. If the value is not a number or cannot be parsed as such, this returns 0. If this 
+		/// distinguishment is required, use <see cref="TryToNumberImplicit"/>.
 		/// </summary>
 		/// <param name="index">The index of the value on the stack to convert to a number.</param>
 		/// <returns></returns>
-		public double ToNumber(int index) {
+		public double ToNumberImplicit(int index) {
 			lock (_stateLock) {
 				return NativeBindings.lua_tonumberx(_state, index, out _);
 			}
 		}
 
 		/// <summary>
-		/// Try to convert or parse the stack value at the provided <paramref name="index"/> to a number. 
+		/// Try to <strong>convert or parse</strong> the stack value at the provided <paramref name="index"/> to a number. 
 		/// If the value is not a number or cannot be parsed as such, this returns <see langword="false"/>.
 		/// Otherwise, this returns <see langword="true"/> and the numeric value is stored in <paramref name="value"/>.
 		/// </summary>
 		/// <param name="index">The index of the value on the stack to convert to an number.</param>
 		/// <param name="value">The resulting number value, if conversion was successful.</param>
 		/// <returns></returns>
-		public bool TryToNumber(int index, out double value) {
+		public bool TryToNumberImplicit(int index, out double value) {
 			lock (_stateLock) {
 				value = NativeBindings.lua_tonumberx(_state, index, out int isNumber);
 				return isNumber != 0;
 			}
 		}
 
+		#endregion
+
+		#region Number (Explicit)
+
+		/// <summary>
+		/// Strictly read the stack value at the provided <paramref name="index"/> as a number, and return it to C#. 
+		/// If the value is not a <see cref="LuauType.Number"/> explicitly, this returns 0. If this distinguishment
+		/// is required, use <see cref="TryToNumberExplicit"/>.
+		/// </summary>
+		/// <param name="index">The index of the value on the stack to convert to a number.</param>
+		/// <returns></returns>
+		public double ToNumberExplicit(int index) {
+			lock (_stateLock) {
+				if (!IsNumber(index)) return 0.0D;
+				return NativeBindings.lua_tonumberx(_state, index, out _);
+			}
+		}
+
+		/// <summary>
+		/// Try to strictly read the value at the provided <paramref name="index"/> as a number. 
+		/// If the value is not a <see cref="LuauType.Number"/> explicitly, this returns <see langword="false"/>.
+		/// Otherwise, this returns <see langword="true"/> and the numeric value is stored in <paramref name="value"/>.
+		/// </summary>
+		/// <param name="index">The index of the value on the stack to convert to an number.</param>
+		/// <param name="value">The resulting number value, if conversion was successful.</param>
+		/// <returns></returns>
+		public bool TryToNumberExplicit(int index, out double value) {
+			lock (_stateLock) {
+				if (IsNumber(index)) {
+					value = NativeBindings.lua_tonumberx(_state, index, out int isNumber);
+					return isNumber != 0;
+				} else {
+					value = default;
+					return false;
+				}
+			}
+		}
+
+		#endregion
+
 		/// <summary>
 		/// Try to convert or parse the stack value at the provided <paramref name="index"/> to a boolean.
+		/// Vitally, this uses Luau's "falsy" rule such that <c>nil</c> and <c>false</c> are returned as
+		/// <see langword="false"/>, and <strong>literally anything else</strong> is returned as 
+		/// <see langword="true"/>.
+		/// <para/>
+		/// The equivalent Lua code for this would be <c>return not (not valueAtIndex)</c>
 		/// </summary>
 		/// <param name="index">The index of the value on the stack to convert to a boolean.</param>
 		/// <returns></returns>
-		public bool ToBoolean(int index) {
+		public bool ToBooleanImplicit(int index) {
 			lock (_stateLock) {
 				return NativeBindings.lua_toboolean(_state, index) != 0;
+			}
+		}
+
+		/// <summary>
+		/// Strictly read the stack value at the provided <paramref name="index"/> as a boolean. If the value is not
+		/// a <see cref="LuauType.Boolean"/>, this returns <see langword="false"/>. If a distinction is necessary, 
+		/// use <see cref="TryToBooleanExplicit"/>.
+		/// </summary>
+		/// <param name="index">The index of the value on the stack read as a boolean.</param>
+		/// <returns></returns>
+		public bool ToBooleanExplicit(int index) {
+			lock (_stateLock) {
+				return (NativeBindings.lua_isboolean(_state, index) != 0) && (NativeBindings.lua_toboolean(_state, index) != 0);
+			}
+		}
+
+		/// <summary>
+		/// Try to strictly read the stack value at the provided <paramref name="index"/> as a boolean. If the value is not
+		/// a <see cref="LuauType.Boolean"/>, this returns <see langword="false"/>. Otherwise, this returns <see langword="true"/>
+		/// and <paramref name="value"/> is set to the result.
+		/// </summary>
+		/// <param name="index">The index of the value on the stack read as a boolean.</param>
+		/// <param name="value">The stored boolean value.</param>
+		/// <returns></returns>
+		public bool TryToBooleanExplicit(int index, out bool value) {
+			lock (_stateLock) {
+				if (NativeBindings.lua_isboolean(_state, index) != 0) {
+					value = NativeBindings.lua_toboolean(_state, index) != 0;
+					return true;
+				}
+				value = default;
+				return false;
 			}
 		}
 
@@ -3493,7 +3438,7 @@ namespace Luau.API {
 				LuauStatus status = (LuauStatus)NativeBindings.lua_resume(_state, from?._state, narg);
 				_hasExecuted = true;
 				if (status != (int)LuauStatus.OK) {
-					string? error = ToString(-1);
+					string? error = ToStringImplicit(-1);
 					Pop();
 
 					string? trace = DebugTrace();
@@ -3616,9 +3561,21 @@ namespace Luau.API {
 		}
 
 		/// <summary>
-		/// Returns the line number of the currently running code at the provided stack depth, 
-		/// where 0 is here, and increasing values go up function calls. Typically, you'll want to use
-		/// a value of 1 for the <paramref name="stackDepth"/> to get the caller.
+		/// The same as calling <see cref="GetDebugInfo(int, LuauDebugInfoKind, LuauDebugInfo?)"/> with its <c>what</c> parameter set to
+		/// <c><see cref="LuauDebugInfoKind.SourceCodeInfo"/> | <see cref="LuauDebugInfoKind.FunctionName"/> | <see cref="LuauDebugInfoKind.LineNumber"/></c>,
+		/// which allows making the header of a log: <c>somefile.luau:12345</c>
+		/// </summary>
+		/// <param name="stackDepth"></param>
+		/// <param name="existing"></param>
+		/// <returns></returns>
+		public LuauDebugInfo GetDebugInfoForLog(int stackDepth, LuauDebugInfo? existing = null) {
+			return GetDebugInfo(stackDepth, LuauDebugInfoKind.SourceCodeInfo | LuauDebugInfoKind.FunctionName | LuauDebugInfoKind.LineNumber, existing);
+		}
+
+		/// <summary>
+		/// Returns complete debugging information about the current Luau stack. C# stack is not included in this measurement.
+		/// The information that is available in the returned <see cref="LuauDebugInfo"/> is determined by <see cref="LuauDebugInfoKind"/>.
+		/// In general, you should request the minimum amount of information that you need, as this reduced strain on the system.
 		/// </summary>
 		/// <param name="stackDepth">How far down the stack to go to get information.</param>
 		/// <param name="what">Used to select what information should be gathered. You should generally gather only what is strictly necessary.</param>
@@ -3687,7 +3644,8 @@ namespace Luau.API {
 					result.Append($"[{i:D4}] ");
 					result.AppendLine(ToStringRich(i, false));
 				}
-				OnLogPrint?.Invoke(this, result.ToString());
+				LuauDebugInfo debugInfo = GetDebugInfoForLog(1);
+				InvokeLog(this, LogKind.Print, result.ToString(), debugInfo);
 			}
 		}
 
@@ -3703,6 +3661,10 @@ namespace Luau.API {
 		[DoesNotReturn]
 		public int Error(string message) {
 			lock (_stateLock) {
+				try {
+					LuauDebugInfo debugInfo = GetDebugInfoForLog(1);
+					InvokeLog(this, LogKind.Error, message, debugInfo);
+				} catch { }
 				return NativeBindings.luaL_errorL(_state, message);
 			}
 		}
@@ -3714,6 +3676,12 @@ namespace Luau.API {
 				int byteCount = Encoding.UTF8.GetByteCount(message);
 				Span<byte> dest = byteCount < 1024 ? stackalloc byte[byteCount] : new byte[byteCount];
 				Encoding.UTF8.GetBytes(message, dest);
+				if (OnLogAny != null || OnLogError != null) {
+					try {
+						LuauDebugInfo debugInfo = GetDebugInfoForLog(1);
+						InvokeLog(this, LogKind.Error, new string(message), debugInfo);
+					} catch { }
+				}
 				return NativeBindings.luaL_errorL(_state, dest);
 			}
 		}

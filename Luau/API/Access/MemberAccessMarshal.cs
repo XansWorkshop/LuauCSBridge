@@ -9,6 +9,7 @@ using System.Text;
 
 using Luau.API.Types;
 using Luau.Implementation.Attributes;
+using Luau.Implementation.Metatable;
 
 namespace Luau.API.Access {
 
@@ -19,22 +20,39 @@ namespace Luau.API.Access {
 	/// <para/>
 	/// It is possible for multiple of these to be chained together. All of them are iterated through, with earlier registrations
 	/// having an earlier opportunity to handle a type.
-	/// <para/>
-	/// It may be more convenient to use the included <see cref="Builder"/>
 	/// </summary>
 	public abstract class MemberAccessMarshal {
 
 		/// <summary>
-		/// The <see cref="MemberAccessMarshal"/> that is always implemented no matter what.
+		/// This <see cref="MemberAccessMarshal"/> is always implemented no matter what, and it is always first. It is what exposes the built
+		/// in types (like <see cref="EventHandle"/>) to the system.
 		/// </summary>
-		internal static readonly MemberAccessMarshal INTERNAL_MARSHAL = new ByAttribute([typeof(MemberAccessMarshal).Assembly], true);
+		public static readonly MemberAccessMarshal INTERNAL_MARSHAL = new ByAttribute([typeof(MemberAccessMarshal).Assembly], true);
+
+		/// <summary>
+		/// An optional method which allows declaring additional universal members, which are the methods like <c>IsA</c>
+		/// and <c>CastTo</c> that are available on all C# objects.
+		/// <para/>
+		/// This method accepts the <see cref="LuauState"/> running, and the key index (or, the name of the member).
+		/// When an acceptable key is found, this should push zero or more values onto the Luau stack and then return the number
+		/// of values that got pushed.
+		/// <para/>
+		/// If the key is not usable, this should return <c>-1</c> to indicate it was not applicable. It is possible to check if the
+		/// value on the stack is static by using <see cref="LuauState.TryToObject{T}"/>. If the returned object is a <see cref="Type"/>,
+		/// it's static.
+		/// </summary>
+		/// <param name="state">The <see cref="LuauState"/> that is currently running.</param>
+		/// <param name="key">The name of the member to get.</param>
+		/// <returns></returns>
+		protected internal virtual int OnGettingUniversalMembers(LuauState state, string key) => -1;
 
 		/// <summary>
 		/// Can be used to determine if the provided <paramref name="type"/> provides any members at all. This filters out
-		/// which types will invoke other methods in this marshal.
+		/// which types will invoke other methods in this marshal. If this returns false, the type is considered locked, and
+		/// no metamethods work on it.
 		/// </summary>
 		/// <param name="type">The type being checked.</param>
-		public abstract bool TypeProvidesAnyMembers(Type type);
+		public abstract bool IsTypeAllowed(Type type);
 
 		/// <summary>
 		/// Provided with a <see cref="Type.FullName"/>, this is responsible for returning that <see cref="Type"/> from the <see cref="Assembly"/> instance(s)
@@ -58,16 +76,52 @@ namespace Luau.API.Access {
 		/// <returns></returns>
 		public abstract ConstructorInfo? OnTypeConstructed(Type declaringType, out RejectionReason rejectionReason);
 
+#if ENABLE_LIMITING_ITERATORS
+
 		/// <summary>
 		/// Invoked as part of Luau's <c>__iter</c> metamethod. The <c>__iter</c> metamethod is effectively Lua's 
 		/// version of implementing <see cref="IEnumerable{T}"/>. Unlike other methods of this type, due to the 
 		/// relatively limited nature of enumerator conversion, this simply returns a <see langword="bool"/>
 		/// indicating if the <paramref name="declaringType"/>'s <see cref="IEnumerable"/> implementation is
 		/// exposed to Luau.
+		/// <para/>
+		/// <strong>It is strongly advised that the implementation of this method simply return <see langword="true"/>, 
+		/// as enumeration is rarely a security concern or restricted API member.</strong> If the type that the enumerator
+		/// returns is restricted, then iterating over it just ends up being useless anyway, so it makes little sense to
+		/// worry about this.
 		/// </summary>
 		/// <param name="declaringType">The type that is being iterated.</param>
 		/// <returns></returns>
 		public abstract bool OnCheckingIteratorCompatibility(Type declaringType);
+
+#endif
+
+#if ENABLE_LIMITING_OPERATORS
+
+
+		/// <summary>
+		/// Called when any of Luau's supported operator metamethods (<c>__eq</c>, <c>__lt</c>, <c>__le</c>, <c>__add</c>, <c>__sub</c>,
+		/// <c>__mul</c>, <c>__div</c>, <c>__mod</c>, and <c>__unm</c>) are searching for a suitable C# <see langword="operator"/> to 
+		/// mirror. Also used when searching for a cast <see langword="operator"/> method to mirror in the built-in <c>(Try)CastTo</c>
+		/// method.
+		/// <para/>
+		/// <strong>Danger:</strong> Equality should generally not be restricted. It is always implemented no matter what; if no operator
+		/// is found, <see cref="object.Equals(object?, object?)"/> is used in its place, which may invoke <see cref="IEquatable{T}"/>
+		/// implementations due to how they are usually implemented. In fact, <strong>it is strongly advised that the implementation
+		/// of this method simply return <see langword="true"/>, as operators are rarely a security concern or restricted API member.</strong>
+		/// <para/>
+		/// <strong>Additional Note:</strong> This does not cover Luau's <c>__concat</c> and <c>__pow</c> operators because you must explicitly
+		/// implement those with <see cref="IConcatMetamethod"/> and <see cref="IPowMetamethod"/>. If you want to deny access to these operations,
+		/// perhaps consider <em>not</em> implementing the interfaces designed for the express and singular purpose of allowing them to be used :|
+		/// </summary>
+		/// <param name="operator">The static operator method. It is guaranteed to be a valid operator.</param>
+		/// <param name="kind">The type of operator that this method is.</param>
+		/// <returns></returns>
+		public abstract bool OnCheckingOperatorCompatibility(MethodInfo @operator, Operator kind);
+
+#error Incomplete Implementation: IEquatable<T> and IComparable<T> implementations are used as a fallback, but are not yet filtered in OperatorExposer
+
+#endif
 
 		/// <summary>
 		/// Invoked as part of Luau's <c>__index</c> metamethod. In Lua(u), custom classes are represented as tables (think
@@ -83,9 +137,7 @@ namespace Luau.API.Access {
 		/// (which will have its getter invoked with no arguments), or a <see cref="FieldInfo"/> (which will have its value read).
 		/// It can also return an <see cref="EventInfo"/>, which will automatically be wrapped into a <see cref="EventHandle"/>.
 		/// <para/>
-		/// <strong>Generic Type Warning:</strong> Generic methods have limited support. They are allowed to use generic type parameters,
-		/// but any generic method parameters must be suppliable as arguments to the method that can be discerned at runtime by reading
-		/// the type of the parameters. In general, this is extremely unsafe as it will break for any <see langword="nil"/> parameters.
+		/// <strong>Enum Type Warning:</strong> Enums <strong>do not call this method</strong> and always expose every field.
 		/// </summary>
 		/// <param name="declaringType">The type that is being indexed.</param>
 		/// <param name="name">The name of the member being indexed.</param>
@@ -110,10 +162,13 @@ namespace Luau.API.Access {
 		/// <returns></returns>
 		public abstract MemberInfo? OnMemberSet(Type declaringType, string name, out RejectionReason rejectionReason);
 
+#if false
 		/// <summary>
 		/// An instance made from a <see cref="Builder"/>
 		/// </summary>
 		private sealed class Constructed : MemberAccessMarshal {
+
+#error Need better handling: Inherited members are not handled.
 
 			private readonly FrozenDictionary<string, Type> _supportedTypesByFullName;
 
@@ -320,6 +375,7 @@ namespace Luau.API.Access {
 			}
 
 		}
+#endif
 
 		/// <summary>
 		/// A helper class which implements the built-in attributes (like <see cref="ExposeToLuauAttribute"/>) for one or more assemblies.
@@ -331,9 +387,7 @@ namespace Luau.API.Access {
 			private readonly RejectionReason _addend = 0;
 
 			private readonly Dictionary<Type, Dictionary<string, (MemberInfo? member, bool allowGet, bool allowSet, RejectionReason rejectionReason)>> _cachedMembers = [];
-
 			private readonly Dictionary<string, Type> _cachedTypesByName = [];
-
 			private readonly Dictionary<Type, ConstructorInfo> _cachedConstructors = [];
 
 			/// <summary>
@@ -350,8 +404,9 @@ namespace Luau.API.Access {
 			}
 
 			/// <inheritdoc/>
-			public override bool TypeProvidesAnyMembers(Type type) {
-				return _assemblies.Contains(type.Assembly) && type.GetCustomAttribute<ExposeToLuauAttribute>() != null;
+			public override bool IsTypeAllowed(Type type) {
+				return _assemblies.Contains(type.Assembly) && type.GetCustomAttribute<ExposeToLuauAttribute>(false) != null;
+				// I don't want it inherited on types.
 			}
 
 			/// <inheritdoc/>
@@ -360,7 +415,7 @@ namespace Luau.API.Access {
 
 				foreach (Assembly asm in _assemblies) {
 					Type? resolved = asm.GetType(name, false);
-					if (resolved != null && resolved.GetCustomAttribute<ExposeToLuauAttribute>() != null) {
+					if (resolved != null && resolved.GetCustomAttribute<ExposeToLuauAttribute>(true) != null) {
 						_cachedTypesByName[name] = resolved;
 						return resolved;
 					}
@@ -375,7 +430,7 @@ namespace Luau.API.Access {
 					return result;
 				}
 
-				ExposeToLuauAttribute? expose = declaringType.GetCustomAttribute<ExposeToLuauAttribute>();
+				ExposeToLuauAttribute? expose = declaringType.GetCustomAttribute<ExposeToLuauAttribute>(true);
 				if (expose == null) {
 					rejectionReason = RejectionReason.NotCreatable | _addend;
 					return null;
@@ -383,7 +438,7 @@ namespace Luau.API.Access {
 				ConstructorInfo[] ctors = declaringType.GetConstructors(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
 				for (int i = 0; i < ctors.Length; i++) {
 					ConstructorInfo ctor = ctors[i];
-					if (ctor.GetCustomAttribute<ExposeToLuauAttribute>() != null) {
+					if (ctor.GetCustomAttribute<ExposeToLuauAttribute>(true) != null) {
 						_cachedConstructors[declaringType] = ctor;
 						rejectionReason = RejectionReason.None;
 						return ctor;
@@ -393,13 +448,15 @@ namespace Luau.API.Access {
 				return null;
 			}
 
+#if ALLOW_LIMITING_ITERATORS
 			/// <inheritdoc/>
 			public override bool OnCheckingIteratorCompatibility(Type declaringType) {
 				// Should not be too expensive? TODO: TEST!
-				ExposeToLuauAttribute? expose = declaringType.GetCustomAttribute<ExposeToLuauAttribute>();
+				ExposeToLuauAttribute? expose = declaringType.GetCustomAttribute<ExposeToLuauAttribute>(true);
 				if (expose == null) return false;
 				return expose.ExposeIterator;
 			}
+#endif
 
 			/// <inheritdoc/>
 			public override MemberInfo? OnMemberGet(Type declaringType, string name, out RejectionReason rejectionReason) {
@@ -412,7 +469,7 @@ namespace Luau.API.Access {
 							rejectionReason = RejectionReason.None;
 							return property;
 						} else {
-							rejectionReason = binding.rejectionReason;
+							rejectionReason = binding.rejectionReason | _addend;
 							return null;
 						}
 					} else if (binding.member is not null) {
@@ -421,7 +478,7 @@ namespace Luau.API.Access {
 					}
 				}
 
-				ExposeToLuauAttribute? expose = declaringType.GetCustomAttribute<ExposeToLuauAttribute>();
+				ExposeToLuauAttribute? expose = declaringType.GetCustomAttribute<ExposeToLuauAttribute>(true);
 				if (expose == null) {
 					// Explicitly store null since this is expensive.
 					rejectionReason = RejectionReason.NoSuchMember | _addend;
@@ -434,7 +491,7 @@ namespace Luau.API.Access {
 				}
 				foreach (MemberInfo mbr in declaringType.GetMembers()) {
 					if (mbr is MethodInfo or PropertyInfo or EventInfo or FieldInfo) {
-						ExposeToLuauAttribute? mbrExpose = mbr.GetCustomAttribute<ExposeToLuauAttribute>();
+						ExposeToLuauAttribute? mbrExpose = mbr.GetCustomAttribute<ExposeToLuauAttribute>(true);
 						if (mbrExpose == null) continue;
 						if (mbr.Name != name) continue;
 
@@ -471,7 +528,7 @@ namespace Luau.API.Access {
 							rejectionReason = RejectionReason.None;
 							return property;
 						} else {
-							rejectionReason = binding.rejectionReason;
+							rejectionReason = binding.rejectionReason | _addend;
 							return null;
 						}
 					} else if (binding.member is FieldInfo) {
@@ -484,7 +541,7 @@ namespace Luau.API.Access {
 					}
 				}
 
-				ExposeToLuauAttribute? expose = declaringType.GetCustomAttribute<ExposeToLuauAttribute>();
+				ExposeToLuauAttribute? expose = declaringType.GetCustomAttribute<ExposeToLuauAttribute>(true);
 				if (expose == null) {
 					// Explicitly store null since this is expensive.
 					rejectionReason = RejectionReason.NoSuchMember | _addend;
@@ -497,7 +554,7 @@ namespace Luau.API.Access {
 				}
 				foreach (MemberInfo mbr in declaringType.GetMembers()) {
 					if (mbr is MethodInfo or PropertyInfo or EventInfo or FieldInfo) {
-						ExposeToLuauAttribute? mbrExpose = mbr.GetCustomAttribute<ExposeToLuauAttribute>();
+						ExposeToLuauAttribute? mbrExpose = mbr.GetCustomAttribute<ExposeToLuauAttribute>(true);
 						if (mbrExpose == null) continue;
 						if (mbr.Name != name) continue;
 

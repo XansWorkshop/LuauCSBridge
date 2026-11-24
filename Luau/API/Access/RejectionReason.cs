@@ -74,11 +74,11 @@ namespace Luau.API.Access {
 			public string MakeErrorMessage(string typeName, string memberName, bool isIndex) {
 				return (reason & ~RejectionReason.FlagIsFinal) switch {
 					RejectionReason.None => string.Empty,
-					RejectionReason.ReadOrWriteOnly => $"Property '{memberName}' (from type '{typeName}') is {(isIndex ? "write" : "read")}-only. Its value cannot be {(isIndex ? "scanned" : "modified")}.",
+					RejectionReason.ReadOrWriteOnly => $"'{memberName}' (from type '{typeName}') is {(isIndex ? "write" : "read")}-only. Its value cannot be {(isIndex ? "scanned" : "modified")}.",
 					RejectionReason.AccessDenied => $"'{memberName}' (from type '{typeName}') is not accessible to Luau.",
 					RejectionReason.NotCreatable => $"Instances of type '{typeName}' cannot be created.",
 					RejectionReason.NoSuchMember => $"No such member '{memberName}' exists in type '{typeName}'.",
-					RejectionReason.MemberNotVariable => $"Member '{memberName}' (from type '{typeName}') cannot be modified.",
+					RejectionReason.MemberNotVariable => $"'{memberName}' (from type '{typeName}') is not a variable.",
 					_ => $"Unknown rejection reason: {reason}"
 				};
 			}

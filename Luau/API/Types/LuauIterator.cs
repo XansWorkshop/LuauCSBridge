@@ -1,9 +1,12 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
 
+using Luau.API.Access;
 using Luau.Native;
 
 namespace Luau.API.Types {
@@ -143,6 +146,26 @@ namespace Luau.API.Types {
 		}
 
 		/// <summary>
+		/// A special helper method which enumerates over every field of an enum:
+		/// <para/>
+		/// <c>for ordinal, name, value in SomeEnumType do ... end</c>
+		/// </summary>
+		/// <param name="state"></param>
+		/// <param name="enumType"></param>
+		/// <returns></returns>
+		public static int PushIteratorOverEnumMembers(LuauState state, Type enumType) {
+			return PushIteratorToLuauStack(state, EnumerateEnumValues(enumType));
+		}
+
+		private static IEnumerable<(string, object)> EnumerateEnumValues(Type enumType) {
+			string[] names = Enum.GetNames(enumType);
+			Array values = Enum.GetValues(enumType);
+			for (int i = 0; i < names.Length; i++) {
+				yield return (names[i], values.GetValue(i)!);
+			}
+		}
+
+		/// <summary>
 		/// A helper method which pushes the return values for an iterator. This could be the <c>__iter</c> metamethod of a type,
 		/// or a custom declared iterator function. Either way, it is valid. In particular, this wraps an <see cref="IEnumerable"/>
 		/// and gets its <see cref="IEnumerator"/>.
@@ -211,22 +234,32 @@ namespace Luau.API.Types {
 			state.EnterLock();
 			try {
 				ssize_t* gcHandleValue = (ssize_t*)state.ToUserdata(1);
-				if (*gcHandleValue == 0) {
-					state.PushNil();
-					state.PushNil();
-					return 2;
-				}
+				if (*gcHandleValue == 0) return 0; // Return no value, this has the same effect.
 
-				long accumulator = state.ToInteger(2);
+				long accumulator = state.ToIntegerExplicit(2);
 				GCHandle handle = GCHandle.FromIntPtr(*gcHandleValue);
 				IEnumerator enumerator = (IEnumerator)handle.Target!;
 
 				if (enumerator.MoveNext()) {
-					state.PushInteger(accumulator + 1);
-					state.Push(enumerator.Current);
+
+					object? current = enumerator.Current;
+					if (current != null && ValueTupleAccessor.IsValueTupleType(current.GetType())) {
+						object?[] values = ValueTupleAccessor.GetTupleValues((ITuple)current).ToArray();
+						if (!state.CheckStack(values.Length + 1)) {
+							return state.Error($"Stack overflow during enumeration! Too many values to push to the stack for this iteration (tuple of size {values.Length} could not fit onto the stack)");
+						}
+
+						state.PushInteger(accumulator + 1);
+						foreach (object? value in values) {
+							state.Push(value);
+						}
+						return values.Length + 1;
+					} else {
+						state.PushInteger(accumulator + 1);
+						state.Push(current);
+						return 2;
+					}
 				} else {
-					state.PushNil();
-					state.PushNil();
 					handle.Free(); // No need to keep a completed enumerator alive.
 					*gcHandleValue = 0; // Also make the handle number null.
 
@@ -234,9 +267,9 @@ namespace Luau.API.Types {
 					if (enumerator is IDisposable disposable) {
 						disposable.Dispose();
 					}
+					return 0; // Return no value, this has the same effect.
 				}
 
-				return 2;
 			} finally {
 				state.ExitLock();
 			}
@@ -266,7 +299,7 @@ namespace Luau.API.Types {
 				int privateValuesStorage = _state.GetTop();
 
 				_state.RawGetI(privateValuesStorage, INDEX_EXTRA_PUSHED_VALUE_COUNT);
-				int extraPushedValueCount = (int)_state.ToInteger(-1);
+				int extraPushedValueCount = (int)_state.ToIntegerExplicit(-1);
 				_state.Pop(); // Pop integer
 
 				if (extraPushedValueCount == -1) {
@@ -301,7 +334,7 @@ namespace Luau.API.Types {
 				int privateValuesStorage = _state.GetTop();
 
 				_state.RawGetI(privateValuesStorage, INDEX_EXTRA_PUSHED_VALUE_COUNT);
-				int extraPushedValueCount = (int)_state.ToInteger(-1);
+				int extraPushedValueCount = (int)_state.ToIntegerExplicit(-1);
 				_state.Pop(2); // Pop integer and table.
 
 				if (extraPushedValueCount == -1) {

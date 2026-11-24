@@ -1,6 +1,7 @@
 #if DEBUG
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -8,27 +9,37 @@ using System.Text;
 using Godot;
 
 using Luau.API;
+using Luau.API.Compiler;
+using Luau.API.Debugging;
 
 namespace Luau {
 	public partial class LuauNodeTest : Node {
 
 		public LuauNodeTest() {
+			LuauState.AllowEnvironmentAccess = false;
 			LuauCSBridge.Initialize(null, []);
-			LuauState.OnLogPrint += Log;
-			LuauState.OnLogWarning += Log;
-			LuauState.OnLogError += Log;
+
+			LuauState.OnLogAny += Log;
 		}
 
-		private static void Log(LuauState arg1, string arg2) {
-			GD.Print(arg2);
+		private void Log(LuauState state, LuauState.LogKind kind, string message, LuauDebugInfo where) {
+			GD.Print(LuauState.AssembleDefaultLogMessageFormat(kind, where.ProgramName, where.FunctionName, where.CurrentLine, message));
 		}
 
 		public override unsafe void _Ready() {
 			FileInfo testScript = new FileInfo(@"F:\Users\Xan\source\godot\luau_cs_bridge\testscript.luau");
 
-			LuauScript script = new LuauScript(testScript);
+			CompilerOptions compilerOptions = new CompilerOptions {
+				OptimizedLibraries = [
+					new OptLibTest()
+				]
+			};
+
+			LuauScript script = new LuauScript(testScript, compilerOptions);
 			LuauState state = script.State;
-			script.Run();
+			try {
+				script.Run();
+			} catch { }
 
 		}
 
@@ -38,12 +49,12 @@ namespace Luau {
 
 			// _ENV[1] += 1
 			state.RawGetI(LuauState.LUA_ENVIRONINDEX, 1);
-			double envIndex1 = state.ToNumber(-1);
+			double envIndex1 = state.ToNumberImplicit(-1);
 			state.PushNumber(envIndex1 + 1);
 			state.RawSetI(LuauState.LUA_ENVIRONINDEX, 1);
 
 			// someCapturedVariable += 1
-			double upvalue = state.ToNumber(LuauState.UpvalueIndex(1));
+			double upvalue = state.ToNumberImplicit(LuauState.UpvalueIndex(1));
 			state.PushNumber(upvalue + 1);
 			state.Replace(LuauState.UpvalueIndex(1));
 
@@ -78,6 +89,23 @@ namespace Luau {
 			string well = state.ToStringRich(-1, true);
 
 			return 0;
+		}
+
+		private class OptLibTest : OptimizedLibrary {
+			public override string Name { get; } = "XansTools";
+
+			protected internal override BytecodeType TypeOfMember(string memberName) {
+				return memberName switch {
+					"FunnyNumber" => BytecodeType.Integer,
+					_ => BytecodeType.Invalid
+				};
+			}
+
+			protected internal override void DeclareConstant(string memberName, BytecodeConstantHandle constant) {
+				if (memberName == "FunnyNumber") {
+					constant.SetInteger(69420);
+				}
+			}
 		}
 
 	}

@@ -562,7 +562,7 @@ namespace Luau.API.Types {
 					int privateValuesStorage = _state.GetTop();
 
 					_state.RawGetI(privateValuesStorage, INDEX_EXTRA_PUSHED_VALUE_COUNT);
-					int extraPushedValueCount = (int)_state.ToInteger(-1);
+					int extraPushedValueCount = (int)_state.ToIntegerExplicit(-1);
 					_state.Pop(2); // Pop integer and table.
 
 					if (extraPushedValueCount == -1) {

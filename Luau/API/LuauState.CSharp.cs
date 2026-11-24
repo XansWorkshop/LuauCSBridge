@@ -28,7 +28,8 @@ namespace Luau.API {
 		/// <inheritdoc cref="TryToObject"/>
 		/// <remarks>
 		/// This variation of the method is intended for reading method parameters. As such this also uses a <see langword="ref"/> parameter
-		/// so that its existing value can be kept.
+		/// so that its existing value can be kept if the read value is <see cref="LuauType.Nil"/> or <see cref="LuauType.None"/>, thus implementing
+		/// default parameters.
 		/// </remarks>
 		/// <param name="parameterName">The name of the parameter for the invalid type error.</param>
 		/// <param name="index">The index of the object to read on the Luau stack.</param>
@@ -45,7 +46,7 @@ namespace Luau.API {
 				result = resultStorage;
 				return type.Value;
 			} catch (OverflowException) {
-				throw EError($"Invalid value for parameter '{parameterName}' ({ToNumber(index):R} exceeds the limits of type {typeof(T)}).");
+				throw EError($"Invalid value for parameter '{parameterName}' ({ToNumberImplicit(index):R} exceeds the limits of type {typeof(T)}).");
 			}
 		}
 
@@ -92,27 +93,27 @@ namespace Luau.API {
 
 				} else if (storedType == LuauType.Boolean) {
 					if (typeof(T) == typeof(bool)) {
-						result = UnmanagedHacks.As<bool, T>(ToBoolean(index));
+						result = UnmanagedHacks.As<bool, T>(ToBooleanImplicit(index));
 						return storedType;
-					} else if (typeof(T) == typeof(object)) {
-						result = UnmanagedHacks.ObjectAs<T>(ToBoolean(index));
+					} else if (typeof(T) == typeof(object) || typeof(T) == typeof(ValueType)) {
+						result = UnmanagedHacks.ObjectAs<T>(ToBooleanImplicit(index));
 						return storedType;
 					}
 
 				} else if (storedType == LuauType.String) {
 					if (typeof(T) == typeof(string) || typeof(T) == typeof(object)) {
-						result = UnmanagedHacks.ObjectAs<T>(ToString(index)!);
+						result = UnmanagedHacks.ObjectAs<T>(ToStringImplicit(index)!);
 						return storedType;
 #if ENABLE_GODOT_STRINGNAME
 					} else if (typeof(T) == typeof(Godot.StringName)) {
-						result = UnmanagedHacks.ObjectAs<T>(ToString(index)!);
+						result = UnmanagedHacks.ObjectAs<T>(ToStringImplicit(index)!);
 						return storedType;
 #endif
 					}
 
 				} else if (storedType is LuauType.Number or LuauType.Integer) {
 					if (typeof(T) == typeof(sbyte)) {
-						long realValue = ToInteger(index);
+						long realValue = ToIntegerImplicit(index);
 						sbyte desiredValue;
 						if (checkedArithmetic) {
 							desiredValue = checked((sbyte)realValue);
@@ -123,7 +124,7 @@ namespace Luau.API {
 						return storedType;
 
 					} else if (typeof(T) == typeof(byte)) {
-						long realValue = ToInteger(index);
+						long realValue = ToIntegerImplicit(index);
 						byte desiredValue;
 						if (checkedArithmetic) {
 							desiredValue = checked((byte)realValue);
@@ -134,7 +135,7 @@ namespace Luau.API {
 						return storedType;
 
 					} else if (typeof(T) == typeof(short)) {
-						long realValue = ToInteger(index);
+						long realValue = ToIntegerImplicit(index);
 						short desiredValue;
 						if (checkedArithmetic) {
 							desiredValue = checked((short)realValue);
@@ -145,7 +146,7 @@ namespace Luau.API {
 						return storedType;
 
 					} else if (typeof(T) == typeof(ushort)) {
-						long realValue = ToInteger(index);
+						long realValue = ToIntegerImplicit(index);
 						ushort desiredValue;
 						if (checkedArithmetic) {
 							desiredValue = checked((ushort)realValue);
@@ -156,7 +157,7 @@ namespace Luau.API {
 						return storedType;
 
 					} else if (typeof(T) == typeof(int)) {
-						long realValue = ToInteger(index);
+						long realValue = ToIntegerImplicit(index);
 						int desiredValue;
 						if (checkedArithmetic) {
 							desiredValue = checked((int)realValue);
@@ -167,7 +168,7 @@ namespace Luau.API {
 						return storedType;
 
 					} else if (typeof(T) == typeof(uint)) {
-						long realValue = ToInteger(index);
+						long realValue = ToIntegerImplicit(index);
 						uint desiredValue;
 						if (checkedArithmetic) {
 							desiredValue = checked((uint)realValue);
@@ -179,11 +180,11 @@ namespace Luau.API {
 
 					} else if (typeof(T) == typeof(long)) {
 						// Nothing special here.
-						result = UnmanagedHacks.As<long, T>(ToInteger(index));
+						result = UnmanagedHacks.As<long, T>(ToIntegerImplicit(index));
 						return storedType;
 
 					} else if (typeof(T) == typeof(ulong)) {
-						long realValue = ToInteger(index);
+						long realValue = ToIntegerImplicit(index);
 						ulong desiredValue;
 						if (checkedArithmetic) {
 							desiredValue = checked((ulong)realValue);
@@ -194,7 +195,7 @@ namespace Luau.API {
 						return storedType;
 
 					} else if (typeof(T) == typeof(ssize_t)) {
-						long realValue = ToInteger(index);
+						long realValue = ToIntegerImplicit(index);
 						ssize_t desiredValue;
 						if (checkedArithmetic) {
 							desiredValue = checked((ssize_t)realValue);
@@ -205,7 +206,7 @@ namespace Luau.API {
 						return storedType;
 
 					} else if (typeof(T) == typeof(size_t)) {
-						long realValue = ToInteger(index);
+						long realValue = ToIntegerImplicit(index);
 						size_t desiredValue;
 						if (checkedArithmetic) {
 							desiredValue = checked((size_t)realValue);
@@ -216,29 +217,29 @@ namespace Luau.API {
 						return storedType;
 
 					} else if (typeof(T) == typeof(Half)) {
-						result = UnmanagedHacks.As<Half, T>((Half)ToNumber(index));
+						result = UnmanagedHacks.As<Half, T>((Half)ToNumberImplicit(index));
 						return storedType;
 
 					} else if (typeof(T) == typeof(float)) {
-						result = UnmanagedHacks.As<float, T>((float)ToNumber(index));
+						result = UnmanagedHacks.As<float, T>((float)ToNumberImplicit(index));
 						return storedType;
 
 					} else if (typeof(T) == typeof(double)) {
-						result = UnmanagedHacks.As<double, T>(ToNumber(index));
+						result = UnmanagedHacks.As<double, T>(ToNumberImplicit(index));
 						return storedType;
 
 					} else if (typeof(T) == typeof(decimal)) {
 						if (storedType == LuauType.Integer) {
 							// If it's an integer, we should prefer that, since double cannot cleanly represent integers near the 64 bit limit.
-							result = UnmanagedHacks.As<decimal, T>(ToInteger(index));
+							result = UnmanagedHacks.As<decimal, T>((decimal)ToIntegerExplicit(index));
 							return storedType;
 						} else {
-							result = UnmanagedHacks.As<decimal, T>((decimal)ToNumber(index));
+							result = UnmanagedHacks.As<decimal, T>((decimal)ToNumberImplicit(index));
 							return storedType;
 						}
 
 					} else if (typeof(T) == typeof(char)) {
-						long realValue = ToInteger(index);
+						long realValue = ToIntegerImplicit(index);
 						char desiredValue;
 						if (checkedArithmetic) {
 							desiredValue = checked((char)realValue);
@@ -249,14 +250,14 @@ namespace Luau.API {
 						return storedType;
 
 					} else if (typeof(T).IsEnum) {
-						result = UnmanagedHacks.ObjectAs<T>(Enum.ToObject(typeof(T), ToInteger(index)));
+						result = UnmanagedHacks.ObjectAs<T>(Enum.ToObject(typeof(T), ToIntegerImplicit(index)));
 						return storedType;
 
 					} else if (typeof(T) == typeof(object) || typeof(T) == typeof(ValueType)) {
 						if (storedType == LuauType.Number) {
-							result = UnmanagedHacks.ObjectAs<T>(ToInteger(index));
+							result = UnmanagedHacks.ObjectAs<T>(ToNumberExplicit(index));
 						} else {
-							result = UnmanagedHacks.ObjectAs<T>(ToNumber(index));
+							result = UnmanagedHacks.ObjectAs<T>(ToIntegerImplicit(index));
 						}
 						return storedType;
 					}
@@ -469,24 +470,24 @@ namespace Luau.API {
 
 				} else if (storedType == LuauType.Boolean) {
 					if (type == typeof(bool) || type == typeof(object)) {
-						result = ToBoolean(index);
+						result = ToBooleanImplicit(index); // Optimization by using implicit
 						return storedType;
 					}
 
 				} else if (storedType == LuauType.String) {
 					if (type == typeof(string) || type == typeof(object)) {
-						result = ToString(index)!;
+						result = ToStringImplicit(index)!; // Optimization by using implicit
 						return storedType;
 #if ENABLE_GODOT_STRINGNAME
 					} else if (type == typeof(Godot.StringName)) {
-						result = (Godot.StringName)ToString(index)!;
+						result = (Godot.StringName)ToStringImplicit(index)!;
 						return storedType;
 #endif
 					}
 
 				} else if (storedType is LuauType.Number or LuauType.Integer) {
 					if (type == typeof(sbyte)) {
-						long realValue = ToInteger(index);
+						long realValue = ToIntegerImplicit(index);
 						sbyte desiredValue;
 						if (checkedArithmetic) {
 							desiredValue = checked((sbyte)realValue);
@@ -497,7 +498,7 @@ namespace Luau.API {
 						return storedType;
 
 					} else if (type == typeof(byte)) {
-						long realValue = ToInteger(index);
+						long realValue = ToIntegerImplicit(index);
 						byte desiredValue;
 						if (checkedArithmetic) {
 							desiredValue = checked((byte)realValue);
@@ -508,7 +509,7 @@ namespace Luau.API {
 						return storedType;
 
 					} else if (type == typeof(short)) {
-						long realValue = ToInteger(index);
+						long realValue = ToIntegerImplicit(index);
 						short desiredValue;
 						if (checkedArithmetic) {
 							desiredValue = checked((short)realValue);
@@ -519,7 +520,7 @@ namespace Luau.API {
 						return storedType;
 
 					} else if (type == typeof(ushort)) {
-						long realValue = ToInteger(index);
+						long realValue = ToIntegerImplicit(index);
 						ushort desiredValue;
 						if (checkedArithmetic) {
 							desiredValue = checked((ushort)realValue);
@@ -530,7 +531,7 @@ namespace Luau.API {
 						return storedType;
 
 					} else if (type == typeof(int)) {
-						long realValue = ToInteger(index);
+						long realValue = ToIntegerImplicit(index);
 						int desiredValue;
 						if (checkedArithmetic) {
 							desiredValue = checked((int)realValue);
@@ -541,7 +542,7 @@ namespace Luau.API {
 						return storedType;
 
 					} else if (type == typeof(uint)) {
-						long realValue = ToInteger(index);
+						long realValue = ToIntegerImplicit(index);
 						uint desiredValue;
 						if (checkedArithmetic) {
 							desiredValue = checked((uint)realValue);
@@ -553,11 +554,11 @@ namespace Luau.API {
 
 					} else if (type == typeof(long)) {
 						// Nothing special here.
-						result = ToInteger(index);
+						result = ToIntegerImplicit(index);
 						return storedType;
 
 					} else if (type == typeof(ulong)) {
-						long realValue = ToInteger(index);
+						long realValue = ToIntegerImplicit(index);
 						ulong desiredValue;
 						if (checkedArithmetic) {
 							desiredValue = checked((ulong)realValue);
@@ -568,7 +569,7 @@ namespace Luau.API {
 						return storedType;
 
 					} else if (type == typeof(ssize_t)) {
-						long realValue = ToInteger(index);
+						long realValue = ToIntegerImplicit(index);
 						ssize_t desiredValue;
 						if (checkedArithmetic) {
 							desiredValue = checked((ssize_t)realValue);
@@ -579,7 +580,7 @@ namespace Luau.API {
 						return storedType;
 
 					} else if (type == typeof(size_t)) {
-						long realValue = ToInteger(index);
+						long realValue = ToIntegerImplicit(index);
 						size_t desiredValue;
 						if (checkedArithmetic) {
 							desiredValue = checked((size_t)realValue);
@@ -590,29 +591,29 @@ namespace Luau.API {
 						return storedType;
 
 					} else if (type == typeof(Half)) {
-						result = (Half)ToNumber(index);
+						result = (Half)ToNumberImplicit(index);
 						return storedType;
 
 					} else if (type == typeof(float)) {
-						result = (float)ToNumber(index);
+						result = (float)ToNumberImplicit(index);
 						return storedType;
 
 					} else if (type == typeof(double)) {
-						result = ToNumber(index);
+						result = ToNumberImplicit(index);
 						return storedType;
 
 					} else if (type == typeof(decimal)) {
 						if (storedType == LuauType.Integer) {
 							// If it's an integer, we should prefer that, since double cannot cleanly represent integers near the 64 bit limit.
-							result = (decimal)ToInteger(index);
+							result = (decimal)ToIntegerExplicit(index);
 							return storedType;
 						} else {
-							result = (decimal)ToNumber(index);
+							result = (decimal)ToNumberExplicit(index);
 							return storedType;
 						}
 
 					} else if (type == typeof(char)) {
-						long realValue = ToInteger(index);
+						long realValue = ToIntegerImplicit(index);
 						char desiredValue;
 						if (checkedArithmetic) {
 							desiredValue = checked((char)realValue);
@@ -623,14 +624,14 @@ namespace Luau.API {
 						return storedType;
 
 					} else if (type.IsEnum) {
-						result = Enum.ToObject(type, ToInteger(index));
+						result = Enum.ToObject(type, ToIntegerImplicit(index));
 						return storedType;
 
 					} else if (type == typeof(object) || type == typeof(ValueType)) {
 						if (storedType == LuauType.Number) {
-							result = ToInteger(index);
+							result = ToNumberExplicit(index);
 						} else {
-							result = ToNumber(index);
+							result = ToIntegerExplicit(index);
 						}
 						return storedType;
 					}
@@ -1027,7 +1028,7 @@ namespace Luau.API {
 					return;
 				} else if (instance is Type type) {
 					UserdataHandle* udHandle = NewUserdataTaggedWithMetatable<UserdataHandle>(LuauTypeStorage.USERDATA_TAG_CSHARP_TYPE_DECLARATION);
-					*udHandle = UserdataHandle.Referencing(instance);
+					*udHandle = UserdataHandle.Referencing(type);
 					return;
 				} else if (instance is RuntimeTypeHandle typeHandle) {
 					Type resolvedType = Type.GetTypeFromHandle(typeHandle) ?? throw new ArgumentException("The provided type handle is not resolvable.");
@@ -1064,11 +1065,11 @@ namespace Luau.API {
 					} else if (type == LuauType.None) {
 						return "no value";
 					} else if (type == LuauType.Boolean) {
-						return ToBoolean(index) ? "true" : "false";
+						return ToBooleanExplicit(index) ? "true" : "false";
 					} else if (type == LuauType.Number) {
-						return ToNumber(index).ToString("R");
+						return ToNumberExplicit(index).ToString("R");
 					} else if (type == LuauType.Integer) {
-						return ToInteger(index).ToString();
+						return ToIntegerExplicit(index).ToString();
 					} else if (type == LuauType.Vector) {
 						return ToVector(index).ToString();
 					} else if (type == LuauType.Thread) {
@@ -1104,7 +1105,7 @@ namespace Luau.API {
 						void* ptr = ToPointer(index);
 						string? asString = null;
 						if (useMetamethod) {
-							asString = ToString(index, true);
+							asString = ToStringExplicit(index, true);
 						}
 						return asString ?? $"userdata @ 0x{(size_t)ptr:X16}";
 
@@ -1112,12 +1113,12 @@ namespace Luau.API {
 						void* ptr = ToPointer(index);
 						string? asString = null;
 						if (useMetamethod) {
-							asString = ToString(index, true);
+							asString = ToStringExplicit(index, true);
 						}
 						return asString ?? $"0x{(size_t)ptr:X16}"; // Just the address alone, since that's what light userdata is.
 
 					} else {
-						string? asString = useMetamethod ? ToString(index, true) : null;
+						string? asString = useMetamethod ? ToStringImplicit(index, true) : null;
 						return asString ?? $"<unhandled type {type}>";
 
 					}
@@ -1144,12 +1145,16 @@ namespace Luau.API {
 
 				if (type == LuauType.Userdata) {
 					int tag = GetUserdataTag(index);
-					if (tag is LuauTypeStorage.USERDATA_TAG_CSHARP_INSTANCE) {
+					if (tag is LuauTypeStorage.USERDATA_TAG_CSHARP_INSTANCE or LuauTypeStorage.USERDATA_TAG_CSHARP_TYPE_DECLARATION) {
 						UserdataHandle* udHandle = (UserdataHandle*)ToUserdata(index);
-						RuntimeTypeHandle handle = RuntimeTypeHandle.FromIntPtr(udHandle->typeHandle);
-						Type? csType = Type.GetTypeFromHandle(handle);
-						if (csType != null) {
-							return csType.Name;
+						if (tag == LuauTypeStorage.USERDATA_TAG_CSHARP_TYPE_DECLARATION) {
+							GCHandle gcHandle = GCHandle.FromIntPtr(udHandle->value);
+							if (!gcHandle.IsAllocated) throw new InvalidOperationException("Corrupted userdata; GCHandle was not allocated.");
+							return $"Type<{((Type)gcHandle.Target!).Name}>";
+						} else {
+							RuntimeTypeHandle handle = RuntimeTypeHandle.FromIntPtr(udHandle->typeHandle);
+							Type? csType = Type.GetTypeFromHandle(handle);
+							if (csType != null) return csType.Name;
 						}
 						return "void (invalid userdata)";
 					}
@@ -1161,7 +1166,7 @@ namespace Luau.API {
 
 		/// <summary>
 		/// Returns the <see cref="Type"/> associated with the userdata on the stack at the provided <paramref name="index"/>.
-		/// Returns <see langword="null"/> if value is not tagged userdata.
+		/// Returns <see langword="null"/> if value is not tagged userdata (which includes nil/no value).
 		/// <para/>
 		/// If this userdata is a type declaration, this returns the declared type.
 		/// </summary>
@@ -1236,56 +1241,56 @@ namespace Luau.API {
 		/// If the enum is not a flag-type enum, it will try to get the named constant. If none exists, the numeric value is displayed
 		/// as hex. If the value is zero and is not named, it is displayed as "&lt;none&gt;".
 		/// </summary>
-		/// <typeparam name="T"></typeparam>
 		/// <param name="value"></param>
 		/// <returns></returns>
-		public static string EnumToStringShared<T>(T value) where T : unmanaged, Enum {
-			bool isFlags = typeof(T).GetCustomAttribute<FlagsAttribute>() != null;
+		public static string EnumToStringShared(Enum value) {
+			Type type = value.GetType();
+			bool isFlags = type.GetCustomAttribute<FlagsAttribute>() != null;
 			if (isFlags) {
-				T[] values = Enum.GetValues<T>();
+				Array values = Enum.GetValues(type);
 				List<string> namedFlags = [];
 				ulong value64 = EnumIntConverter.EnumAsUInt64(value);
-				foreach (T defined in values) {
+				foreach (Enum defined in values) {
 					ulong defined64 = EnumIntConverter.EnumAsUInt64(defined);
 					if ((value64 & defined64) != 0) {
 						bool isPO2 = defined64 != 0 && (defined64 & (defined64 - 1)) == 0;
 						if (isPO2) {
-							namedFlags.Add(Enum.GetName(defined)!);
+							namedFlags.Add(Enum.GetName(type, defined)!);
 							value64 &= ~defined64;
 						}
 					}
 				}
 				if (value64 != 0) {
-					namedFlags.Add(sizeof(T) switch {
-						1 => $"0x{value64:X2}",
-						2 => $"0x{value64:X4}",
-						4 => $"0x{value64:X8}",
-						8 => $"0x{value64:X16}",
-						_ => throw new NotSupportedException($"Size of enum backing type is {sizeof(T)} (expected 1, 2, 4, or 8. Are you in the future?)"),
+					namedFlags.Add(value.GetTypeCode() switch {
+						TypeCode.Byte or TypeCode.SByte => $"0x{value64:X2}",
+						TypeCode.UInt16 or TypeCode.Int16 => $"0x{value64:X4}",
+						TypeCode.UInt32 or TypeCode.Int32 => $"0x{value64:X8}",
+						TypeCode.UInt64 or TypeCode.Int64 => $"0x{value64:X16}",
+						_ => throw new NotSupportedException($"Size of enum backing type is not supported (expected 1, 2, 4, or 8. Are you in the future?)"),
 					});
 				}
 				if (namedFlags.Count == 0) {
-					return $"{typeof(T).Name}[{Enum.GetName(default(T)) ?? "<none>"}]";
+					return $"{type.Name}[{Enum.GetName(type, 0) ?? "<none>"}]";
 				} else {
-					return $"{typeof(T).Name}[{string.Join(" | ", namedFlags)}]";
+					return $"{type.Name}[{string.Join(" | ", namedFlags)}]";
 				}
 			} else {
-				string? name = Enum.GetName(value);
+				string? name = Enum.GetName(type, value);
 				if (name == null) {
 					ulong value64 = EnumIntConverter.EnumAsUInt64(value);
 					if (value64 == 0) {
-						return $"{typeof(T).Name}[<none>]";
+						return $"{type.Name}[<none>]";
 					} else {
-						return sizeof(T) switch {
-							1 => $"{typeof(T).Name}[0x{value64:X2}]",
-							2 => $"{typeof(T).Name}[0x{value64:X4}]",
-							4 => $"{typeof(T).Name}[0x{value64:X8}]",
-							8 => $"{typeof(T).Name}[0x{value64:X16}]",
-							_ => throw new NotSupportedException($"Size of enum backing type is {sizeof(T)} (expected 1, 2, 4, or 8. Are you in the future?)"),
+						return value.GetTypeCode() switch {
+							TypeCode.Byte or TypeCode.SByte => $"{type.Name}[0x{value64:X2}]",
+							TypeCode.UInt16 or TypeCode.Int16 => $"{type.Name}[0x{value64:X4}]",
+							TypeCode.UInt32 or TypeCode.Int32 => $"{type.Name}[0x{value64:X8}]",
+							TypeCode.UInt64 or TypeCode.Int64 => $"{type.Name}[0x{value64:X16}]",
+							_ => throw new NotSupportedException($"Size of enum backing type is not supported (expected 1, 2, 4, or 8. Are you in the future?)"),
 						};
 					}
 				} else {
-					return name;
+					return $"{type.Name}[{name}]";
 				}
 			}
 		}
