@@ -78,7 +78,7 @@ namespace Luau.API.Access {
 					RejectionReason.AccessDenied => $"'{memberName}' (from type '{typeName}') is not accessible to Luau.",
 					RejectionReason.NotCreatable => $"Instances of type '{typeName}' cannot be created.",
 					RejectionReason.NoSuchMember => $"No such member '{memberName}' exists in type '{typeName}'.",
-					RejectionReason.MemberNotVariable => $"'{memberName}' (from type '{typeName}') is not a variable.",
+					RejectionReason.MemberNotVariable => $"'{memberName}' (from type '{typeName}') is not a variable; you cannot set it to something.",
 					_ => $"Unknown rejection reason: {reason}"
 				};
 			}
