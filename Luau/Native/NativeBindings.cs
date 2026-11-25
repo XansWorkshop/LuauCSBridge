@@ -148,18 +148,6 @@ namespace Luau.Native {
 
 		[LibraryImport(LUAU_COMBINED)]
 		[UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-		internal static partial int lua_isstring(void* L, int index);
-
-		[LibraryImport(LUAU_COMBINED)]
-		[UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-		internal static partial int lua_isnumber(void* L, int index);
-
-		[LibraryImport(LUAU_COMBINED)]
-		[UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-		internal static partial int lua_isboolean(void* L, int index);
-
-		[LibraryImport(LUAU_COMBINED)]
-		[UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
 		internal static partial int lua_iscfunction(void* L, int index);
 
 		[LibraryImport(LUAU_COMBINED)]

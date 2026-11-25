@@ -6,6 +6,8 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Xml.Linq;
 
+using Godot;
+
 using Luau.API.Access;
 using Luau.API.Compiler;
 using Luau.API.Types;
@@ -96,7 +98,9 @@ namespace Luau.API {
 			string name = "<no name>";
 			try {
 				name = System.IO.Path.GetFileName(path) ?? name;
-			} catch { }
+			} catch (LuauStatusException lse) {
+				GD.PushError(lse);
+			}
 
 			state = existing;
 			data.Script = this;

@@ -382,7 +382,12 @@ namespace Luau.Implementation.Metatable {
 					// Overwrite the first slot so it's at the bottom, in the correct place for a call.
 					state.Replace(1);
 					// And the number of arguments is whatever is provided.
-					state.Call(state.GetTop(), 1);
+					LuauStatus status = state.PCall(state.GetTop() - 1, 1);
+					if (status != LuauStatus.OK) {
+						string msg = state.ToStringImplicit(-1)!;
+						state.Pop();
+						return state.Error(msg);
+					}
 					return 1;
 
 				} else if (thisTypeStorageType is LuauType.Integer) {
@@ -416,7 +421,12 @@ namespace Luau.Implementation.Metatable {
 					// Then overwrite the first slot so it's at the bottom, in the correct place for a call.
 					state.Replace(1);
 					// And the number of arguments is whatever is provided.
-					state.Call(state.GetTop() - 1, 1);
+					LuauStatus status = state.PCall(state.GetTop() - 1, 1);
+					if (status != LuauStatus.OK) {
+						string msg = state.ToStringImplicit(-1)!;
+						state.Pop();
+						return state.Error(msg);
+					}
 					return 1;
 				}
 

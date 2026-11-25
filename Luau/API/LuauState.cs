@@ -2760,7 +2760,7 @@ namespace Luau.API {
 		/// <returns></returns>
 		public bool ToBooleanExplicit(int index) {
 			lock (_stateLock) {
-				return (NativeBindings.lua_isboolean(_state, index) != 0) && (NativeBindings.lua_toboolean(_state, index) != 0);
+				return (IsBoolean(index) && (NativeBindings.lua_toboolean(_state, index) != 0));
 			}
 		}
 
@@ -2774,7 +2774,7 @@ namespace Luau.API {
 		/// <returns></returns>
 		public bool TryToBooleanExplicit(int index, out bool value) {
 			lock (_stateLock) {
-				if (NativeBindings.lua_isboolean(_state, index) != 0) {
+				if (IsBoolean(index)) {
 					value = NativeBindings.lua_toboolean(_state, index) != 0;
 					return true;
 				}

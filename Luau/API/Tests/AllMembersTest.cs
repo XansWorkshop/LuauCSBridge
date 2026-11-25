@@ -10,12 +10,30 @@ using Luau.Implementation.Attributes;
 
 namespace Luau.API.Tests {
 
-	[ExposeToLuau(ExposeIterator = true)]
+	[ExposeToLuau]
 	internal class AllMembersTest : IEnumerable<string>, IConcatMetamethod, IPowMetamethod {
 
 		[ExposeToLuau]
 		public static void TestStaticMethod() {
 			;
+		}
+
+		/*
+		[ExposeToLuau]
+		public AllMembersTest() { }
+		*/
+
+		[ExposeToLuau(SpecialHandling = ExposeToLuauAttribute.Handling.SupplementalConstructor)]
+		private static AllMembersTest LuauConstructor(string a, [AllowNil] string? b) {
+			if (b == null) {
+				return new AllMembersTest {
+					Property = a
+				};
+			} else {
+				return new AllMembersTest {
+					Property = $"{a}:{b}"
+				};
+			}
 		}
 
 		[ExposeToLuau]
@@ -27,7 +45,7 @@ namespace Luau.API.Tests {
 		[ExposeToLuau]
 		public string Property { get; set; } = "aaaa";
 
-		[ExposeToLuau(AllowPropertySetter = 0)]
+		[ExposeToLuau(AllowPropertySetter = false)]
 		public string ThisIsReadOnlyInLuau { get; set; } = "asdfasdfa";
 
 		[ExposeToLuau]
@@ -38,9 +56,6 @@ namespace Luau.API.Tests {
 			TestEvent?.Invoke(value, value2);
 		}
 
-		[ExposeToLuau]
-		public AllMembersTest() { }
-
 
 		[ExposeToLuau]
 		public override int GetHashCode() {
@@ -48,7 +63,7 @@ namespace Luau.API.Tests {
 		}
 
 		public override string ToString() {
-			return $"Field: {field}; Property: {Property}; Property (Read-only in Luau): {ThisIsReadOnlyInLuau}";
+			return $"[Field: {field}; Property: {Property}; Property (Read-only in Luau): {ThisIsReadOnlyInLuau}]";
 		}
 
 		// Shit test:

@@ -8,7 +8,7 @@ using Luau.Implementation.Attributes;
 
 namespace Luau.API.Access {
 
-public abstract partial class MemberAccessMarshal {
+	public abstract partial class MemberAccessMarshal {
 
 #if false
 		/// <summary>
@@ -283,7 +283,7 @@ public abstract partial class MemberAccessMarshal {
 					rejectionReason = RejectionReason.NotCreatable | _addend;
 					return null;
 				}
-				MemberInfo[] mbrs = declaringType.GetMembers(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+				MemberInfo[] mbrs = declaringType.GetMembers(BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
 				for (int i = 0; i < mbrs.Length; i++) {
 					MemberInfo mbr = mbrs[i];
 					if (mbr is ConstructorInfo ctor) {
@@ -295,7 +295,7 @@ public abstract partial class MemberAccessMarshal {
 					} else if (mbr is MethodInfo mtd) {
 						if (mtd.IsStatic && mtd.ReturnType == declaringType) {
 							ExposeToLuauAttribute? mtdAttr = mtd.GetCustomAttribute<ExposeToLuauAttribute>(false);
-							if (mtdAttr != null && mtdAttr.SpecialHandling.HasFlag(ExposeToLuauAttribute.Handling.MethodIsConstructor)) {
+							if (mtdAttr != null && mtdAttr.SpecialHandling.HasFlag(ExposeToLuauAttribute.Handling.SupplementalConstructor)) {
 								_cachedConstructors[declaringType] = mtd;
 								rejectionReason = RejectionReason.None;
 								return mtd;
@@ -355,8 +355,9 @@ public abstract partial class MemberAccessMarshal {
 						if (mbr.Name != name) continue;
 						if (mbr is MethodInfo method) {
 							if (method.IsStatic && method.ReturnType == declaringType) {
-								const ExposeToLuauAttribute.Handling IS_CTOR_AND_HIDE = ExposeToLuauAttribute.Handling.MethodIsConstructor | ExposeToLuauAttribute.Handling.HideMethodConstructor;
-								if ((mbrExpose.SpecialHandling & IS_CTOR_AND_HIDE) != 0) {
+								const ExposeToLuauAttribute.Handling MTD_IS_CTOR = ExposeToLuauAttribute.Handling.SupplementalConstructor;
+								const ExposeToLuauAttribute.Handling SHOW_CTOR = ExposeToLuauAttribute.Handling.ShowMethodConstructor;
+								if (mbrExpose.SpecialHandling.HasFlag(MTD_IS_CTOR) && !mbrExpose.SpecialHandling.HasFlag(SHOW_CTOR)) {
 									continue;
 								}
 							}

@@ -116,7 +116,7 @@ namespace Luau.Implementation.Wrapper {
 					if (parameter.ParameterType.IsConstructedGenericType && parameter.ParameterType.GetGenericTypeDefinition() == typeof(Nullable<>)) {
 						parameterFlags[i] |= ParameterFlags.IsNullable;
 					}
-					if (parameter.GetCustomAttribute<AllowNilAttribute>() != null) {
+					if (parameter is not ThisParameterInfo && parameter.GetCustomAttribute<AllowNilAttribute>() != null) {
 						parameterFlags[i] |= ParameterFlags.HasAllowNilAttribute;
 					}
 				}

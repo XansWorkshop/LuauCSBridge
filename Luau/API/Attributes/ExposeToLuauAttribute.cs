@@ -60,6 +60,8 @@ namespace Luau.Implementation.Attributes {
 		/// I think this is the only time in my 12 years of knowing C# that I have ever written a set-only property. First time for everything I suppose.
 		/// </remarks>
 		public bool AllowPropertySetter {
+			[Obsolete("You cannot read this property; the getter is here to fulfil a C# contract.", true)]
+			get => throw new NotSupportedException();
 			set {
 				_allowPropertySetter = value ? 1 : 0;
 			}
@@ -123,15 +125,14 @@ namespace Luau.Implementation.Attributes {
 			/// to treat this method as the class's constructor as far as Luau is concerned. It is intended for use where
 			/// no C# constructor is suitable for use by Luau, so a special supplement is necessary.
 			/// </summary>
-			MethodIsConstructor = 1 << 0,
+			SupplementalConstructor = 1 << 0,
 
 			/// <summary>
-			/// To be used in tandem with <see cref="MethodIsConstructor"/>, this will take the additional step to hide the
-			/// method from being called on the type in Luau as well. Without this flag, if you register <c>StaticMethod()</c>
-			/// as a constructor, it would be called both by <c>YourType()</c> and <c>YourType:StaticMethod()</c>. This flag
-			/// omits the latter.
+			/// To be used in tandem with <see cref="SupplementalConstructor"/>. If you register <c>StaticMethod()</c>
+			/// as a constructor, that method is also implicitly hidden, so that <c>YourType:StaticMethod()</c> is not valid. 
+			/// This flag changes that so that both <c>YourType()</c> <em>and</em> <c>YourType:StaticMethod()</c> are valid.
 			/// </summary>
-			HideMethodConstructor = 1 << 1,
+			ShowMethodConstructor = 1 << 1,
 
 		}
 
