@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.Diagnostics.Metrics;
 using System.Linq;
 using System.Linq.Expressions;
 using System.Reflection;
@@ -39,10 +40,11 @@ namespace Luau.Implementation.Metatable {
 			int metatable = state.GetTop();
 
 			state.NewTable();
+			state.Dup(); // Dup so __newindex shares the cache too. This optimizes some memory usage.
 			state.PushCFunctionPtr(&IndexMetamethod, "__index", 1);
 			state.SetField(metatable, "__index");
 
-			state.NewTable();
+			// state.NewTable();
 			state.PushCFunctionPtr(&NewIndexMetamethod, "__newindex", 1);
 			state.SetField(metatable, "__newindex");
 
@@ -477,6 +479,8 @@ namespace Luau.Implementation.Metatable {
 				// TODO:
 				// Should __index also access Item (the indexer in C#)?
 
+				#region Index Cache
+
 				// Try reading from cache. We store the cache in an upvalue.
 				void* cacheIndex = (void*)type.TypeHandle.Value;
 				LuauType thisTypeStorageType = state.RawGetP(LuauState.UpvalueIndex(1), cacheIndex); // Reads this type in the upvalue, which is a table
@@ -492,30 +496,70 @@ namespace Luau.Implementation.Metatable {
 					// But if we do have storage, try reading what is stored.
 					LuauType readCacheType = state.RawGetField(-1, key);
 					if (readCacheType == LuauType.Table) {
-						// A table is used to store a function, either a property or a method.
-						//
-						// It contains three values, the first of which indicates if the stored function
-						// should be called (true on properties, false on methods), the second of which
-						// is true if the method is static, and the third of which is the function itself.
-						state.RawGetI(-1, 1);
-						bool shouldCall = state.ToBooleanExplicit(-1);
-						state.Pop();
+						// A table is used to store a cached result, due to ambiguity.
+						int table = state.GetTop();
 
-						state.RawGetI(-1, 2);
-						bool isStatic = state.ToBooleanExplicit(-1);
+						// [1] stores its kind
+						state.RawGetI(table, 1);
+						long kind = state.ToIntegerExplicit(-1);
 						state.Pop();
+						if (kind == 0) {
+							// Literal value or method literal. [2] stores the value.
+							state.RawGetI(table, 2);
+							return 1;
 
-						state.RawGetI(-1, 3); // Push function
-						if (shouldCall) {
+						} else if (kind == 1) {
+							// Property. [2] stores a function which should be called, then its result should be returned.
+							// [3] stores true if the property is static.
+							// Push function:
+							state.RawGetI(table, 2);
+
+							// Read isStatic:
+							state.RawGetI(table, 3);
+							bool isStatic = state.ToBooleanExplicit(-1);
+							state.Pop();
+
 							if (targetIsType != isStatic) return state.Error(MakeStaticAccessError("Property", key, isStatic));
-							
+
 							if (!isStatic) state.PushValue(1); // Push this
 							state.Call(isStatic ? 0 : 1, 1); // Call function with 1 return value
-						}
-						// n.b. if it's a method (shouldCall = false), static access is fine even on instance methods.
-						// We might be getting a reference to the function itself.
+							return 1;
 
-						return 1; // Return it.
+						} else if (kind == 2) {
+							// Instance Event. [2] stores the EventInfo as a GCHandle light userdata
+							// Push stack[1] as an object and use it as the second argument in EventHandle
+							// n.b. static events are stored as kind=1 because they share the same EventHandle reference.
+							state.RawGetI(table, 2);
+							GCHandle eventInfo = GCHandle.FromIntPtr(state.ToLightUserdataSafe(-1));
+							state.Pop();
+							if (!eventInfo.IsAllocated || eventInfo.Target is not EventInfo @event) return state.Error("Invalid GCHandle to EventInfo?");
+
+							state.TryToObject(1, out object? instance);
+							state.Push(new EventHandle(@event, instance));
+							return 1;
+
+						} else if (kind == 3) {
+							// Instance Field. [2] stores the FieldInfo as a GCHandle light userdata
+							// Push stack[1] as an object and use it as the instance argument of FieldInfo.GetValue
+							// n.b. static readonly/const fields are stored as kind=1 because they share the same value.
+							state.RawGetI(table, 2);
+							GCHandle eventInfo = GCHandle.FromIntPtr(state.ToLightUserdataSafe(-1));
+							state.Pop();
+							if (!eventInfo.IsAllocated || eventInfo.Target is not FieldInfo field) return state.Error("Invalid GCHandle to FieldInfo?");
+
+							state.RawGetI(table, 3);
+							bool isStatic = state.ToBooleanExplicit(-1);
+							state.Pop();
+
+							object? instance = null;
+							if (!isStatic) state.TryToObject(1, out instance);
+							state.TryToObject(3, out object? value);
+							field.SetValue(instance, value);
+							return 1;
+
+						} else {
+							return state.Error("Unrecognized cache value kind");
+						}
 
 					} else if (readCacheType is LuauType.Integer) {
 						// A number indicates a cached rejection reason.
@@ -528,6 +572,10 @@ namespace Luau.Implementation.Metatable {
 
 					}
 				}
+
+				#endregion
+
+				#region Index Resolution
 
 				// At this point, nothing is cached.
 				ImmutableArray<MemberAccessMarshal> allowance = LuauState.MemberAccessMarshals;
@@ -560,18 +608,19 @@ namespace Luau.Implementation.Metatable {
 						state.PushCFunction(MethodAdapter.MakeAdapter(method), method.Name, 0);
 						state.NewArray(3);
 
-						state.PushBoolean(isProperty);
+						state.PushInteger(isProperty ? 1 : 0);
 						state.RawSetI(-2, 1);
 
-						bool isStatic = method.IsStatic;
-						state.PushBoolean(isStatic);
+						state.PushValue(-2);
 						state.RawSetI(-2, 2);
 
-						state.PushValue(-2); // Value under the array is the function
+						// Unused if this is a method instead of a property.
+						bool isStatic = method.IsStatic;
+						state.PushBoolean(isStatic);
 						state.RawSetI(-2, 3);
 
+						// Cache the method reference table:
 						state.RawSetField(cachedResultStorage, key);
-						// Cache the method reference table
 
 						// Now only the function is on the stack.
 						if (isProperty) {
@@ -590,14 +639,34 @@ namespace Luau.Implementation.Metatable {
 							if (field.IsStatic) {
 								state.Push(field.GetValue(null), false);
 								// Wait: Possible optimization.
-								// FIXME: We store failure codes as integers.
-								/*
 								if (field.IsLiteral || field.IsInitOnly) {
 									// The field is either const or readonly. We can cache its value.
-									state.Dup();
+									state.NewArray(2);
+									state.PushInteger(0);
+									state.RawSetI(-2, 1); // [1] = 0 meaning literal value is stored
+
+									state.PushValue(-2); // Load field constant
+									state.RawSetI(-2, 2); // [2] stores the value.
+
+									// Store cache.
 									state.RawSetField(cachedResultStorage, key);
+								} else {
+
+									// For an instance field, we have a slightly different cache technique.
+									// The value itself will differ per instance, but the underlying FieldInfo will not.
+									// We can cache the FieldInfo as a result.
+									state.NewArray(2);
+									state.PushInteger(3);
+									state.RawSetI(-2, 1); // [1] = 3 meaning FieldInfo
+
+									// Push the EventInfo as a light userdata to a GCHandle:
+									state.PushLightUserdata((void*)GCHandle.ToIntPtr(GCHandle.Alloc(field)));
+									state.RawSetI(-2, 2); // [2] stores the value.
+
+									state.PushBoolean(true);
+									state.RawSetI(-2, 3); // [3] stores if it's static.
+
 								}
-								*/
 							} else {
 								return state.Error(MakeStaticAccessError("Field", key, false));
 							}
@@ -607,11 +676,23 @@ namespace Luau.Implementation.Metatable {
 							} else {
 								state.TryToObject(1, out object? instance, false);
 								state.Push(field.GetValue(instance));
-								if (field.IsInitOnly) {
-									// The field is readonly. We can cache its value.
-									state.Dup();
-									state.RawSetField(cachedResultStorage, key);
-								}
+
+								// For an instance field, we have a slightly different cache technique.
+								// The value itself will differ per instance, but the underlying FieldInfo will not.
+								// We can cache the FieldInfo as a result.
+								state.NewArray(2);
+								state.PushInteger(3);
+								state.RawSetI(-2, 1); // [1] = 3 meaning FieldInfo
+
+								// Push the EventInfo as a light userdata to a GCHandle:
+								state.PushLightUserdata((void*)GCHandle.ToIntPtr(GCHandle.Alloc(field)));
+								state.RawSetI(-2, 2); // [2] stores the value.
+
+								state.PushBoolean(false);
+								state.RawSetI(-2, 3); // [3] stores if it's static.
+
+								// Store cache.
+								state.RawSetField(cachedResultStorage, key);
 							}
 						}
 						return 1;
@@ -620,9 +701,18 @@ namespace Luau.Implementation.Metatable {
 						if (targetIsType) {
 							if (@event.AddMethod!.IsStatic) {
 								state.Push(new EventHandle(@event, null));
-								state.Dup();
+
+								// An event is always the same event for a given type, so we cache it as a literal.
+								state.NewArray(2);
+								state.PushInteger(0);
+								state.RawSetI(-2, 1); // [1] = 0 meaning literal value is stored
+
+								state.PushValue(-2); // Load field constant
+								state.RawSetI(-2, 2); // [2] stores the value.
+
+								// Store cache.
 								state.RawSetField(cachedResultStorage, key);
-								// This event reference can be cached since it's static for better optimization.
+
 								return 1;
 							} else {
 								return state.Error(MakeStaticAccessError("Event", key, false));
@@ -631,6 +721,21 @@ namespace Luau.Implementation.Metatable {
 							if (@event.AddMethod!.IsStatic) {
 								return state.Error(MakeStaticAccessError("Event", key, true));
 							} else {
+								// For an instance event, we have a slightly different cache technique.
+								// The EventHandle itself will differ per instance, but the underlying EventInfo will not.
+								// We can cache the EventInfo as a result.
+								state.NewArray(2);
+								state.PushInteger(2);
+								state.RawSetI(-2, 1); // [1] = 2 meaning EventInfo
+								
+								// Push the EventInfo as a light userdata to a GCHandle:
+								state.PushLightUserdata((void*)GCHandle.ToIntPtr(GCHandle.Alloc(@event)));
+								state.RawSetI(-2, 2); // [2] stores the value.
+
+								// Store cache.
+								state.RawSetField(cachedResultStorage, key);
+
+								// Anyway, now we instantiate the EventHandle.
 								state.TryToObject(1, out object? instance);
 								state.Push(new EventHandle(@event, instance));
 								return 1;
@@ -641,6 +746,8 @@ namespace Luau.Implementation.Metatable {
 						return state.Error($"Internal error: '{key}' from {type.FullName} was associated with unsupported member type {mbr.GetType().Name}. This is not your mistake; please contact whoever made the program you are writing a script for.");
 					}
 				}
+
+				#endregion
 
 				state.PushNumber((long)lastRejectionReason);
 				state.RawSetField(cachedResultStorage, key);
@@ -679,6 +786,8 @@ namespace Luau.Implementation.Metatable {
 
 				// [3] is the value.
 
+				#region NewIndex Cache
+
 				// Try reading from cache. We store the cache in an upvalue.
 				void* cacheIndex = (void*)type.TypeHandle.Value;
 				LuauType thisTypeStorageType = state.RawGetP(LuauState.UpvalueIndex(1), cacheIndex); // Reads this type in the upvalue, which is a table
@@ -687,38 +796,93 @@ namespace Luau.Implementation.Metatable {
 				if (thisTypeStorageType == LuauType.Nil) {
 					// We have no storage for this type yet. Make a storage table.
 					state.Pop();
-					state.NewTable(0, 8);
+					state.NewTable(0, 16);
 					state.Dup();
 					state.RawSetP(LuauState.UpvalueIndex(1), cacheIndex);
 				} else {
 					// But if we do have storage, try reading what is stored.
 					LuauType readCacheType = state.RawGetField(-1, key);
 					if (readCacheType == LuauType.Table) {
-						// A table indicates a stored property method. Unlike __index, this is always called, so it's just
-						// two values instead: {isStatic, function}
-						state.RawGetI(-1, 1);
-						bool isStatic = state.ToBooleanExplicit(-1);
+						// A table is used to store a cached result, due to ambiguity.
+						int table = state.GetTop();
+
+						// [1] stores its kind
+						state.RawGetI(table, 1);
+						long kind = state.ToIntegerExplicit(-1);
 						state.Pop();
+						if (kind == 0) {
+							// Literal value or method literal. [2] stores the value.
+							// This means that someone tried to set a const / static readonly field. Or tried to set a method.
+							state.RawGetI(table, 2);
+							if (state.IsFunction(-1)) {
+								return state.Error(RejectionReasonHelpers.MakeErrorMessage(RejectionReason.MemberNotVariable, type.Name, key, false));
+							} else {
+								return state.Error(RejectionReasonHelpers.MakeErrorMessage(RejectionReason.ReadOrWriteOnly, type.Name, key, false));
+							}
+							
+						} else if (kind == 1) {
+							// Property. [2] stores a function which should be called, then its result should be returned.
+							// [3] stores true if the property is static.
+							// Push function:
+							state.RawGetI(table, 2);
 
-						if (isStatic != targetIsType) return state.Error(MakeStaticAccessError("Property", key, isStatic));
+							// Read isStatic:
+							state.RawGetI(table, 3);
+							bool isStatic = state.ToBooleanExplicit(-1);
+							state.Pop();
 
-						state.RawGetI(-1, 2); // Push function
-						if (!isStatic) state.PushValue(1); // Push this
-						state.PushValue(3); // Push value
-						state.Call(isStatic ? 1 : 2, 1); // Call function with 1 return value
-						return 0;
+							if (targetIsType != isStatic) return state.Error(MakeStaticAccessError("Property", key, isStatic));
+
+							if (!isStatic) state.PushValue(1); // Push this
+							state.PushValue(3); // Push value
+							state.Call(isStatic ? 1 : 2, 0); // Call function
+							return 0;
+
+						} else if (kind == 2) {
+							// Literal value or method literal. [2] stores the value.
+							// This is not valid here.
+							return state.Error(RejectionReasonHelpers.MakeErrorMessage(RejectionReason.MemberNotVariable, type.Name, key, false));
+
+						} else if (kind == 3) {
+							// Instance Field. [2] stores the FieldInfo as a GCHandle light userdata
+							// [3] stores if it is static.
+							// Push stack[1] as an object and use it as the instance argument of FieldInfo.GetValue
+							// n.b. static readonly/const fields are stored as kind=1 because they share the same value.
+							state.RawGetI(table, 2);
+							GCHandle eventInfo = GCHandle.FromIntPtr(state.ToLightUserdataSafe(-1));
+							state.Pop();
+							if (!eventInfo.IsAllocated || eventInfo.Target is not FieldInfo field) return state.Error("Invalid GCHandle to FieldInfo?");
+							if (field.IsInitOnly || field.IsLiteral) return state.Error(RejectionReasonHelpers.MakeErrorMessage(RejectionReason.ReadOrWriteOnly, type.Name, key, false));
+
+							state.RawGetI(table, 3);
+							bool isStatic = state.ToBooleanExplicit(-1);
+							state.Pop();
+
+							object? instance = null;
+							if (!isStatic) state.TryToObject(1, out instance);
+							state.TryToObject(3, out object? value);
+							field.SetValue(instance, value);
+							return 0;
+
+						} else {
+							return state.Error("Unrecognized cache value kind");
+						}
 
 					} else if (readCacheType is LuauType.Integer) {
 						// A number indicates a cached rejection reason.
 						RejectionReason cachedRejectionReason = (RejectionReason)state.ToIntegerExplicit(-1);
-						return state.Error(cachedRejectionReason.MakeErrorMessage(type.Name, key, false));
+						return state.Error(cachedRejectionReason.MakeErrorMessage(type.Name, key, true));
 
-					} else {
+					} else if (readCacheType is not LuauType.Nil and not LuauType.None) {
 						// Any other non-nil type indicates a cached literal.
-						return state.Error("Something cached a literal value in a setter, which makes no sense. This is an error in the program you are writing a script for.");
+						return 1;
 
 					}
 				}
+
+				#endregion
+
+				#region NewIndex Resolution
 
 				// At this point, nothing is cached.
 				ImmutableArray<MemberAccessMarshal> allowance = LuauState.MemberAccessMarshals;
@@ -744,15 +908,18 @@ namespace Luau.Implementation.Metatable {
 
 						MethodInfo setter = property.SetMethod;
 						bool isStatic = setter.IsStatic;
-						
-						state.PushCFunction(MethodAdapter.MakeAdapter(setter), setter.Name, 0);
-						state.NewArray(2);
 
-						state.PushBoolean(isStatic);
-						state.RawSetI(-2, 1);
+						state.PushCFunction(MethodAdapter.MakeAdapter(setter), setter.Name, 0);
+						state.NewArray(3);
+
+						state.PushInteger(1); // 1 = property
+						state.RawSetI(-2, 1); // [1] = kind
 
 						state.PushValue(-2);
-						state.RawSetI(-2, 2);
+						state.RawSetI(-2, 2); // [2] = value
+
+						state.PushBoolean(isStatic);
+						state.RawSetI(-2, 3); // [3] = isStatic for properties
 
 						state.RawSetField(cachedResultStorage, key);
 
@@ -766,8 +933,22 @@ namespace Luau.Implementation.Metatable {
 					} else if (mbr is FieldInfo field) {
 						if (targetIsType) {
 							if (field.IsStatic) {
-								if (field.IsLiteral) return state.Error($"Field '{key}' is a compiled constant. Its value cannot be changed.");
-								if (field.IsInitOnly) return state.Error($"Field '{key}' is read-only. Its value cannot be changed.");
+
+								// For an instance field, we have a slightly different cache technique.
+								// The value itself will differ per instance, but the underlying FieldInfo will not.
+								// We can cache the FieldInfo as a result.
+								state.NewArray(2);
+								state.PushInteger(3);
+								state.RawSetI(-2, 1); // [1] = 3 meaning FieldInfo
+
+								// Push the EventInfo as a light userdata to a GCHandle:
+								state.PushLightUserdata((void*)GCHandle.ToIntPtr(GCHandle.Alloc(field)));
+								state.RawSetI(-2, 2); // [2] stores the value.
+
+								state.PushBoolean(true);
+								state.RawSetI(-2, 3); // [3] stores if it's static.
+
+								if (field.IsLiteral || field.IsInitOnly) return state.Error(RejectionReasonHelpers.MakeErrorMessage(RejectionReason.ReadOrWriteOnly, type.Name, key, false));
 								state.TryToObject(3, out object? result);
 								field.SetValue(null, result);
 							} else {
@@ -777,7 +958,22 @@ namespace Luau.Implementation.Metatable {
 							if (field.IsStatic) {
 								return state.Error(MakeStaticAccessError("Field", key, true));
 							} else {
-								if (field.IsInitOnly) return state.Error($"Field '{key}' is read-only. Its value cannot be changed.");
+
+								// For an instance field, we have a slightly different cache technique.
+								// The value itself will differ per instance, but the underlying FieldInfo will not.
+								// We can cache the FieldInfo as a result.
+								state.NewArray(2);
+								state.PushInteger(3);
+								state.RawSetI(-2, 1); // [1] = 3 meaning FieldInfo
+
+								// Push the EventInfo as a light userdata to a GCHandle:
+								state.PushLightUserdata((void*)GCHandle.ToIntPtr(GCHandle.Alloc(field)));
+								state.RawSetI(-2, 2); // [2] stores the value.
+
+								state.PushBoolean(false);
+								state.RawSetI(-2, 3); // [3] stores if it's static.
+
+								if (field.IsInitOnly) return state.Error(RejectionReasonHelpers.MakeErrorMessage(RejectionReason.ReadOrWriteOnly, type.Name, key, false));
 								state.TryToObject(1, out object? instance);
 								state.TryToObject(3, out object? result);
 								field.SetValue(instance, result);
@@ -785,10 +981,77 @@ namespace Luau.Implementation.Metatable {
 						}
 						return 0;
 
+
+						// BELOW: Not supported, but we can still use this to our advantage.
+
+					} else if (mbr is EventInfo @event) {
+						if (targetIsType) {
+							if (@event.AddMethod!.IsStatic) {
+								state.Push(new EventHandle(@event, null));
+
+								// An event is always the same event for a given type, so we cache it as a literal.
+								state.NewArray(2);
+								state.PushInteger(0);
+								state.RawSetI(-2, 1); // [1] = 0 meaning literal value is stored
+
+								state.PushValue(-2); // Load field constant
+								state.RawSetI(-2, 2); // [2] stores the value.
+
+								// Store cache.
+								state.RawSetField(cachedResultStorage, key);
+
+								// Get rid of the event for __newindex; we can't set it, we just wanted to cache it.
+								state.Pop();
+
+								return state.Error(RejectionReasonHelpers.MakeErrorMessage(RejectionReason.MemberNotVariable, type.Name, key, false));
+							} else {
+								return state.Error(MakeStaticAccessError("Event", key, false));
+							}
+						} else {
+							if (@event.AddMethod!.IsStatic) {
+								return state.Error(MakeStaticAccessError("Event", key, true));
+							} else {
+								// For an instance event, we have a slightly different cache technique.
+								// The EventHandle itself will differ per instance, but the underlying EventInfo will not.
+								// We can cache the EventInfo as a result.
+								state.NewArray(2);
+								state.PushInteger(2);
+								state.RawSetI(-2, 1); // [1] = 2 meaning EventInfo
+
+								// Push the EventInfo as a light userdata to a GCHandle:
+								state.PushLightUserdata((void*)GCHandle.ToIntPtr(GCHandle.Alloc(@event)));
+								state.RawSetI(-2, 2); // [2] stores the value.
+
+								// Store cache.
+								state.RawSetField(cachedResultStorage, key);
+
+								// No need to return the event. Just fail. We can't set an event.
+								return state.Error(RejectionReasonHelpers.MakeErrorMessage(RejectionReason.MemberNotVariable, type.Name, key, false));
+							}
+						}
+					} else if (mbr is MethodInfo method) {
+						state.PushCFunction(MethodAdapter.MakeAdapter(method), method.Name, 0);
+						state.NewArray(3);
+
+						state.PushInteger(0); // 0 = literal value
+						state.RawSetI(-2, 1); // [1] = kind
+
+						state.PushValue(-2);
+						state.RawSetI(-2, 2); // [2] = value
+
+						state.PushBoolean(method.IsStatic);
+						state.RawSetI(-2, 3); // [3] = isStatic for properties
+
+						state.RawSetField(cachedResultStorage, key);
+
+						// No need to return the method. Just fail. We can't set a method.
+						return state.Error(RejectionReasonHelpers.MakeErrorMessage(RejectionReason.MemberNotVariable, type.Name, key, false));
 					} else {
 						return state.Error($"Internal error: '{key}' from {type.FullName} was associated with unsupported member type {mbr.GetType().Name}. This is not your mistake; please contact whoever made the program you are writing a script for.");
 					}
 				}
+
+				#endregion
 
 				state.PushNumber((long)lastRejectionReason);
 				state.RawSetField(cachedResultStorage, key);

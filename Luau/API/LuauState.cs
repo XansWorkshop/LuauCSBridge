@@ -420,9 +420,9 @@ namespace Luau.API {
 			state.PushCFunctionPtr(&_DeferredRequire, "deferredRequire", 1);
 			state.SetGlobal("deferredRequire");
 
-			state.PushBoolean(false);
-			state.PushCFunctionPtr(&_CSharpType, "CSharpType", 1);
-			state.SetGlobal("CSharpType");
+			state.PushBoolean(false); // True: Store as global instead of returning
+			state.PushCFunctionPtr(&_ManagedType, "ManagedType", 1);
+			state.SetGlobal("ManagedType");
 
 			state.PushCFunctionPtr(&_ToInteger, "tointeger", 0);
 			state.SetGlobal("tointeger");
@@ -3436,6 +3436,7 @@ namespace Luau.API {
 		/// <param name="from">The state that is starting this one.</param>
 		/// <param name="narg">The number of arguments passed. When starting a coroutine, this is the number of arguments to pass to its main function. When resuming, this is the number of values that should be returned by the coroutine.yield() call.</param>
 		/// <returns></returns>
+		/// <exception cref="LuauStatusException">An error occurs.</exception>
 		public LuauStatus Resume(LuauState? from = null, int narg = 0) {
 			lock (_stateLock) {
 				LuauStatus status = (LuauStatus)NativeBindings.lua_resume(_state, from?._state, narg);

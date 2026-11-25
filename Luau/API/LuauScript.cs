@@ -96,11 +96,7 @@ namespace Luau.API {
 			LuauCustomThreadData data = existing.GetThreadData();
 
 			string name = "<no name>";
-			try {
-				name = System.IO.Path.GetFileName(path) ?? name;
-			} catch (LuauStatusException lse) {
-				GD.PushError(lse);
-			}
+			name = System.IO.Path.GetFileName(path) ?? name;
 
 			state = existing;
 			data.Script = this;
@@ -151,7 +147,14 @@ namespace Luau.API {
 		/// </summary>
 		/// <exception cref="LuauStatusException">Something goes wrong during execution.</exception>
 		/// <returns></returns>
-		public virtual LuauStatus Run() => state.Resume();
+		public virtual LuauStatus Run() {
+			try {
+				return state.Resume();
+			} catch (LuauStatusException lse) {
+				GD.PushError(lse);
+				return LuauStatus.ErrorRuntime;
+			}
+		}
 
 		/// <summary>
 		/// Destroy this script and free its state.

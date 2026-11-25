@@ -48,7 +48,7 @@ namespace Luau.API {
 		/// <param name="L"></param>
 		/// <returns></returns>
 		[UnmanagedCallersOnly]
-		private static int _CSharpType(PLuaState L) {
+		private static int _ManagedType(PLuaState L) {
 			using LuauState state = new LuauState(L);
 			state.EnterLock();
 			try {
@@ -58,8 +58,14 @@ namespace Luau.API {
 				foreach (MemberAccessMarshal accessMarshal in MemberAccessMarshals) {
 					Type? resolved = accessMarshal.GetTypeByName(fullName);
 					if (resolved != null) {
-						state.Push(resolved);
-						return 1;
+						if (state.ToBooleanImplicit(UpvalueIndex(1))) {
+							state.Push(resolved);
+							state.SetGlobal(resolved.Name);
+							return 0;
+						} else {
+							state.Push(resolved);
+							return 1;
+						}
 					}
 				}
 
