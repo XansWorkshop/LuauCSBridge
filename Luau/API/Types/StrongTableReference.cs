@@ -2,10 +2,13 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
+using System.Runtime.CompilerServices;
 using System.Runtime.Intrinsics.X86;
 using System.Text;
+using System.Xml;
 
 using Luau.API.Access;
 using Luau.Native;
@@ -324,12 +327,107 @@ namespace Luau.API.Types {
 			}
 		}
 
+#if false
+
+		/// <summary>
+		/// Attempts to parse this table as a typed array. Returns <see langword="true"/> if successful.
+		/// </summary>
+		/// <param name="result">The resulting array, or <see langword="null"/> if conversion failed.</param>
+		/// <param name="technique">Determines the manner in which the table is enumerated to extract its values.</param>
+		/// <param name="flags">Determines how values read from the table are interpreted.</param>
+		/// <typeparam name="T"></typeparam>
+		public bool TryToArray<T>([NotNullWhen(true)] out T?[]? result, IterationTechnique technique = IterationTechnique.ForInt, IterationFlags flags = IterationFlags.AllowMismatchedReturnValueCount) {
+			ObjectDisposedException.ThrowIf(!IsValid, this);
+			if (!Enum.IsDefined(technique)) throw new InvalidEnumArgumentException(nameof(technique), (int)technique, typeof(IterationTechnique));
+
+			_state.EnterLock();
+			try {
+				bool interpretMismatchesAsDefault = flags.HasFlag(IterationFlags.MismatchedTypesReadAsDefault);
+				if (technique == IterationTechnique.ForInt) {
+					bool rawlen = flags.HasFlag(IterationFlags.Rawlen);
+					bool rawget = flags.HasFlag(IterationFlags.Rawget);
+
+					_state.GetRef(_ref);
+					int length = rawlen ? _state.ObjLen(-1) : _state.ObjLenOverridable(-1);
+					if (length == 0) {
+						result = [];
+						return true;
+					}
+
+					result = new T[length];
+					for (int i = 0; i < result.Length; i++) {
+						if (rawget) {
+							_state.RawGetI(-1, i + 1);
+						} else {
+							_state.PushInteger(i + 1);
+							_state.GetTable(-2);
+						}
+						if (!_state.TryToObject(-1, out T? toStore).HasValue) {
+							if (!interpretMismatchesAsDefault) {
+								result = default;
+								return false;
+							}
+						}
+						result[i] = toStore;
+					}
+					return true;
+				} else {
+					bool rawAccess = technique == IterationTechnique.Next;
+					using LuauIterator iterator = new LuauIterator(this, rawAccess);
+					List<T?> resultEarly = [];
+					bool isTupleType = ValueTupleAccessor.IsValueTupleType(typeof(T));
+					bool allowMismatchSize = flags.HasFlag(IterationFlags.AllowMismatchedReturnValueCount);
+					int tupleSize = ValueTupleAccessor.GetValueTupleSize(typeof(T));
+					while (iterator.MoveNext()) {
+						int valueCount = iterator.PushCurrent();
+
+#error *pretty sure* this is wrong because next() returns the ordinal in the first slot, and the value in the second slot. And __iter is the wild west.
+						if (isTupleType) {
+							if (tupleSize != valueCount && !allowMismatchSize) {
+								_state.Pop(valueCount);
+								result = null;
+								return false;
+							}
+
+							bool couldReadAllValuesStrictly = _state.TryToManyObjects(-valueCount, out T tuple, !interpretMismatchesAsDefault);
+							_state.Pop(valueCount);
+							if (!couldReadAllValuesStrictly) {
+								// This condition will never be met if interpretMismatchesAsDefault = true
+								result = null;
+								return false;
+							}
+							resultEarly.Add(tuple);
+						} else {
+							if (valueCount != 1 && !allowMismatchSize) {
+								_state.Pop(valueCount);
+								result = null;
+								return false;
+							}
+
+							bool typeMatches = _state.TryToObject(-valueCount, out T? value).HasValue;
+							_state.Pop(valueCount);
+							if (!typeMatches) {
+								if (!interpretMismatchesAsDefault) {
+									result = null;
+									return false;
+								}
+							}
+							resultEarly.Add(value);
+						}
+					}
+					result = resultEarly.ToArray();
+					return true;
+				}
+			} finally {
+				_state.ExitLock();
+			}
+		}
+
+#endif
+
 		/// <summary>
 		/// This is an alternative to <see cref="GetEnumerator(bool)"/>. In this iterator, the result values may be pushed onto the
 		/// Luau stack for interaction after calling <see cref="LuauIterator.MoveNext"/> via the <see cref="LuauIterator.PushCurrent"/> method.
-		/// <para/>
-		/// This can perform significantly better than <see cref="GetEnumerator(bool)"/> in cases where you do not need to turn every single stack value into
-		/// a C# object.
 		/// </summary>
 		/// <returns></returns>
 		public LuauIterator GetPureLuauIterator() {
@@ -337,20 +435,20 @@ namespace Luau.API.Types {
 		}
 
 		/// <summary>
-		/// Returns a <see cref="TableEnumerator"/> which can be used to iterate over this table like <c>next</c> does in Lua.
+		/// Returns a <see cref="LuauEnumerator"/> which can be used to iterate over this table like <c>next</c> does in Lua.
 		/// When possible and desired, this is even capable of using the custom <c>__iter</c> metamethod on user-defined tables.
 		/// <para/>
 		/// Note that this method can be somewhat slow due to conversion overhead from Luau to C#.
 		/// </summary>
-		/// <param name="allowIterMetamethod">If <see langword="true"/> the <c>__iter</c> metamethod will be used instead of <c>next</c>, when available.</param>
+		/// <param name="rawAccess">If <see langword="true"/> the <c>next()</c> function will always be used, even if the table declares an <c>__iter</c> metamethod.</param>
 		/// <returns></returns>
-		public TableEnumerator GetEnumerator(bool allowIterMetamethod = true) {
-			return new TableEnumerator(this, allowIterMetamethod);
+		public LuauEnumerator GetEnumerator(bool rawAccess = false) {
+			return new LuauEnumerator(this, rawAccess);
 		}
 
-		IEnumerator<ReadOnlySpan<object?>> IEnumerable<ReadOnlySpan<object?>>.GetEnumerator() => GetEnumerator(true);
+		IEnumerator<ReadOnlySpan<object?>> IEnumerable<ReadOnlySpan<object?>>.GetEnumerator() => GetEnumerator();
 
-		IEnumerator IEnumerable.GetEnumerator() => GetEnumerator(true);
+		IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
 
 		/// <inheritdoc/>
 		public void Dispose() {
@@ -391,7 +489,12 @@ namespace Luau.API.Types {
 		/// <returns></returns>
 		public override string ToString() => _name;
 
-		/// <inheritdoc/>
+		/// <summary>
+		/// Compares this table to the provided <paramref name="other"/> table using <see cref="LuauState.Equal(int, int)"/>.
+		/// This will invoke the <c>__eq</c> metamethod if both tables share the same metatable.
+		/// </summary>
+		/// <param name="other"></param>
+		/// <returns></returns>
 		public bool Equals(StrongTableReference? other) {
 			if (other is null) return false;
 			if (_state != other._state) return false;
@@ -443,259 +546,68 @@ namespace Luau.API.Types {
 		public static bool operator !=(StrongTableReference? left, StrongTableReference? right) => !(left == right);
 
 		/// <summary>
-		/// An enumerator-like type which enumerates over a table using its <c>__iter</c> metamethod, or <c>next</c> if no metamethod
-		/// is available. The result of this enumerator is the number of Luau values on the stack that are available to be read.
-		/// <para/>
-		/// <strong>Danger:</strong> This enumerator locks the state to prevent unexpected stack changes, and frees the lock
-		/// upon disposal. Make sure you dispose of this enumerator!
+		/// Used to determine how to iterate this table.
 		/// </summary>
-		public sealed class TableEnumerator : IEnumerator<ReadOnlySpan<object?>> {
+		public enum IterationTechnique {
 
 			/// <summary>
-			/// The span of values that were returned by Luau, parsed into their equivalent C# counterparts.
-			/// Note that integers may be represented as <see cref="double"/> because Luau does not have an
-			/// integer type.
+			/// Represents a standard for loop with an incrementing number; <c><see langword="for"/> i = 1, #t <see langword="do"/></c>
 			/// </summary>
-			public ReadOnlySpan<object?> Current => _returnValues.AsSpan()[.._lastReturnValueCount];
-
-			object IEnumerator.Current => ImmutableArray.Create(Current);
-
-			private int _lastReturnValueCount = 0;
+			ForInt,
 
 			/// <summary>
-			/// The index used by the public iterator state.
-			/// </summary>
-			private const int INDEX_PUBLIC_STATE = 1;
-
-			/// <summary>
-			/// The index used by the private iterator state.
-			/// </summary>
-			private const int INDEX_PRIVATE_STATE = 2;
-
-			/// <summary>
-			/// Stores the last amount of values that were made present.
-			/// </summary>
-			private const int INDEX_EXTRA_PUSHED_VALUE_COUNT = 3;
-
-			/// <summary>
-			/// A reference to the <see cref="LuauState"/> being iterated.
-			/// </summary>
-			private readonly LuauState _state;
-
-			/// <summary>
-			/// A reference to this table.
-			/// </summary>
-			private readonly StrongTableReference _table;
-
-			/// <summary>
-			/// Stores the results of the iterator call in a table so that they do not need to remain on the Luau stack.
-			/// </summary>
-			private readonly StrongTableReference _privateValuesStorage;
-
-			/// <summary>
-			/// A reference to the <c>__iter</c> metamethod, if such a thing exists.
-			/// </summary>
-			private readonly StrongFunctionReference? __iter;
-
-			/// <summary>
-			/// A reference to the actual iterator function that <c>__iter</c> returns.
-			/// </summary>
-			private StrongFunctionReference? _iterator;
-
-			/// <summary>
-			/// This object array stores return values.
-			/// </summary>
-			private object?[] _returnValues = [];
-
-			internal TableEnumerator(StrongTableReference table, bool allowIter) {
-				ObjectDisposedException.ThrowIf(!table.IsValid, table);
-
-				_table = table;
-				_state = table.State;
-
-				_state.IncreaseRefCount();
-
-				_state.EnterLock();
-				try {
-					_state.NewArray(8);
-					_privateValuesStorage = new StrongTableReference(_state, -1);
-					_state.Pop();
-
-					_state.PushTable(table);
-					// allowIter MUST be first here
-					if (allowIter && _state.GetMetatableField(-1, "__iter")) {
-						__iter = _state.ToFunction(-1);
-						_state.Pop();
-					} else {
-						// If there is no iter, write 1 into the number of pushed extra values, because next() always returns two values.
-						// Future Xan: This isn't a typo. It's just that because the first value is required for iteration, it isn't counted,
-						// it's always there. So we just count the *extra* values.
-						_state.PushTable(_privateValuesStorage);
-						_state.PushInteger(1);
-						_state.RawSetI(-2, INDEX_EXTRA_PUSHED_VALUE_COUNT);
-						_state.Pop();
-					}
-					_state.Pop();
-
-				} finally {
-					_state.ExitLock();
-				}
-			}
-
-			/// <nodoc/>
-			~TableEnumerator() {
-				Dispose(false);
-			}
-
-			/// <summary>
-			/// Move to the next iteration, invoking the iterator function. Returns <see langword="true"/> if the iterator read any data. 
-			/// In such a case, <see cref="PushToStack(LuauState?)"/> can be called to push the read values to the Luau stack, where they can be interacted with.
+			/// Represents a for loop using the <c>next()</c> function.
 			/// <para/>
-			/// Otherwise, this returns <see langword="false"/>, and no data is available. <see cref="PushToStack(LuauState?)"/> should not be used.
+			/// Note that when converting to an array, the keys are ignored entirely and the values are packed in sequence.
 			/// </summary>
-			/// <returns></returns>
-			/// <exception cref="LuauStatusException"></exception>
-			public bool MoveNext() {
-				_state.EnterLock();
-				try {
-					_state.PushTable(_privateValuesStorage);
-					int privateValuesStorage = _state.GetTop();
+			Next,
 
-					_state.RawGetI(privateValuesStorage, INDEX_EXTRA_PUSHED_VALUE_COUNT);
-					int extraPushedValueCount = (int)_state.ToIntegerExplicit(-1);
-					_state.Pop(2); // Pop integer and table.
+			/// <summary>
+			/// Represents a for loop using the <c>__iter</c> metamethod. If the metamethod is not available, this falls back to <see cref="Next"/>.
+			/// <para/>
+			/// Note that when converting to an array, the keys are ignored entirely and the values are packed in sequence.
+			/// </summary>
+			IterMetamethod
 
-					if (extraPushedValueCount == -1) {
-						// Short circuit exit.
-						return false;
-					}
+		}
 
-					if (__iter != null) {
-						// If there is an iter metamethod, the procedure is somewhat more complex.
-						string? errorMessage;
-						string? debugTrace;
-						if (_iterator == null) {
-							// We need to initialize the iterator.
-							// Call __iter, store _iterator, then set _privateValuesStorage[1] to the public state,
-							// set _privateValuesStorage[2] to the private (persistent) state.
-							// [3] onward are reserved for the return values of the iterator.
-							_state.PushFunctionRef(__iter);
-							_state.PushTable(_table);
-							LuauStatus initStatus = _state.PCallRich(1, 3, out errorMessage, out debugTrace);
-							if (initStatus != LuauStatus.OK) {
-								throw new LuauStatusException(initStatus, errorMessage, debugTrace);
-							}
+		/// <summary>
+		/// Flags which modify the rules of conversion.
+		/// </summary>
+		public enum IterationFlags { 
 
-							int iterator = _state.AbsoluteIndex(-3);
-							int privateState = _state.AbsoluteIndex(-2);
-							int initialPublicState = _state.AbsoluteIndex(-1);
+			/// <summary>
+			/// No unique flags.
+			/// </summary>
+			None,
 
-							_state.PushTable(_privateValuesStorage);
-							privateValuesStorage = _state.GetTop();
+			/// <summary>
+			/// Only works with <see cref="IterationTechnique.ForInt"/>; this changes the loop such that the length of the table
+			/// is acquired via <c><see langword="rawlen"/>(t)</c> rather than <c>#t</c>, bypassing the <c>__len</c> metamethod.
+			/// </summary>
+			Rawlen = 1 << 0,
 
-							_iterator = _state.ToFunction(iterator)!;
-							_state.PushValue(initialPublicState);
-							_state.RawSetI(privateValuesStorage, INDEX_PUBLIC_STATE);
-							_state.PushValue(privateState);
-							_state.RawSetI(privateValuesStorage, INDEX_PRIVATE_STATE);
+			/// <summary>
+			/// Only works with <see cref="IterationTechnique.ForInt"/>; this changes the loop such that the value in the table is
+			/// indexed as <c><see langword="rawget"/>(t, i)</c> instead of <c>t[i]</c>, bypassing the <c>__index</c> metamethod.
+			/// </summary>
+			Rawget = 1 << 1,
 
-							_state.Pop(4); // The three return values, and the private values storage table.
-						}
+			/// <summary>
+			/// Only works with <see cref="IterationTechnique.IterMetamethod"/>; if the iterator returns more or less than than the 
+			/// number of values that are available in the return type (i.e. the return type is a single value and the iterator returns
+			/// more than one value, or the return type is a <see cref="ValueTuple"/>-type but the iterator returns the wrong amount of
+			/// values), this will trim out any extra values, or substitute any missing values with <see langword="default"/>. Otherwise,
+			/// it will count as a failure.
+			/// </summary>
+			AllowMismatchedReturnValueCount = 1 << 2,
 
-						// Now that the iterator is initialized, it can be used.
-						_state.PushTable(_privateValuesStorage);
-						privateValuesStorage = _state.GetTop();
+			/// <summary>
+			/// If the iterator or table indexer returns a type that is not convertable to the desired table type, it will be stored
+			/// as <see langword="default"/>. Otherwise, it will count as a failure.
+			/// </summary>
+			MismatchedTypesReadAsDefault = 1 << 3
 
-						_state.PushFunctionRef(_iterator);
-						_state.RawGetI(privateValuesStorage, INDEX_PRIVATE_STATE);
-						_state.RawGetI(privateValuesStorage, INDEX_PUBLIC_STATE);
-						LuauStatus moveNextStatus = _state.PCallRich(2, LuauState.LUA_MULTRET, out errorMessage, out debugTrace);
-						if (moveNextStatus != LuauStatus.OK) {
-							throw new LuauStatusException(moveNextStatus, errorMessage, debugTrace);
-						}
-
-						// Now that it has been called, check the new stack top.
-						// privateValuesStorage was the top of the stack before (the function and its arguments are popped once called).
-						int pushedValueCount = _state.GetTop() - privateValuesStorage;
-						if (pushedValueCount > _returnValues.Length) {
-							Array.Resize(ref _returnValues, pushedValueCount);
-						}
-
-						if (_state.TypeOf(privateValuesStorage + 1) is LuauType.Nil or LuauType.None) {
-							// None would indicate it being out of the stack range, which would happen if no values were pushed
-							_returnValues = [];
-							_lastReturnValueCount = 0;
-							_state.PushInteger(-1);
-							_state.RawSetI(privateValuesStorage, INDEX_EXTRA_PUSHED_VALUE_COUNT);
-							return false;
-						}
-
-						_state.PushInteger(pushedValueCount - 1);
-						_state.RawSetI(privateValuesStorage, INDEX_EXTRA_PUSHED_VALUE_COUNT);
-						_lastReturnValueCount = pushedValueCount;
-
-						for (int i = 1; i <= pushedValueCount; i++) {
-							int valueIndex = privateValuesStorage + i;
-							_state.TryToObject(valueIndex, out _returnValues[i - 1]);
-						}
-
-						// We need to move the public state value into the storage, so wipe the stack now that everything is copied.
-						_state.SetTop(privateValuesStorage + 1);
-						_state.RawSetI(privateValuesStorage, INDEX_PUBLIC_STATE); // This will consume the last value.
-
-						return true;
-
-					} else {
-						// Use next()
-						_state.PushTable(_table);
-						int table = _state.GetTop();
-
-						if (_returnValues.Length < 2) {
-							Array.Resize(ref _returnValues, 2);
-						}
-
-						_state.PushTable(_privateValuesStorage);
-						privateValuesStorage = _state.GetTop();
-						_state.RawGetI(privateValuesStorage, INDEX_PUBLIC_STATE);
-
-						if (_state.Next(table)) {
-							_lastReturnValueCount = 2;
-							_state.TryToObject(-2, out _returnValues[0]);
-							_state.TryToObject(-1, out _returnValues[1]);
-							_state.Pop(); // Pops value
-							_state.RawSetI(privateValuesStorage, INDEX_PUBLIC_STATE); // Pops key (and uses it).
-							_state.Pop(); // Pops original table.
-							return true;
-						} else {
-							_lastReturnValueCount = 0;
-							_returnValues = [];
-							_state.PushInteger(-1);
-							_state.RawSetI(privateValuesStorage, INDEX_EXTRA_PUSHED_VALUE_COUNT);
-							_state.Pop(); // Pops original table.
-							return false;
-						}
-					}
-				} finally {
-					_state.ExitLock();
-				}
-			}
-
-			/// <inheritdoc/>
-			public void Dispose() {
-				GC.SuppressFinalize(this);
-				Dispose(true);
-			}
-
-#pragma warning disable IDE0060
-			private void Dispose(bool disposing) {
-				__iter?.Dispose();
-				_privateValuesStorage.Dispose();
-				_state.DecrementRefCount();
-			}
-#pragma warning restore IDE0060
-
-			/// <inheritdoc/>
-			public void Reset() => throw new NotSupportedException();
 		}
 
 	}

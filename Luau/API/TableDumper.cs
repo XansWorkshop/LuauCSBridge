@@ -46,7 +46,7 @@ namespace Luau.API {
 				using StrongTableReference handle = state.ToTable(index)!;
 				writer.WriteLine(handle);
 				writer.Indent++;
-				StrongTableReference.TableEnumerator enumerator = handle.GetEnumerator(!raw);
+				LuauEnumerator enumerator = handle.GetEnumerator(raw);
 				while (enumerator.MoveNext()) {
 					ReadOnlySpan<object?> data = enumerator.Current;
 					writer.Write('[');

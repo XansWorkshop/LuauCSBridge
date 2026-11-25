@@ -573,10 +573,6 @@ namespace Luau.Native {
 
 		[LibraryImport(LUAU_COMBINED)]
 		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-		internal static partial void xan_setCustomDebugPushError(delegate* unmanaged<PLuaState, byte*, int> callback);
-
-		[LibraryImport(LUAU_COMBINED)]
-		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
 		internal static partial void xan_getLuauConfig(int* maxUserdataTags, int* maxLightUserdataTags, int* vectorComponentCount, int* isDoublePrecision, int* idSize);
 
 		[LibraryImport(LUAU_COMBINED)]
@@ -599,13 +595,6 @@ namespace Luau.Native {
 		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
 		internal static partial int xan_isRunningTopLevelFunction(void* L);
 
-		/// <summary>
-		/// Receives the lua state and the userdata tag. Returns a byte* for a UTF-8 encoded string, or null to use "userdata".
-		/// </summary>
-		/// <param name="callback"></param>
-		[LibraryImport(LUAU_COMBINED)]
-		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-		internal static partial void xan_setTypeMetamethodShim(delegate* unmanaged<PLuaState, int, byte*> callback);
 	}
 
 }

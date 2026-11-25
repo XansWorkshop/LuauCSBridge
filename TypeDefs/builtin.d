@@ -82,6 +82,10 @@ declare function tostringbase(value: any): string
 --- or the userdata's type when no `__tostring` metamethod is available.
 declare function tostring(value: any): string
 
+--- An upgraded version of Lua's `tostring` which handles functions, tables, and userdata values significantly better, such as by printing the function's name,
+--- or the userdata's type when no `__tostring` metamethod is available.
+declare function tointeger(value: (integer | string | number)): integer
+
 --- Represents a running script. This will be null if the running program is not part of a `LuauScript` in C#.
 declare script: LuauScript?
 

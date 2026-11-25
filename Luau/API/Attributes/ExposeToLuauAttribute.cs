@@ -26,6 +26,7 @@ namespace Luau.Implementation.Attributes {
 	[AttributeUsage(AttributeTargets.Class | AttributeTargets.Struct | AttributeTargets.Enum | AttributeTargets.Interface | AttributeTargets.Method | AttributeTargets.Property | AttributeTargets.Field | AttributeTargets.Event | AttributeTargets.Constructor, AllowMultiple = false, Inherited = false)]
 	public sealed class ExposeToLuauAttribute : Attribute {
 
+#if ALLOW_LIMITING_ITERATORS
 		/// <summary>
 		/// <strong>Used when this attribute is on a <see langword="class"/> or <see langword="struct"/>.</strong> Ignored otherwise.
 		/// <para/>
@@ -33,6 +34,7 @@ namespace Luau.Implementation.Attributes {
 		/// to access it using the <c>__iter</c> metamethod.
 		/// </summary>
 		public bool ExposeIterator { get; init; }
+#endif
 
 
 		/// <summary>
@@ -44,6 +46,29 @@ namespace Luau.Implementation.Attributes {
 		/// Default: <see langword="true"/>
 		/// </value>
 		public bool AllowPropertyGetter { get; init; } = true;
+
+		/// <summary>
+		/// By default, whether a property's setter can be used is dynamic, such that an <see langword="init"/> property can <em>not</em>
+		/// be set, but a <see langword="set"/> property <em>can</em> be set.
+		/// <para/>
+		/// By explicitly setting this to true or false, that behavior is overridden such that when <see langword="false"/>, the setter can never be used.
+		/// If <see langword="true"/>, the setter can always be used, even if it's <see langword="init"/>-only (n.b. there is no such thing as an initializer
+		/// block in Luau, so <see langword="init"/> behaves exactly like <see langword="set"/> and can be called at any time, hence why it is outright restricted
+		/// by default).
+		/// </summary>
+		/// <remarks>
+		/// I think this is the only time in my 12 years of knowing C# that I have ever written a set-only property. First time for everything I suppose.
+		/// </remarks>
+		public bool AllowPropertySetter {
+			set {
+				_allowPropertySetter = value ? 1 : 0;
+			}
+		}
+
+		/// <summary>
+		/// Modifies how the system interprets a member.
+		/// </summary>
+		public Handling SpecialHandling { get; init; }
 
 		/// <summary>
 		/// <strong>Used when this attribute is on a <see cref="PropertyInfo"/>.</strong> Ignored otherwise.
@@ -58,16 +83,16 @@ namespace Luau.Implementation.Attributes {
 		/// <value>
 		/// Default: <c>-1</c> (<see langword="true"/> for <see langword="set"/>, <see langword="false"/> for <see langword="init"/>)
 		/// </value>
-		public int AllowPropertySetter { get; init; } = -1;
+		private int _allowPropertySetter = -1;
 
 		/// <summary>
-		/// Returns the appropriate <see cref="bool"/> value given <see cref="AllowPropertySetter"/> and the given <paramref name="property"/>.
+		/// Returns the appropriate <see cref="bool"/> value given <see cref="_allowPropertySetter"/> and the given <paramref name="property"/>.
 		/// </summary>
 		/// <param name="property"></param>
 		/// <returns></returns>
 		public bool ComputeAllowPropertySetter(PropertyInfo property) {
-			if (AllowPropertySetter > 0) return true;
-			if (AllowPropertySetter == 0) return false;
+			if (_allowPropertySetter > 0) return true;
+			if (_allowPropertySetter == 0) return false;
 			return !UsesInitNotSet(property);
 		}
 
@@ -80,6 +105,34 @@ namespace Luau.Implementation.Attributes {
 			MethodInfo? setter = property.SetMethod;
 			if (setter == null) return false;
 			return setter.ReturnParameter.GetRequiredCustomModifiers().Contains(typeof(IsExternalInit));
+		}
+
+		/// <summary>
+		/// Special flags for how to handle a member.
+		/// </summary>
+		[Flags]
+		public enum Handling {
+
+			/// <summary>
+			/// No special treatment.
+			/// </summary>
+			None = 0,
+
+			/// <summary>
+			/// To be used when decorating a static method which returns its declaring type. This will tell the system
+			/// to treat this method as the class's constructor as far as Luau is concerned. It is intended for use where
+			/// no C# constructor is suitable for use by Luau, so a special supplement is necessary.
+			/// </summary>
+			MethodIsConstructor = 1 << 0,
+
+			/// <summary>
+			/// To be used in tandem with <see cref="MethodIsConstructor"/>, this will take the additional step to hide the
+			/// method from being called on the type in Luau as well. Without this flag, if you register <c>StaticMethod()</c>
+			/// as a constructor, it would be called both by <c>YourType()</c> and <c>YourType:StaticMethod()</c>. This flag
+			/// omits the latter.
+			/// </summary>
+			HideMethodConstructor = 1 << 1,
+
 		}
 
 	}

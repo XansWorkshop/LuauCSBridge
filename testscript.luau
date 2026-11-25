@@ -22,5 +22,7 @@ print(EnumTestFlags.B)
 print(EnumTestFlags.C)
 --]]
 
-print(typeof(AllMembersTest.MAX))
-print(tostring(AllMembersTest.MAX))
+local value: integer = AllMembersTest.MAX
+
+print(typeof(value))
+print(tostring(value))

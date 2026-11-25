@@ -54,7 +54,8 @@ namespace Luau.API {
 		/// Reads the value at the provided <paramref name="index"/> on the Luau stack as an object reference or struct.
 		/// This returns the <see cref="LuauType"/> of the value that was read, or <see langword="null"/> if the value could not be read
 		/// specifically due to a type mismatch (i.e. the value on the Luau stack could not be interpreted as an instance of <typeparamref name="T"/>,
-		/// or the type was userdata but it could not be cast into an instance of <typeparamref name="T"/>).
+		/// or the type was userdata but it could not be cast into an instance of <typeparamref name="T"/>; note that <c>nil</c> is <em>not</em> considered
+		/// invalid, and returns <see cref="LuauType.Nil"/> or <see cref="LuauType.None"/> depending on why the value was nil).
 		/// <para/>
 		/// In addition to managed objects and unmanaged memory stored as <c>userdata</c>, this also supports all primitive types
 		/// (<see cref="bool"/>, <see cref="sbyte"/>, <see cref="byte"/>, <see cref="short"/>, <see cref="ushort"/>, <see cref="int"/>, <see cref="uint"/>,
@@ -604,7 +605,7 @@ namespace Luau.API {
 
 					} else if (type == typeof(decimal)) {
 						if (storedType == LuauType.Integer) {
-							// If it's an integer, we should prefer that, since double cannot cleanly represent integers near the 64 bit limit.
+							// If we store an integer, prefer it, because double falls apart after 2^53, and integer goes up to 2^64.
 							result = (decimal)ToIntegerExplicit(index);
 							return storedType;
 						} else {
@@ -780,7 +781,7 @@ namespace Luau.API {
 		/// <param name="instance">The instance of an object to push.</param>
 		/// <param name="checkedArithmetic">If true, certain casts will be checked. In particular this affects <see cref="ulong"/> and <see cref="nuint"/> which will raise <see cref="OverflowException"/> if greater than <see cref="long.MaxValue"/></param>
 		/// <exception cref="OverflowException">If <paramref name="checkedArithmetic"/> is <see langword="true"/> and the input value is a <see cref="ulong"/> or <see cref="nuint"/> greater than <see cref="long.MaxValue"/>.</exception>
-		public void Push<T>(T? instance, bool checkedArithmetic = true) {
+		public void Push<T>(T? instance, bool checkedArithmetic = false) {
 			if (ValueTupleAccessor.IsValueTupleType(typeof(T))) throw new NotSupportedException($"ValueTuple types cannot be used in this method. Push each field manually in sequence.");
 
 			lock (_stateLock) {
@@ -915,7 +916,7 @@ namespace Luau.API {
 		/// <inheritdoc cref="Push{T}"/>
 		/// <param name="instance">The instance of an object to push.</param>
 		/// <param name="checkedArithmetic">If true, certain casts will be checked. In particular this affects <see cref="ulong"/> and <see cref="nuint"/> which will raise <see cref="OverflowException"/> if greater than <see cref="long.MaxValue"/></param>
-		public void Push(object? instance, bool checkedArithmetic = true) {
+		public void Push(object? instance, bool checkedArithmetic = false) {
 			if (instance is not null && ValueTupleAccessor.IsValueTupleType(instance.GetType())) throw new NotSupportedException($"ValueTuple types cannot be used in this method. Push each field manually in sequence.");
 
 			lock (_stateLock) {
@@ -1048,7 +1049,7 @@ namespace Luau.API {
 		#region Metadata
 
 		/// <summary>
-		/// A custom version of <see cref="ToString(int)"/> that has unique behavior for non-string types,
+		/// A custom version of <see cref="ToStringImplicit(int)"/> that has unique behavior for non-string types,
 		/// like functions and C# type references.
 		/// </summary>
 		/// <param name="index">The index of the value on the stack to print.</param>
@@ -1137,10 +1138,42 @@ namespace Luau.API {
 		public string RichTypeNameOf(int index) {
 			lock (_stateLock) {
 				LuauType type = TypeOf(index);
-				if (type == LuauType.Nil) {
-					return "nil";
-				} else if (type == LuauType.None) {
-					return "no value";
+				switch (type) {
+					case LuauType.None:
+						return "no value";
+					case LuauType.Nil:
+						return "nil";
+					/*
+					case LuauType.Boolean:
+						return "boolean";
+					case LuauType.Number:
+						return "number";
+					case LuauType.Integer:
+						return "integer";
+					case LuauType.Vector:
+						return "vector";
+					case LuauType.String:
+						return "string";
+					case LuauType.Table:
+						return "table";
+					case LuauType.Function:
+						return "function";
+					case LuauType.Thread:
+						return "thread";
+					case LuauType.Buffer:
+						return "buffer";
+					case LuauType.Class:
+						return "class";
+					case LuauType.Object:
+						return "object";
+
+					case LuauType.DeadKey:
+						return "dead key";
+					case LuauType.Proto:
+						return "closure prototype";
+					case LuauType.UpVal:
+						return "upvalue";
+					*/
 				}
 
 				if (type == LuauType.Userdata) {
@@ -1202,12 +1235,13 @@ namespace Luau.API {
 		/// <summary>
 		/// An extension of <see cref="TypeOfUserdata(int)"/> that works on every Luau type.
 		/// <para/>
-		/// This returns <see langword="null"/> if the index is out of range of the Luau stack.
+		/// This returns <see langword="null"/> if the index is out of range of the Luau stack, or if the value is
+		/// <see cref="LuauType.Nil"/>.
 		/// <para/>
 		/// Tables and Functions return <see cref="StrongTableReference"/> and <see cref="StrongFunctionReference"/>.
 		/// Threads return <see cref="LuauState"/>. Vectors return <see cref="Vector4"/>.
 		/// (Light) Userdatas will try to use <see cref="TypeOfUserdata(int)"/>, but if that fails, it will fall back
-		/// to returning <see cref="StrongUserdataReference"/>.
+		/// to returning <see cref="StrongUserdataReference"/>. Buffers return <see cref="byte"/>[].
 		/// </summary>
 		/// <param name="index"></param>
 		/// <returns></returns>

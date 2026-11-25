@@ -13,7 +13,10 @@ namespace Luau.API.Types {
 
 	/// <summary>
 	/// A highly advanced iterator around Luau objects. On tables and userdatas, this will attempt to use the <c>__iter</c> metamethod,
-	/// falling back to the built-in <c>next()</c> function for tables.
+	/// falling back to the built-in <c>next()</c> function for tables. This pushes the values to the Luau stack when desired, allowing
+	/// them to be used in a very convenient and standardized way, a bit like a "smart <see cref="LuauState.Next"/>".
+	/// <para/>
+	/// Not to be confused with <see cref="LuauEnumerator"/>, a similar type optimized for reading Luau tables/userdatas into C#.
 	/// <para/>
 	/// To operate, it follows an enumerator-like pattern wherein there is a <see cref="MoveNext"/> function. However, to actually
 	/// use the data, you must call <see cref="PushCurrent"/> which will push the values onto the <see cref="LuauState"/>'s stack
@@ -21,6 +24,14 @@ namespace Luau.API.Types {
 	/// <para/>
 	/// <strong>Danger:</strong> This enumerator locks the state to prevent unexpected stack changes from other threads, and frees 
 	/// the lock upon disposal. Make sure you dispose of this enumerator!
+	/// <para/>
+	/// <strong>Differences between <see cref="LuauIterator"/> and <see cref="LuauEnumerator"/>:</strong> These two types do the same thing:
+	/// They iterate over a table or userdata using <c>__iter</c> when available or <c>next()</c> otherwise. The difference between these two
+	/// is that <see cref="LuauIterator"/> <em>remains purely in Luau</em>. It is best suited for when you plan to iterate over a table or
+	/// userdata as part of some Luau function implementation, as it allows pushing the iterated values onto the Luau stack for use directly.
+	/// In contrast, <see cref="LuauEnumerator"/> <em>exposes its values to C#</em>. It is best suited for when you plan to use the values
+	/// in C# itself, effectively reading the table from C#. It is <em>slightly</em> slower as it must perform conversion of all stack values,
+	/// but permits full use of Luau iterators from C#.
 	/// </summary>
 	public sealed class LuauIterator : IDisposable {
 
@@ -90,7 +101,8 @@ namespace Luau.API.Types {
 		/// The reference can also be disposed of safely.
 		/// </summary>
 		/// <param name="table">The table to iterate over.</param>
-		public LuauIterator(StrongTableReference table) : this(ExtractTableHelper(table, out int index), index) {
+		/// <param name="rawAccess">If <see langword="true"/>, <c>next()</c> is always used even if the table declares the <c>__iter</c> metamethod. This will fail on userdatas, because they cannot be iterated by <c>next()</c></param>
+		public LuauIterator(StrongTableReference table, bool rawAccess = false) : this(ExtractTableHelper(table, out int index), index, rawAccess) {
 			table.State!.Pop(); // Get rid of the pushed value from ExtractTableHelper
 		}
 
@@ -102,8 +114,9 @@ namespace Luau.API.Types {
 		/// </summary>
 		/// <param name="state">The state that the target object lives on.</param>
 		/// <param name="index">The index of the object in the state's stack.</param>
+		/// <param name="rawAccess">If <see langword="true"/>, <c>next()</c> is always used even if the table declares the <c>__iter</c> metamethod. This will fail on userdatas, because they cannot be iterated by <c>next()</c></param>
 		/// <exception cref="NotSupportedException">The object has no <c>__iter</c> metamethod, and <c>next()</c> cannot be used because it's not a table.</exception>
-		public LuauIterator(LuauState state, int index) {
+		public LuauIterator(LuauState state, int index, bool rawAccess = false) {
 			_state = state;
 			_state.IncreaseRefCount();
 
@@ -117,14 +130,26 @@ namespace Luau.API.Types {
 				_state.Pop();
 
 				_state.PushValue(index);
-				if (_state.GetMetatableField(-1, "__iter")) {
+				if (!rawAccess && _state.GetMetatableField(-1, "__iter")) {
 					__iter = _state.ToFunction(-1);
 					_state.Pop();
 				} else {
-					if (!_state.IsTable(-1)) {
+					if (_state.IsUserdata(-1)) {
+						_state.Pop();
+						_state.Unref(_objectRef);
 						_state.DecrementRefCount();
-						throw new NotSupportedException($"Object at stack index {index} in state {state} could not be iterated. It does not have an __iter metamethod, and falling back to next() is not possible because it's not a table.");
+						if (rawAccess) {
+							throw new NotSupportedException("Cannot use next() on a userdata.");
+						} else {
+							throw new NotSupportedException("Userdata does not provide an __iter metamethod and thus it cannot be enumerated.");
+						}
+					} else if (!_state.IsTable(-1)) {
+						_state.Pop();
+						_state.Unref(_objectRef);
+						_state.DecrementRefCount();
+						throw new NotSupportedException("The provided value on the stack is not a table or userdata.");
 					}
+
 					// If there is no iter, write 1 into the number of pushed extra values, because next() always returns two values.
 					// Future Xan: This isn't a typo (if you were expecting "2"). It's just that because the first value is required for iteration,
 					// it isn't counted, it's always there. So we just count the *extra* values, of which there are 1 in next().
@@ -290,6 +315,9 @@ namespace Luau.API.Types {
 		/// When called, the most recent iteration's values are pushed to the Luau stack in the same order that they are returned.
 		/// That is, the first return value is at <c>-argCount</c> (the negative of the <see cref="int"/> returned by this method) and
 		/// the last return value is at <c>-1</c>.
+		/// <para/>
+		/// The return value of this method is always nonzero and positive, unless iteration has terminated (i.e. <see cref="MoveNext"/>
+		/// returned <see langword="false"/>).
 		/// </summary>
 		/// <returns></returns>
 		public int PushCurrent() {

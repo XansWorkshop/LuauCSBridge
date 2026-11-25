@@ -9,6 +9,8 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
 
+using Godot;
+
 using Luau.API;
 using Luau.API.Access;
 using Luau.API.Delegates;
@@ -187,6 +189,12 @@ namespace Luau.Implementation.Metatable {
 
 					state.PushString(Enum.GetName(boxedEnum.GetType(), boxedEnum));
 					return 1;
+				case "Value":
+					state.TryToObject(1, out boxedEnum);
+					if (boxedEnum == null) break;
+
+					state.PushInteger(unchecked((long)EnumIntConverter.EnumAsUInt64(boxedEnum)));
+					return 1;
 			}
 
 			// If we don't handle it, maybe someone else will.
@@ -353,13 +361,18 @@ namespace Luau.Implementation.Metatable {
 				if (!targetIsType) return state.Error("To construct a new instance, call its actual type declaration like a function, not this instance.");
 
 				if (type.IsEnum) {
-					return state.Error("Enums cannot be constructed. Instead, access the individual members as properties.");
+					//return state.Error("Enums cannot be constructed. Instead, access the individual members as properties.");
+					if (!state.IsInteger(1)) {
+						return state.Error($"Invalid type for parameter 'value' (expected integer, got {state.RichTypeNameOf(1)}).");
+					}
+					state.Push(Enum.ToObject(type, state.ToIntegerImplicit(1)));
+					return 1;
 				} else {
 					if (!LuauState.MemberAccessMarshals.Any(marshal => marshal.IsTypeAllowed(type))) {
 						return state.Error($"Type '{type.Name}' is restricted. New instances cannot be created, and no properties nor functions are accessible.");
 					}
 				}
-
+								
 				// Try reading from cache. We store the cache in an upvalue.
 				void* cacheIndex = (void*)type.TypeHandle.Value;
 				LuauType thisTypeStorageType = state.RawGetP(LuauState.UpvalueIndex(1), cacheIndex); // Reads this type in the upvalue, which is a table
@@ -383,7 +396,7 @@ namespace Luau.Implementation.Metatable {
 				RejectionReason lastRejectionReason = RejectionReason.NotCreatable;
 				for (int i = 0; i < allowance.Length; i++) {
 					MemberAccessMarshal marshal = allowance[i];
-					ConstructorInfo? ctor = marshal.OnTypeConstructed(type, out lastRejectionReason);
+					MethodBase? ctor = marshal.OnTypeConstructed(type, out lastRejectionReason);
 					if (ctor == null) {
 						if (lastRejectionReason.IsFinal) {
 							break;

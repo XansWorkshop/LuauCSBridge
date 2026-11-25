@@ -40,7 +40,7 @@ namespace Luau.Implementation.Wrapper {
 			if (CACHE.TryGetValue(method.MetadataToken, out LuauCFunction? existing)) {
 				return existing;
 			}
-			(DynamicMethod dyn, MethodBuilder? builder) = LuauStateILUtilities.MakeLuauStateMethods(DYNAMIC_TYPE, $"<LUAU_CS_BRIDGE>_{method.DeclaringType!.FullName}::{method.Name} 0x{method.MetadataToken:X8}");
+			(DynamicMethod dyn, MethodBuilder? builder) = LuauStateILUtilities.MakeLuauStateMethods(DYNAMIC_TYPE, $"{method.DeclaringType!.FullName}::{method.Name} MD[0x{method.MetadataToken:X8}]");
 			List<ParameterInfo> parameters = method.GetParameters().ToList();
 			if (!method.IsStatic) {
 				parameters.Insert(0, new ThisParameterInfo(method.DeclaringType));
@@ -65,7 +65,7 @@ namespace Luau.Implementation.Wrapper {
 			if (CACHE.TryGetValue(ctor.MetadataToken, out LuauCFunction? existing)) {
 				return existing;
 			}
-			(DynamicMethod dyn, MethodBuilder? builder) = LuauStateILUtilities.MakeLuauStateMethods(DYNAMIC_TYPE, $"<LUAU_CS_BRIDGE>_{ctor.DeclaringType!.FullName}::{ctor.DeclaringType!.Name} 0x{ctor.MetadataToken:X8}");
+			(DynamicMethod dyn, MethodBuilder? builder) = LuauStateILUtilities.MakeLuauStateMethods(DYNAMIC_TYPE, $"{ctor.DeclaringType!.FullName}::{ctor.DeclaringType!.Name} MD[0x{ctor.MetadataToken:X8}]");
 			List<ParameterInfo> parameters = ctor.GetParameters().ToList();
 			CompileAdapter(dyn.GetILGenerator(), ctor, parameters);
 			if (builder != null) {

@@ -254,7 +254,7 @@ namespace Luau.API {
 		}
 
 		/// <summary>
-		/// A dummy function which replaces getfenv/setfenv to raise an error instead.
+		/// Replaces <c>typeof()</c> to support rich type names.
 		/// </summary>
 		/// <param name="L"></param>
 		/// <returns></returns>
@@ -264,6 +264,41 @@ namespace Luau.API {
 			state.EnterLock();
 			try {
 				state.Push(state.RichTypeNameOf(1));
+				return 1;
+			} finally {
+				state.ExitLock();
+			}
+		}
+
+		/// <summary>
+		/// Implements <c>tointeger()</c> which parses into an integer instead of a number.
+		/// </summary>
+		/// <param name="L"></param>
+		/// <returns></returns>
+		[UnmanagedCallersOnly]
+		private static int _ToInteger(PLuaState L) {
+			using LuauState state = new LuauState(L);
+			state.EnterLock();
+			try {
+				if (state.IsInteger(1)) {
+					return 1;
+
+				} else if (state.IsNumber(1)) {
+					double value = state.ToNumberImplicit(1);
+					state.PushInteger((long)value);
+					return 1;
+
+				} else if (state.IsString(1)) {
+					string text = state.ToStringImplicit(1)!;
+					if (long.TryParse(text, out long value)) {
+						state.PushInteger(value);
+					} else {
+						state.PushNil();
+					}
+					return 1;
+				}
+
+				state.PushNil();
 				return 1;
 			} finally {
 				state.ExitLock();

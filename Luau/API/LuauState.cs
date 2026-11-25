@@ -423,6 +423,9 @@ namespace Luau.API {
 			state.PushBoolean(false);
 			state.PushCFunctionPtr(&_CSharpType, "CSharpType", 1);
 			state.SetGlobal("CSharpType");
+
+			state.PushCFunctionPtr(&_ToInteger, "tointeger", 0);
+			state.SetGlobal("tointeger");
 		}
 
 
@@ -1654,7 +1657,7 @@ namespace Luau.API {
 		/// <para/>
 		/// This may trigger <c>__index</c> if present in the metatable.
 		/// <para/>
-		/// See also: <see cref="SetField(int, string)"/> (for <c>t["string key"]</c>)
+		/// See also: <see cref="GetField(int, string)"/> (for <c>t["string key"]</c>)
 		/// </summary>
 		/// <param name="index"></param>
 		public LuauType GetTable(int index) {
@@ -3747,7 +3750,7 @@ namespace Luau.API {
 		/// actual code loaded into the state itself, top level code) then it will fall back to <see cref="LUA_GLOBALSINDEX"/> instead. As a note,
 		/// an inherited table is a stored reference. This means that if the globals table is replaced via <see cref="Replace"/>, any function
 		/// which inherited the global table will still have a reference to the old global table. Only top level functions actively reference
-		/// the current globals table.
+		/// the current globals table each time the environment is queried.
 		/// </summary>
 		/// <param name="method"></param>
 		public LuauCFunction PushCSFunction(Delegate method) {
@@ -3769,6 +3772,16 @@ namespace Luau.API {
 			LuauCFunction cfunc = MethodAdapter.MakeAdapter(method);
 			PushCFunction(cfunc, cfunc.Method.Name, 0);
 			return cfunc;
+		}
+
+		/// <inheritdoc cref="PushCSFunction(Delegate)"/>
+		public LuauCFunction PushCSFunction(MethodBase method) {
+			if (method is ConstructorInfo ctor) {
+				return PushCSFunction(ctor);
+			} else if (method is MethodInfo mtd) {
+				return PushCSFunction(mtd);
+			}
+			throw new ArgumentException("The method must be either a ConstructorInfo or MethodInfo");
 		}
 
 		#endregion
