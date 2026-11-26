@@ -293,7 +293,7 @@ namespace Luau.API.Access {
 							return ctor;
 						}
 					} else if (mbr is MethodInfo mtd) {
-						if (mtd.IsStatic && mtd.ReturnType == declaringType) {
+						if (mtd.IsStatic) {
 							ExposeToLuauAttribute? mtdAttr = mtd.GetCustomAttribute<ExposeToLuauAttribute>(false);
 							if (mtdAttr != null && mtdAttr.SpecialHandling.HasFlag(ExposeToLuauAttribute.Handling.SupplementalConstructor)) {
 								_cachedConstructors[declaringType] = mtd;
@@ -348,13 +348,13 @@ namespace Luau.API.Access {
 					// (This is a failure path anyway, and expensive code before an error is fine)
 					return null;
 				}
-				foreach (MemberInfo mbr in declaringType.GetMembers()) {
+				foreach (MemberInfo mbr in declaringType.GetMembers(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance)) {
 					if (mbr is MethodInfo or PropertyInfo or EventInfo or FieldInfo) {
 						ExposeToLuauAttribute? mbrExpose = mbr.GetCustomAttribute<ExposeToLuauAttribute>(true);
 						if (mbrExpose == null) continue;
 						if (mbr.Name != name) continue;
 						if (mbr is MethodInfo method) {
-							if (method.IsStatic && method.ReturnType == declaringType) {
+							if (method.IsStatic) {
 								const ExposeToLuauAttribute.Handling MTD_IS_CTOR = ExposeToLuauAttribute.Handling.SupplementalConstructor;
 								const ExposeToLuauAttribute.Handling SHOW_CTOR = ExposeToLuauAttribute.Handling.ShowMethodConstructor;
 								if (mbrExpose.SpecialHandling.HasFlag(MTD_IS_CTOR) && !mbrExpose.SpecialHandling.HasFlag(SHOW_CTOR)) {
@@ -418,7 +418,7 @@ namespace Luau.API.Access {
 					// (This is a failure path anyway, and expensive code before an error is fine)
 					return null;
 				}
-				foreach (MemberInfo mbr in declaringType.GetMembers()) {
+				foreach (MemberInfo mbr in declaringType.GetMembers(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance)) {
 					if (mbr is MethodInfo or PropertyInfo or EventInfo or FieldInfo) {
 						ExposeToLuauAttribute? mbrExpose = mbr.GetCustomAttribute<ExposeToLuauAttribute>(true);
 						if (mbrExpose == null) continue;

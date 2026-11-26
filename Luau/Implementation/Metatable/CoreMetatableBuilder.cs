@@ -110,15 +110,6 @@ namespace Luau.Implementation.Metatable {
 			state.PushBoolean(true);
 			state.RawSetField(metatable, "__xan_metatable_hidden");
 
-			/*
-			// Part of my fork of Luau. Used to make __type call out to an injected shim method that returns a string.
-			// In base Luau this does nothing so it's safe to keep here.
-			state.PushBoolean(true);
-			state.RawSetField(metatable, "__type");
-
-			NativeBindings.xan_setTypeMetamethodShim(&TypeNameShim);
-			*/
-
 			state.SetTableReadOnly(metatable, true);
 			// Metatable is on the stack here.
 		}
@@ -313,21 +304,9 @@ namespace Luau.Implementation.Metatable {
 					}
 				}
 				if (value is IEnumerable enumerable) {
-#if ENABLE_LIMITING_ITERATORS
-					bool canIterate = false;
-					Type type = value.GetType();
-					foreach (MemberAccessMarshal marshal in LuauState.MemberAccessMarshals) {
-						if (marshal.OnCheckingIteratorCompatibility(type)) {
-							canIterate = true;
-							break;
-						}
-					}
-					if (canIterate) {
-						return LuauIterator.PushIteratorToLuauStack(state, enumerable);
-					}
-#else
 					return LuauIterator.PushIteratorToLuauStack(state, enumerable);
-#endif
+				} else if (value is IEnumerator enumerator) {
+					return LuauIterator.PushIteratorToLuauStack(state, enumerator);
 				}
 				return state.Error("This type is not enumerable; you cannot iterate over it in a for loop.");
 			} finally {
@@ -384,13 +363,13 @@ namespace Luau.Implementation.Metatable {
 					// Overwrite the first slot so it's at the bottom, in the correct place for a call.
 					state.Replace(1);
 					// And the number of arguments is whatever is provided.
-					LuauStatus status = state.PCall(state.GetTop() - 1, 1);
+					LuauStatus status = state.PCall(state.GetTop() - 1, LuauState.LUA_MULTRET);
 					if (status != LuauStatus.OK) {
 						string msg = state.ToStringImplicit(-1)!;
 						state.Pop();
 						return state.Error(msg);
 					}
-					return 1;
+					return state.GetTop(); // Then whatever is on the stack is the return value.
 
 				} else if (thisTypeStorageType is LuauType.Integer) {
 					// Cached failure type.
@@ -415,7 +394,7 @@ namespace Luau.Implementation.Metatable {
 					// At this point, the Luau stack is the type, followed by all constructor arguments.
 					// This can be used to our advantage:
 					// Push the constructor to the top...
-					state.PushCSFunction(ctor);
+					state.PushCSMethod(ctor);
 
 					state.Dup(); // Also make a duplicate, to store it:
 					state.RawSetP(LuauState.UpvalueIndex(1), cacheIndex);
@@ -423,13 +402,13 @@ namespace Luau.Implementation.Metatable {
 					// Then overwrite the first slot so it's at the bottom, in the correct place for a call.
 					state.Replace(1);
 					// And the number of arguments is whatever is provided.
-					LuauStatus status = state.PCall(state.GetTop() - 1, 1);
+					LuauStatus status = state.PCall(state.GetTop() - 1, LuauState.LUA_MULTRET);
 					if (status != LuauStatus.OK) {
 						string msg = state.ToStringImplicit(-1)!;
 						state.Pop();
 						return state.Error(msg);
 					}
-					return 1;
+					return state.GetTop(); // Whatever is on the stack is the return value.
 				}
 
 				state.PushNumber((long)lastRejectionReason);

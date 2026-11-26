@@ -133,8 +133,7 @@ namespace Luau.Implementation.Wrapper.IL {
 		}
 
 		/// <summary>
-		/// Intended to be used with an inline <see langword="static"/> <see langword="delegate"/> as a convenience for inline method calls,
-		/// which reduces the amount of IL that gets generated.
+		/// Intended to be used with an inline <see langword="static"/> <see langword="delegate"/> as a convenience for inline method calls.
 		/// </summary>
 		/// <typeparam name="TMethod"></typeparam>
 		/// <param name="this"></param>

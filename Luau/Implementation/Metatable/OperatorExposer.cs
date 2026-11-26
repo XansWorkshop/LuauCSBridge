@@ -13,9 +13,6 @@ using Luau.API.Access;
 using Luau.Implementation.Wrapper.TypeManagement;
 using Luau.Native;
 
-using static Godot.RenderingServer;
-using static Godot.RichTextLabel;
-
 namespace Luau.Implementation.Metatable {
 
 	/// <summary>
@@ -511,9 +508,6 @@ namespace Luau.Implementation.Metatable {
 					if (rightP != null && !rightOK) return false;
 					return left.IsAssignableTo(leftP.ParameterType) && (rightP == null || right!.IsAssignableTo(rightP.ParameterType));
 				});
-#if ENABLE_LIMITING_OPERATORS
-				candidates = candidates.Where(candidate => LuauState.MemberAccessMarshals.Any(marshal => marshal.OnCheckingOperatorCompatibility(candidate, op)));
-#endif
 				foreach (MethodInfo candidate in candidates) {
 					if (method != null) {
 						throw new AmbiguousMatchException($"Ambiguous operator match for {name} ({method}, {candidate}, possibly more but the check is stopped here).");
@@ -596,9 +590,6 @@ namespace Luau.Implementation.Metatable {
 
 			// The initial candidates were screened but there is one more test, filter out the checked/unchecked casts.
 			candidates = candidates.Where(mtd => (mtd.Name is "op_Implicit" or "op_Explicit") != @checked);
-#if ENABLE_LIMITING_OPERATORS
-			candidates = candidates.Where(candidate => LuauState.MemberAccessMarshals.Any(marshal => marshal.OnCheckingOperatorCompatibility(candidate, @checked ? Operator.CheckedCast : Operator.UncheckedCast)));
-#endif
 
 			// Now, maybe we got lucky?
 			MethodInfo? perfectMatch = candidates.FirstOrDefault(delegate (MethodInfo mtd) {

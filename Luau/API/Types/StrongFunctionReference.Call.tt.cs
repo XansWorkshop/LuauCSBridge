@@ -20,12 +20,20 @@ namespace Luau.API.Types {
 				int returnCount = isTupleType ? ValueTupleAccessor.GetValueTupleSize(typeof(TReturn)) : 1;
 
 				PushToStack();
-				State.Push(t1);
-				State.Call(1, returnCount);
+				int argN = 0;
+				if (typeof(T1).IsArray && t1 != null) {
+					Array asArray = (Array)(object)t1;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t1);
+					argN++;
+				}
+				State.Call(argN, returnCount);
 
 				TReturn? retval;
 				if (isTupleType) {
-					State.TryToManyObjects(-returnCount, out retval);
+					State.TryToManyObjectsTuple(-returnCount, out retval);
 				} else {
 					State.TryToObject(-1, out retval);
 				}
@@ -45,8 +53,16 @@ namespace Luau.API.Types {
 			State.EnterLock();
 			try {
 				PushToStack();
-				State.Push(t1);
-				State.Call(1, 0);
+				int argN = 0;
+				if (typeof(T1).IsArray && t1 != null) {
+					Array asArray = (Array)(object)t1;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t1);
+					argN++;
+				}
+				State.Call(argN, 0);
 			} finally {
 				State.ExitLock();
 			}
@@ -65,13 +81,28 @@ namespace Luau.API.Types {
 				int returnCount = isTupleType ? ValueTupleAccessor.GetValueTupleSize(typeof(TReturn)) : 1;
 
 				PushToStack();
-				State.Push(t1);
-				State.Push(t2);
-				State.Call(2, returnCount);
+				int argN = 0;
+				if (typeof(T1).IsArray && t1 != null) {
+					Array asArray = (Array)(object)t1;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t1);
+					argN++;
+				}
+				if (typeof(T2).IsArray && t2 != null) {
+					Array asArray = (Array)(object)t2;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t2);
+					argN++;
+				}
+				State.Call(argN, returnCount);
 
 				TReturn? retval;
 				if (isTupleType) {
-					State.TryToManyObjects(-returnCount, out retval);
+					State.TryToManyObjectsTuple(-returnCount, out retval);
 				} else {
 					State.TryToObject(-1, out retval);
 				}
@@ -91,9 +122,24 @@ namespace Luau.API.Types {
 			State.EnterLock();
 			try {
 				PushToStack();
-				State.Push(t1);
-				State.Push(t2);
-				State.Call(2, 0);
+				int argN = 0;
+				if (typeof(T1).IsArray && t1 != null) {
+					Array asArray = (Array)(object)t1;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t1);
+					argN++;
+				}
+				if (typeof(T2).IsArray && t2 != null) {
+					Array asArray = (Array)(object)t2;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t2);
+					argN++;
+				}
+				State.Call(argN, 0);
 			} finally {
 				State.ExitLock();
 			}
@@ -112,14 +158,36 @@ namespace Luau.API.Types {
 				int returnCount = isTupleType ? ValueTupleAccessor.GetValueTupleSize(typeof(TReturn)) : 1;
 
 				PushToStack();
-				State.Push(t1);
-				State.Push(t2);
-				State.Push(t3);
-				State.Call(3, returnCount);
+				int argN = 0;
+				if (typeof(T1).IsArray && t1 != null) {
+					Array asArray = (Array)(object)t1;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t1);
+					argN++;
+				}
+				if (typeof(T2).IsArray && t2 != null) {
+					Array asArray = (Array)(object)t2;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t2);
+					argN++;
+				}
+				if (typeof(T3).IsArray && t3 != null) {
+					Array asArray = (Array)(object)t3;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t3);
+					argN++;
+				}
+				State.Call(argN, returnCount);
 
 				TReturn? retval;
 				if (isTupleType) {
-					State.TryToManyObjects(-returnCount, out retval);
+					State.TryToManyObjectsTuple(-returnCount, out retval);
 				} else {
 					State.TryToObject(-1, out retval);
 				}
@@ -139,10 +207,32 @@ namespace Luau.API.Types {
 			State.EnterLock();
 			try {
 				PushToStack();
-				State.Push(t1);
-				State.Push(t2);
-				State.Push(t3);
-				State.Call(3, 0);
+				int argN = 0;
+				if (typeof(T1).IsArray && t1 != null) {
+					Array asArray = (Array)(object)t1;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t1);
+					argN++;
+				}
+				if (typeof(T2).IsArray && t2 != null) {
+					Array asArray = (Array)(object)t2;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t2);
+					argN++;
+				}
+				if (typeof(T3).IsArray && t3 != null) {
+					Array asArray = (Array)(object)t3;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t3);
+					argN++;
+				}
+				State.Call(argN, 0);
 			} finally {
 				State.ExitLock();
 			}
@@ -161,15 +251,44 @@ namespace Luau.API.Types {
 				int returnCount = isTupleType ? ValueTupleAccessor.GetValueTupleSize(typeof(TReturn)) : 1;
 
 				PushToStack();
-				State.Push(t1);
-				State.Push(t2);
-				State.Push(t3);
-				State.Push(t4);
-				State.Call(4, returnCount);
+				int argN = 0;
+				if (typeof(T1).IsArray && t1 != null) {
+					Array asArray = (Array)(object)t1;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t1);
+					argN++;
+				}
+				if (typeof(T2).IsArray && t2 != null) {
+					Array asArray = (Array)(object)t2;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t2);
+					argN++;
+				}
+				if (typeof(T3).IsArray && t3 != null) {
+					Array asArray = (Array)(object)t3;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t3);
+					argN++;
+				}
+				if (typeof(T4).IsArray && t4 != null) {
+					Array asArray = (Array)(object)t4;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t4);
+					argN++;
+				}
+				State.Call(argN, returnCount);
 
 				TReturn? retval;
 				if (isTupleType) {
-					State.TryToManyObjects(-returnCount, out retval);
+					State.TryToManyObjectsTuple(-returnCount, out retval);
 				} else {
 					State.TryToObject(-1, out retval);
 				}
@@ -189,11 +308,40 @@ namespace Luau.API.Types {
 			State.EnterLock();
 			try {
 				PushToStack();
-				State.Push(t1);
-				State.Push(t2);
-				State.Push(t3);
-				State.Push(t4);
-				State.Call(4, 0);
+				int argN = 0;
+				if (typeof(T1).IsArray && t1 != null) {
+					Array asArray = (Array)(object)t1;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t1);
+					argN++;
+				}
+				if (typeof(T2).IsArray && t2 != null) {
+					Array asArray = (Array)(object)t2;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t2);
+					argN++;
+				}
+				if (typeof(T3).IsArray && t3 != null) {
+					Array asArray = (Array)(object)t3;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t3);
+					argN++;
+				}
+				if (typeof(T4).IsArray && t4 != null) {
+					Array asArray = (Array)(object)t4;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t4);
+					argN++;
+				}
+				State.Call(argN, 0);
 			} finally {
 				State.ExitLock();
 			}
@@ -212,16 +360,52 @@ namespace Luau.API.Types {
 				int returnCount = isTupleType ? ValueTupleAccessor.GetValueTupleSize(typeof(TReturn)) : 1;
 
 				PushToStack();
-				State.Push(t1);
-				State.Push(t2);
-				State.Push(t3);
-				State.Push(t4);
-				State.Push(t5);
-				State.Call(5, returnCount);
+				int argN = 0;
+				if (typeof(T1).IsArray && t1 != null) {
+					Array asArray = (Array)(object)t1;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t1);
+					argN++;
+				}
+				if (typeof(T2).IsArray && t2 != null) {
+					Array asArray = (Array)(object)t2;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t2);
+					argN++;
+				}
+				if (typeof(T3).IsArray && t3 != null) {
+					Array asArray = (Array)(object)t3;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t3);
+					argN++;
+				}
+				if (typeof(T4).IsArray && t4 != null) {
+					Array asArray = (Array)(object)t4;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t4);
+					argN++;
+				}
+				if (typeof(T5).IsArray && t5 != null) {
+					Array asArray = (Array)(object)t5;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t5);
+					argN++;
+				}
+				State.Call(argN, returnCount);
 
 				TReturn? retval;
 				if (isTupleType) {
-					State.TryToManyObjects(-returnCount, out retval);
+					State.TryToManyObjectsTuple(-returnCount, out retval);
 				} else {
 					State.TryToObject(-1, out retval);
 				}
@@ -241,12 +425,48 @@ namespace Luau.API.Types {
 			State.EnterLock();
 			try {
 				PushToStack();
-				State.Push(t1);
-				State.Push(t2);
-				State.Push(t3);
-				State.Push(t4);
-				State.Push(t5);
-				State.Call(5, 0);
+				int argN = 0;
+				if (typeof(T1).IsArray && t1 != null) {
+					Array asArray = (Array)(object)t1;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t1);
+					argN++;
+				}
+				if (typeof(T2).IsArray && t2 != null) {
+					Array asArray = (Array)(object)t2;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t2);
+					argN++;
+				}
+				if (typeof(T3).IsArray && t3 != null) {
+					Array asArray = (Array)(object)t3;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t3);
+					argN++;
+				}
+				if (typeof(T4).IsArray && t4 != null) {
+					Array asArray = (Array)(object)t4;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t4);
+					argN++;
+				}
+				if (typeof(T5).IsArray && t5 != null) {
+					Array asArray = (Array)(object)t5;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t5);
+					argN++;
+				}
+				State.Call(argN, 0);
 			} finally {
 				State.ExitLock();
 			}
@@ -265,17 +485,60 @@ namespace Luau.API.Types {
 				int returnCount = isTupleType ? ValueTupleAccessor.GetValueTupleSize(typeof(TReturn)) : 1;
 
 				PushToStack();
-				State.Push(t1);
-				State.Push(t2);
-				State.Push(t3);
-				State.Push(t4);
-				State.Push(t5);
-				State.Push(t6);
-				State.Call(6, returnCount);
+				int argN = 0;
+				if (typeof(T1).IsArray && t1 != null) {
+					Array asArray = (Array)(object)t1;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t1);
+					argN++;
+				}
+				if (typeof(T2).IsArray && t2 != null) {
+					Array asArray = (Array)(object)t2;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t2);
+					argN++;
+				}
+				if (typeof(T3).IsArray && t3 != null) {
+					Array asArray = (Array)(object)t3;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t3);
+					argN++;
+				}
+				if (typeof(T4).IsArray && t4 != null) {
+					Array asArray = (Array)(object)t4;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t4);
+					argN++;
+				}
+				if (typeof(T5).IsArray && t5 != null) {
+					Array asArray = (Array)(object)t5;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t5);
+					argN++;
+				}
+				if (typeof(T6).IsArray && t6 != null) {
+					Array asArray = (Array)(object)t6;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t6);
+					argN++;
+				}
+				State.Call(argN, returnCount);
 
 				TReturn? retval;
 				if (isTupleType) {
-					State.TryToManyObjects(-returnCount, out retval);
+					State.TryToManyObjectsTuple(-returnCount, out retval);
 				} else {
 					State.TryToObject(-1, out retval);
 				}
@@ -295,13 +558,56 @@ namespace Luau.API.Types {
 			State.EnterLock();
 			try {
 				PushToStack();
-				State.Push(t1);
-				State.Push(t2);
-				State.Push(t3);
-				State.Push(t4);
-				State.Push(t5);
-				State.Push(t6);
-				State.Call(6, 0);
+				int argN = 0;
+				if (typeof(T1).IsArray && t1 != null) {
+					Array asArray = (Array)(object)t1;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t1);
+					argN++;
+				}
+				if (typeof(T2).IsArray && t2 != null) {
+					Array asArray = (Array)(object)t2;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t2);
+					argN++;
+				}
+				if (typeof(T3).IsArray && t3 != null) {
+					Array asArray = (Array)(object)t3;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t3);
+					argN++;
+				}
+				if (typeof(T4).IsArray && t4 != null) {
+					Array asArray = (Array)(object)t4;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t4);
+					argN++;
+				}
+				if (typeof(T5).IsArray && t5 != null) {
+					Array asArray = (Array)(object)t5;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t5);
+					argN++;
+				}
+				if (typeof(T6).IsArray && t6 != null) {
+					Array asArray = (Array)(object)t6;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t6);
+					argN++;
+				}
+				State.Call(argN, 0);
 			} finally {
 				State.ExitLock();
 			}
@@ -320,18 +626,68 @@ namespace Luau.API.Types {
 				int returnCount = isTupleType ? ValueTupleAccessor.GetValueTupleSize(typeof(TReturn)) : 1;
 
 				PushToStack();
-				State.Push(t1);
-				State.Push(t2);
-				State.Push(t3);
-				State.Push(t4);
-				State.Push(t5);
-				State.Push(t6);
-				State.Push(t7);
-				State.Call(7, returnCount);
+				int argN = 0;
+				if (typeof(T1).IsArray && t1 != null) {
+					Array asArray = (Array)(object)t1;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t1);
+					argN++;
+				}
+				if (typeof(T2).IsArray && t2 != null) {
+					Array asArray = (Array)(object)t2;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t2);
+					argN++;
+				}
+				if (typeof(T3).IsArray && t3 != null) {
+					Array asArray = (Array)(object)t3;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t3);
+					argN++;
+				}
+				if (typeof(T4).IsArray && t4 != null) {
+					Array asArray = (Array)(object)t4;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t4);
+					argN++;
+				}
+				if (typeof(T5).IsArray && t5 != null) {
+					Array asArray = (Array)(object)t5;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t5);
+					argN++;
+				}
+				if (typeof(T6).IsArray && t6 != null) {
+					Array asArray = (Array)(object)t6;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t6);
+					argN++;
+				}
+				if (typeof(T7).IsArray && t7 != null) {
+					Array asArray = (Array)(object)t7;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t7);
+					argN++;
+				}
+				State.Call(argN, returnCount);
 
 				TReturn? retval;
 				if (isTupleType) {
-					State.TryToManyObjects(-returnCount, out retval);
+					State.TryToManyObjectsTuple(-returnCount, out retval);
 				} else {
 					State.TryToObject(-1, out retval);
 				}
@@ -351,14 +707,64 @@ namespace Luau.API.Types {
 			State.EnterLock();
 			try {
 				PushToStack();
-				State.Push(t1);
-				State.Push(t2);
-				State.Push(t3);
-				State.Push(t4);
-				State.Push(t5);
-				State.Push(t6);
-				State.Push(t7);
-				State.Call(7, 0);
+				int argN = 0;
+				if (typeof(T1).IsArray && t1 != null) {
+					Array asArray = (Array)(object)t1;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t1);
+					argN++;
+				}
+				if (typeof(T2).IsArray && t2 != null) {
+					Array asArray = (Array)(object)t2;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t2);
+					argN++;
+				}
+				if (typeof(T3).IsArray && t3 != null) {
+					Array asArray = (Array)(object)t3;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t3);
+					argN++;
+				}
+				if (typeof(T4).IsArray && t4 != null) {
+					Array asArray = (Array)(object)t4;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t4);
+					argN++;
+				}
+				if (typeof(T5).IsArray && t5 != null) {
+					Array asArray = (Array)(object)t5;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t5);
+					argN++;
+				}
+				if (typeof(T6).IsArray && t6 != null) {
+					Array asArray = (Array)(object)t6;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t6);
+					argN++;
+				}
+				if (typeof(T7).IsArray && t7 != null) {
+					Array asArray = (Array)(object)t7;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t7);
+					argN++;
+				}
+				State.Call(argN, 0);
 			} finally {
 				State.ExitLock();
 			}
@@ -377,19 +783,76 @@ namespace Luau.API.Types {
 				int returnCount = isTupleType ? ValueTupleAccessor.GetValueTupleSize(typeof(TReturn)) : 1;
 
 				PushToStack();
-				State.Push(t1);
-				State.Push(t2);
-				State.Push(t3);
-				State.Push(t4);
-				State.Push(t5);
-				State.Push(t6);
-				State.Push(t7);
-				State.Push(t8);
-				State.Call(8, returnCount);
+				int argN = 0;
+				if (typeof(T1).IsArray && t1 != null) {
+					Array asArray = (Array)(object)t1;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t1);
+					argN++;
+				}
+				if (typeof(T2).IsArray && t2 != null) {
+					Array asArray = (Array)(object)t2;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t2);
+					argN++;
+				}
+				if (typeof(T3).IsArray && t3 != null) {
+					Array asArray = (Array)(object)t3;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t3);
+					argN++;
+				}
+				if (typeof(T4).IsArray && t4 != null) {
+					Array asArray = (Array)(object)t4;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t4);
+					argN++;
+				}
+				if (typeof(T5).IsArray && t5 != null) {
+					Array asArray = (Array)(object)t5;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t5);
+					argN++;
+				}
+				if (typeof(T6).IsArray && t6 != null) {
+					Array asArray = (Array)(object)t6;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t6);
+					argN++;
+				}
+				if (typeof(T7).IsArray && t7 != null) {
+					Array asArray = (Array)(object)t7;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t7);
+					argN++;
+				}
+				if (typeof(T8).IsArray && t8 != null) {
+					Array asArray = (Array)(object)t8;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t8);
+					argN++;
+				}
+				State.Call(argN, returnCount);
 
 				TReturn? retval;
 				if (isTupleType) {
-					State.TryToManyObjects(-returnCount, out retval);
+					State.TryToManyObjectsTuple(-returnCount, out retval);
 				} else {
 					State.TryToObject(-1, out retval);
 				}
@@ -409,15 +872,72 @@ namespace Luau.API.Types {
 			State.EnterLock();
 			try {
 				PushToStack();
-				State.Push(t1);
-				State.Push(t2);
-				State.Push(t3);
-				State.Push(t4);
-				State.Push(t5);
-				State.Push(t6);
-				State.Push(t7);
-				State.Push(t8);
-				State.Call(8, 0);
+				int argN = 0;
+				if (typeof(T1).IsArray && t1 != null) {
+					Array asArray = (Array)(object)t1;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t1);
+					argN++;
+				}
+				if (typeof(T2).IsArray && t2 != null) {
+					Array asArray = (Array)(object)t2;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t2);
+					argN++;
+				}
+				if (typeof(T3).IsArray && t3 != null) {
+					Array asArray = (Array)(object)t3;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t3);
+					argN++;
+				}
+				if (typeof(T4).IsArray && t4 != null) {
+					Array asArray = (Array)(object)t4;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t4);
+					argN++;
+				}
+				if (typeof(T5).IsArray && t5 != null) {
+					Array asArray = (Array)(object)t5;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t5);
+					argN++;
+				}
+				if (typeof(T6).IsArray && t6 != null) {
+					Array asArray = (Array)(object)t6;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t6);
+					argN++;
+				}
+				if (typeof(T7).IsArray && t7 != null) {
+					Array asArray = (Array)(object)t7;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t7);
+					argN++;
+				}
+				if (typeof(T8).IsArray && t8 != null) {
+					Array asArray = (Array)(object)t8;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t8);
+					argN++;
+				}
+				State.Call(argN, 0);
 			} finally {
 				State.ExitLock();
 			}
@@ -436,20 +956,84 @@ namespace Luau.API.Types {
 				int returnCount = isTupleType ? ValueTupleAccessor.GetValueTupleSize(typeof(TReturn)) : 1;
 
 				PushToStack();
-				State.Push(t1);
-				State.Push(t2);
-				State.Push(t3);
-				State.Push(t4);
-				State.Push(t5);
-				State.Push(t6);
-				State.Push(t7);
-				State.Push(t8);
-				State.Push(t9);
-				State.Call(9, returnCount);
+				int argN = 0;
+				if (typeof(T1).IsArray && t1 != null) {
+					Array asArray = (Array)(object)t1;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t1);
+					argN++;
+				}
+				if (typeof(T2).IsArray && t2 != null) {
+					Array asArray = (Array)(object)t2;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t2);
+					argN++;
+				}
+				if (typeof(T3).IsArray && t3 != null) {
+					Array asArray = (Array)(object)t3;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t3);
+					argN++;
+				}
+				if (typeof(T4).IsArray && t4 != null) {
+					Array asArray = (Array)(object)t4;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t4);
+					argN++;
+				}
+				if (typeof(T5).IsArray && t5 != null) {
+					Array asArray = (Array)(object)t5;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t5);
+					argN++;
+				}
+				if (typeof(T6).IsArray && t6 != null) {
+					Array asArray = (Array)(object)t6;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t6);
+					argN++;
+				}
+				if (typeof(T7).IsArray && t7 != null) {
+					Array asArray = (Array)(object)t7;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t7);
+					argN++;
+				}
+				if (typeof(T8).IsArray && t8 != null) {
+					Array asArray = (Array)(object)t8;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t8);
+					argN++;
+				}
+				if (typeof(T9).IsArray && t9 != null) {
+					Array asArray = (Array)(object)t9;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t9);
+					argN++;
+				}
+				State.Call(argN, returnCount);
 
 				TReturn? retval;
 				if (isTupleType) {
-					State.TryToManyObjects(-returnCount, out retval);
+					State.TryToManyObjectsTuple(-returnCount, out retval);
 				} else {
 					State.TryToObject(-1, out retval);
 				}
@@ -469,16 +1053,80 @@ namespace Luau.API.Types {
 			State.EnterLock();
 			try {
 				PushToStack();
-				State.Push(t1);
-				State.Push(t2);
-				State.Push(t3);
-				State.Push(t4);
-				State.Push(t5);
-				State.Push(t6);
-				State.Push(t7);
-				State.Push(t8);
-				State.Push(t9);
-				State.Call(9, 0);
+				int argN = 0;
+				if (typeof(T1).IsArray && t1 != null) {
+					Array asArray = (Array)(object)t1;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t1);
+					argN++;
+				}
+				if (typeof(T2).IsArray && t2 != null) {
+					Array asArray = (Array)(object)t2;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t2);
+					argN++;
+				}
+				if (typeof(T3).IsArray && t3 != null) {
+					Array asArray = (Array)(object)t3;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t3);
+					argN++;
+				}
+				if (typeof(T4).IsArray && t4 != null) {
+					Array asArray = (Array)(object)t4;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t4);
+					argN++;
+				}
+				if (typeof(T5).IsArray && t5 != null) {
+					Array asArray = (Array)(object)t5;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t5);
+					argN++;
+				}
+				if (typeof(T6).IsArray && t6 != null) {
+					Array asArray = (Array)(object)t6;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t6);
+					argN++;
+				}
+				if (typeof(T7).IsArray && t7 != null) {
+					Array asArray = (Array)(object)t7;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t7);
+					argN++;
+				}
+				if (typeof(T8).IsArray && t8 != null) {
+					Array asArray = (Array)(object)t8;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t8);
+					argN++;
+				}
+				if (typeof(T9).IsArray && t9 != null) {
+					Array asArray = (Array)(object)t9;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t9);
+					argN++;
+				}
+				State.Call(argN, 0);
 			} finally {
 				State.ExitLock();
 			}
@@ -497,21 +1145,92 @@ namespace Luau.API.Types {
 				int returnCount = isTupleType ? ValueTupleAccessor.GetValueTupleSize(typeof(TReturn)) : 1;
 
 				PushToStack();
-				State.Push(t1);
-				State.Push(t2);
-				State.Push(t3);
-				State.Push(t4);
-				State.Push(t5);
-				State.Push(t6);
-				State.Push(t7);
-				State.Push(t8);
-				State.Push(t9);
-				State.Push(t10);
-				State.Call(10, returnCount);
+				int argN = 0;
+				if (typeof(T1).IsArray && t1 != null) {
+					Array asArray = (Array)(object)t1;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t1);
+					argN++;
+				}
+				if (typeof(T2).IsArray && t2 != null) {
+					Array asArray = (Array)(object)t2;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t2);
+					argN++;
+				}
+				if (typeof(T3).IsArray && t3 != null) {
+					Array asArray = (Array)(object)t3;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t3);
+					argN++;
+				}
+				if (typeof(T4).IsArray && t4 != null) {
+					Array asArray = (Array)(object)t4;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t4);
+					argN++;
+				}
+				if (typeof(T5).IsArray && t5 != null) {
+					Array asArray = (Array)(object)t5;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t5);
+					argN++;
+				}
+				if (typeof(T6).IsArray && t6 != null) {
+					Array asArray = (Array)(object)t6;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t6);
+					argN++;
+				}
+				if (typeof(T7).IsArray && t7 != null) {
+					Array asArray = (Array)(object)t7;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t7);
+					argN++;
+				}
+				if (typeof(T8).IsArray && t8 != null) {
+					Array asArray = (Array)(object)t8;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t8);
+					argN++;
+				}
+				if (typeof(T9).IsArray && t9 != null) {
+					Array asArray = (Array)(object)t9;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t9);
+					argN++;
+				}
+				if (typeof(T10).IsArray && t10 != null) {
+					Array asArray = (Array)(object)t10;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t10);
+					argN++;
+				}
+				State.Call(argN, returnCount);
 
 				TReturn? retval;
 				if (isTupleType) {
-					State.TryToManyObjects(-returnCount, out retval);
+					State.TryToManyObjectsTuple(-returnCount, out retval);
 				} else {
 					State.TryToObject(-1, out retval);
 				}
@@ -531,17 +1250,88 @@ namespace Luau.API.Types {
 			State.EnterLock();
 			try {
 				PushToStack();
-				State.Push(t1);
-				State.Push(t2);
-				State.Push(t3);
-				State.Push(t4);
-				State.Push(t5);
-				State.Push(t6);
-				State.Push(t7);
-				State.Push(t8);
-				State.Push(t9);
-				State.Push(t10);
-				State.Call(10, 0);
+				int argN = 0;
+				if (typeof(T1).IsArray && t1 != null) {
+					Array asArray = (Array)(object)t1;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t1);
+					argN++;
+				}
+				if (typeof(T2).IsArray && t2 != null) {
+					Array asArray = (Array)(object)t2;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t2);
+					argN++;
+				}
+				if (typeof(T3).IsArray && t3 != null) {
+					Array asArray = (Array)(object)t3;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t3);
+					argN++;
+				}
+				if (typeof(T4).IsArray && t4 != null) {
+					Array asArray = (Array)(object)t4;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t4);
+					argN++;
+				}
+				if (typeof(T5).IsArray && t5 != null) {
+					Array asArray = (Array)(object)t5;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t5);
+					argN++;
+				}
+				if (typeof(T6).IsArray && t6 != null) {
+					Array asArray = (Array)(object)t6;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t6);
+					argN++;
+				}
+				if (typeof(T7).IsArray && t7 != null) {
+					Array asArray = (Array)(object)t7;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t7);
+					argN++;
+				}
+				if (typeof(T8).IsArray && t8 != null) {
+					Array asArray = (Array)(object)t8;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t8);
+					argN++;
+				}
+				if (typeof(T9).IsArray && t9 != null) {
+					Array asArray = (Array)(object)t9;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t9);
+					argN++;
+				}
+				if (typeof(T10).IsArray && t10 != null) {
+					Array asArray = (Array)(object)t10;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t10);
+					argN++;
+				}
+				State.Call(argN, 0);
 			} finally {
 				State.ExitLock();
 			}
@@ -560,22 +1350,100 @@ namespace Luau.API.Types {
 				int returnCount = isTupleType ? ValueTupleAccessor.GetValueTupleSize(typeof(TReturn)) : 1;
 
 				PushToStack();
-				State.Push(t1);
-				State.Push(t2);
-				State.Push(t3);
-				State.Push(t4);
-				State.Push(t5);
-				State.Push(t6);
-				State.Push(t7);
-				State.Push(t8);
-				State.Push(t9);
-				State.Push(t10);
-				State.Push(t11);
-				State.Call(11, returnCount);
+				int argN = 0;
+				if (typeof(T1).IsArray && t1 != null) {
+					Array asArray = (Array)(object)t1;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t1);
+					argN++;
+				}
+				if (typeof(T2).IsArray && t2 != null) {
+					Array asArray = (Array)(object)t2;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t2);
+					argN++;
+				}
+				if (typeof(T3).IsArray && t3 != null) {
+					Array asArray = (Array)(object)t3;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t3);
+					argN++;
+				}
+				if (typeof(T4).IsArray && t4 != null) {
+					Array asArray = (Array)(object)t4;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t4);
+					argN++;
+				}
+				if (typeof(T5).IsArray && t5 != null) {
+					Array asArray = (Array)(object)t5;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t5);
+					argN++;
+				}
+				if (typeof(T6).IsArray && t6 != null) {
+					Array asArray = (Array)(object)t6;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t6);
+					argN++;
+				}
+				if (typeof(T7).IsArray && t7 != null) {
+					Array asArray = (Array)(object)t7;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t7);
+					argN++;
+				}
+				if (typeof(T8).IsArray && t8 != null) {
+					Array asArray = (Array)(object)t8;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t8);
+					argN++;
+				}
+				if (typeof(T9).IsArray && t9 != null) {
+					Array asArray = (Array)(object)t9;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t9);
+					argN++;
+				}
+				if (typeof(T10).IsArray && t10 != null) {
+					Array asArray = (Array)(object)t10;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t10);
+					argN++;
+				}
+				if (typeof(T11).IsArray && t11 != null) {
+					Array asArray = (Array)(object)t11;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t11);
+					argN++;
+				}
+				State.Call(argN, returnCount);
 
 				TReturn? retval;
 				if (isTupleType) {
-					State.TryToManyObjects(-returnCount, out retval);
+					State.TryToManyObjectsTuple(-returnCount, out retval);
 				} else {
 					State.TryToObject(-1, out retval);
 				}
@@ -595,18 +1463,96 @@ namespace Luau.API.Types {
 			State.EnterLock();
 			try {
 				PushToStack();
-				State.Push(t1);
-				State.Push(t2);
-				State.Push(t3);
-				State.Push(t4);
-				State.Push(t5);
-				State.Push(t6);
-				State.Push(t7);
-				State.Push(t8);
-				State.Push(t9);
-				State.Push(t10);
-				State.Push(t11);
-				State.Call(11, 0);
+				int argN = 0;
+				if (typeof(T1).IsArray && t1 != null) {
+					Array asArray = (Array)(object)t1;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t1);
+					argN++;
+				}
+				if (typeof(T2).IsArray && t2 != null) {
+					Array asArray = (Array)(object)t2;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t2);
+					argN++;
+				}
+				if (typeof(T3).IsArray && t3 != null) {
+					Array asArray = (Array)(object)t3;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t3);
+					argN++;
+				}
+				if (typeof(T4).IsArray && t4 != null) {
+					Array asArray = (Array)(object)t4;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t4);
+					argN++;
+				}
+				if (typeof(T5).IsArray && t5 != null) {
+					Array asArray = (Array)(object)t5;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t5);
+					argN++;
+				}
+				if (typeof(T6).IsArray && t6 != null) {
+					Array asArray = (Array)(object)t6;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t6);
+					argN++;
+				}
+				if (typeof(T7).IsArray && t7 != null) {
+					Array asArray = (Array)(object)t7;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t7);
+					argN++;
+				}
+				if (typeof(T8).IsArray && t8 != null) {
+					Array asArray = (Array)(object)t8;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t8);
+					argN++;
+				}
+				if (typeof(T9).IsArray && t9 != null) {
+					Array asArray = (Array)(object)t9;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t9);
+					argN++;
+				}
+				if (typeof(T10).IsArray && t10 != null) {
+					Array asArray = (Array)(object)t10;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t10);
+					argN++;
+				}
+				if (typeof(T11).IsArray && t11 != null) {
+					Array asArray = (Array)(object)t11;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t11);
+					argN++;
+				}
+				State.Call(argN, 0);
 			} finally {
 				State.ExitLock();
 			}
@@ -625,23 +1571,108 @@ namespace Luau.API.Types {
 				int returnCount = isTupleType ? ValueTupleAccessor.GetValueTupleSize(typeof(TReturn)) : 1;
 
 				PushToStack();
-				State.Push(t1);
-				State.Push(t2);
-				State.Push(t3);
-				State.Push(t4);
-				State.Push(t5);
-				State.Push(t6);
-				State.Push(t7);
-				State.Push(t8);
-				State.Push(t9);
-				State.Push(t10);
-				State.Push(t11);
-				State.Push(t12);
-				State.Call(12, returnCount);
+				int argN = 0;
+				if (typeof(T1).IsArray && t1 != null) {
+					Array asArray = (Array)(object)t1;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t1);
+					argN++;
+				}
+				if (typeof(T2).IsArray && t2 != null) {
+					Array asArray = (Array)(object)t2;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t2);
+					argN++;
+				}
+				if (typeof(T3).IsArray && t3 != null) {
+					Array asArray = (Array)(object)t3;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t3);
+					argN++;
+				}
+				if (typeof(T4).IsArray && t4 != null) {
+					Array asArray = (Array)(object)t4;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t4);
+					argN++;
+				}
+				if (typeof(T5).IsArray && t5 != null) {
+					Array asArray = (Array)(object)t5;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t5);
+					argN++;
+				}
+				if (typeof(T6).IsArray && t6 != null) {
+					Array asArray = (Array)(object)t6;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t6);
+					argN++;
+				}
+				if (typeof(T7).IsArray && t7 != null) {
+					Array asArray = (Array)(object)t7;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t7);
+					argN++;
+				}
+				if (typeof(T8).IsArray && t8 != null) {
+					Array asArray = (Array)(object)t8;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t8);
+					argN++;
+				}
+				if (typeof(T9).IsArray && t9 != null) {
+					Array asArray = (Array)(object)t9;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t9);
+					argN++;
+				}
+				if (typeof(T10).IsArray && t10 != null) {
+					Array asArray = (Array)(object)t10;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t10);
+					argN++;
+				}
+				if (typeof(T11).IsArray && t11 != null) {
+					Array asArray = (Array)(object)t11;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t11);
+					argN++;
+				}
+				if (typeof(T12).IsArray && t12 != null) {
+					Array asArray = (Array)(object)t12;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t12);
+					argN++;
+				}
+				State.Call(argN, returnCount);
 
 				TReturn? retval;
 				if (isTupleType) {
-					State.TryToManyObjects(-returnCount, out retval);
+					State.TryToManyObjectsTuple(-returnCount, out retval);
 				} else {
 					State.TryToObject(-1, out retval);
 				}
@@ -661,19 +1692,104 @@ namespace Luau.API.Types {
 			State.EnterLock();
 			try {
 				PushToStack();
-				State.Push(t1);
-				State.Push(t2);
-				State.Push(t3);
-				State.Push(t4);
-				State.Push(t5);
-				State.Push(t6);
-				State.Push(t7);
-				State.Push(t8);
-				State.Push(t9);
-				State.Push(t10);
-				State.Push(t11);
-				State.Push(t12);
-				State.Call(12, 0);
+				int argN = 0;
+				if (typeof(T1).IsArray && t1 != null) {
+					Array asArray = (Array)(object)t1;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t1);
+					argN++;
+				}
+				if (typeof(T2).IsArray && t2 != null) {
+					Array asArray = (Array)(object)t2;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t2);
+					argN++;
+				}
+				if (typeof(T3).IsArray && t3 != null) {
+					Array asArray = (Array)(object)t3;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t3);
+					argN++;
+				}
+				if (typeof(T4).IsArray && t4 != null) {
+					Array asArray = (Array)(object)t4;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t4);
+					argN++;
+				}
+				if (typeof(T5).IsArray && t5 != null) {
+					Array asArray = (Array)(object)t5;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t5);
+					argN++;
+				}
+				if (typeof(T6).IsArray && t6 != null) {
+					Array asArray = (Array)(object)t6;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t6);
+					argN++;
+				}
+				if (typeof(T7).IsArray && t7 != null) {
+					Array asArray = (Array)(object)t7;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t7);
+					argN++;
+				}
+				if (typeof(T8).IsArray && t8 != null) {
+					Array asArray = (Array)(object)t8;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t8);
+					argN++;
+				}
+				if (typeof(T9).IsArray && t9 != null) {
+					Array asArray = (Array)(object)t9;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t9);
+					argN++;
+				}
+				if (typeof(T10).IsArray && t10 != null) {
+					Array asArray = (Array)(object)t10;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t10);
+					argN++;
+				}
+				if (typeof(T11).IsArray && t11 != null) {
+					Array asArray = (Array)(object)t11;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t11);
+					argN++;
+				}
+				if (typeof(T12).IsArray && t12 != null) {
+					Array asArray = (Array)(object)t12;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t12);
+					argN++;
+				}
+				State.Call(argN, 0);
 			} finally {
 				State.ExitLock();
 			}
@@ -692,24 +1808,116 @@ namespace Luau.API.Types {
 				int returnCount = isTupleType ? ValueTupleAccessor.GetValueTupleSize(typeof(TReturn)) : 1;
 
 				PushToStack();
-				State.Push(t1);
-				State.Push(t2);
-				State.Push(t3);
-				State.Push(t4);
-				State.Push(t5);
-				State.Push(t6);
-				State.Push(t7);
-				State.Push(t8);
-				State.Push(t9);
-				State.Push(t10);
-				State.Push(t11);
-				State.Push(t12);
-				State.Push(t13);
-				State.Call(13, returnCount);
+				int argN = 0;
+				if (typeof(T1).IsArray && t1 != null) {
+					Array asArray = (Array)(object)t1;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t1);
+					argN++;
+				}
+				if (typeof(T2).IsArray && t2 != null) {
+					Array asArray = (Array)(object)t2;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t2);
+					argN++;
+				}
+				if (typeof(T3).IsArray && t3 != null) {
+					Array asArray = (Array)(object)t3;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t3);
+					argN++;
+				}
+				if (typeof(T4).IsArray && t4 != null) {
+					Array asArray = (Array)(object)t4;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t4);
+					argN++;
+				}
+				if (typeof(T5).IsArray && t5 != null) {
+					Array asArray = (Array)(object)t5;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t5);
+					argN++;
+				}
+				if (typeof(T6).IsArray && t6 != null) {
+					Array asArray = (Array)(object)t6;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t6);
+					argN++;
+				}
+				if (typeof(T7).IsArray && t7 != null) {
+					Array asArray = (Array)(object)t7;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t7);
+					argN++;
+				}
+				if (typeof(T8).IsArray && t8 != null) {
+					Array asArray = (Array)(object)t8;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t8);
+					argN++;
+				}
+				if (typeof(T9).IsArray && t9 != null) {
+					Array asArray = (Array)(object)t9;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t9);
+					argN++;
+				}
+				if (typeof(T10).IsArray && t10 != null) {
+					Array asArray = (Array)(object)t10;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t10);
+					argN++;
+				}
+				if (typeof(T11).IsArray && t11 != null) {
+					Array asArray = (Array)(object)t11;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t11);
+					argN++;
+				}
+				if (typeof(T12).IsArray && t12 != null) {
+					Array asArray = (Array)(object)t12;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t12);
+					argN++;
+				}
+				if (typeof(T13).IsArray && t13 != null) {
+					Array asArray = (Array)(object)t13;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t13);
+					argN++;
+				}
+				State.Call(argN, returnCount);
 
 				TReturn? retval;
 				if (isTupleType) {
-					State.TryToManyObjects(-returnCount, out retval);
+					State.TryToManyObjectsTuple(-returnCount, out retval);
 				} else {
 					State.TryToObject(-1, out retval);
 				}
@@ -729,20 +1937,112 @@ namespace Luau.API.Types {
 			State.EnterLock();
 			try {
 				PushToStack();
-				State.Push(t1);
-				State.Push(t2);
-				State.Push(t3);
-				State.Push(t4);
-				State.Push(t5);
-				State.Push(t6);
-				State.Push(t7);
-				State.Push(t8);
-				State.Push(t9);
-				State.Push(t10);
-				State.Push(t11);
-				State.Push(t12);
-				State.Push(t13);
-				State.Call(13, 0);
+				int argN = 0;
+				if (typeof(T1).IsArray && t1 != null) {
+					Array asArray = (Array)(object)t1;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t1);
+					argN++;
+				}
+				if (typeof(T2).IsArray && t2 != null) {
+					Array asArray = (Array)(object)t2;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t2);
+					argN++;
+				}
+				if (typeof(T3).IsArray && t3 != null) {
+					Array asArray = (Array)(object)t3;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t3);
+					argN++;
+				}
+				if (typeof(T4).IsArray && t4 != null) {
+					Array asArray = (Array)(object)t4;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t4);
+					argN++;
+				}
+				if (typeof(T5).IsArray && t5 != null) {
+					Array asArray = (Array)(object)t5;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t5);
+					argN++;
+				}
+				if (typeof(T6).IsArray && t6 != null) {
+					Array asArray = (Array)(object)t6;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t6);
+					argN++;
+				}
+				if (typeof(T7).IsArray && t7 != null) {
+					Array asArray = (Array)(object)t7;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t7);
+					argN++;
+				}
+				if (typeof(T8).IsArray && t8 != null) {
+					Array asArray = (Array)(object)t8;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t8);
+					argN++;
+				}
+				if (typeof(T9).IsArray && t9 != null) {
+					Array asArray = (Array)(object)t9;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t9);
+					argN++;
+				}
+				if (typeof(T10).IsArray && t10 != null) {
+					Array asArray = (Array)(object)t10;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t10);
+					argN++;
+				}
+				if (typeof(T11).IsArray && t11 != null) {
+					Array asArray = (Array)(object)t11;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t11);
+					argN++;
+				}
+				if (typeof(T12).IsArray && t12 != null) {
+					Array asArray = (Array)(object)t12;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t12);
+					argN++;
+				}
+				if (typeof(T13).IsArray && t13 != null) {
+					Array asArray = (Array)(object)t13;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t13);
+					argN++;
+				}
+				State.Call(argN, 0);
 			} finally {
 				State.ExitLock();
 			}
@@ -761,25 +2061,124 @@ namespace Luau.API.Types {
 				int returnCount = isTupleType ? ValueTupleAccessor.GetValueTupleSize(typeof(TReturn)) : 1;
 
 				PushToStack();
-				State.Push(t1);
-				State.Push(t2);
-				State.Push(t3);
-				State.Push(t4);
-				State.Push(t5);
-				State.Push(t6);
-				State.Push(t7);
-				State.Push(t8);
-				State.Push(t9);
-				State.Push(t10);
-				State.Push(t11);
-				State.Push(t12);
-				State.Push(t13);
-				State.Push(t14);
-				State.Call(14, returnCount);
+				int argN = 0;
+				if (typeof(T1).IsArray && t1 != null) {
+					Array asArray = (Array)(object)t1;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t1);
+					argN++;
+				}
+				if (typeof(T2).IsArray && t2 != null) {
+					Array asArray = (Array)(object)t2;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t2);
+					argN++;
+				}
+				if (typeof(T3).IsArray && t3 != null) {
+					Array asArray = (Array)(object)t3;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t3);
+					argN++;
+				}
+				if (typeof(T4).IsArray && t4 != null) {
+					Array asArray = (Array)(object)t4;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t4);
+					argN++;
+				}
+				if (typeof(T5).IsArray && t5 != null) {
+					Array asArray = (Array)(object)t5;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t5);
+					argN++;
+				}
+				if (typeof(T6).IsArray && t6 != null) {
+					Array asArray = (Array)(object)t6;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t6);
+					argN++;
+				}
+				if (typeof(T7).IsArray && t7 != null) {
+					Array asArray = (Array)(object)t7;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t7);
+					argN++;
+				}
+				if (typeof(T8).IsArray && t8 != null) {
+					Array asArray = (Array)(object)t8;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t8);
+					argN++;
+				}
+				if (typeof(T9).IsArray && t9 != null) {
+					Array asArray = (Array)(object)t9;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t9);
+					argN++;
+				}
+				if (typeof(T10).IsArray && t10 != null) {
+					Array asArray = (Array)(object)t10;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t10);
+					argN++;
+				}
+				if (typeof(T11).IsArray && t11 != null) {
+					Array asArray = (Array)(object)t11;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t11);
+					argN++;
+				}
+				if (typeof(T12).IsArray && t12 != null) {
+					Array asArray = (Array)(object)t12;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t12);
+					argN++;
+				}
+				if (typeof(T13).IsArray && t13 != null) {
+					Array asArray = (Array)(object)t13;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t13);
+					argN++;
+				}
+				if (typeof(T14).IsArray && t14 != null) {
+					Array asArray = (Array)(object)t14;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t14);
+					argN++;
+				}
+				State.Call(argN, returnCount);
 
 				TReturn? retval;
 				if (isTupleType) {
-					State.TryToManyObjects(-returnCount, out retval);
+					State.TryToManyObjectsTuple(-returnCount, out retval);
 				} else {
 					State.TryToObject(-1, out retval);
 				}
@@ -799,21 +2198,120 @@ namespace Luau.API.Types {
 			State.EnterLock();
 			try {
 				PushToStack();
-				State.Push(t1);
-				State.Push(t2);
-				State.Push(t3);
-				State.Push(t4);
-				State.Push(t5);
-				State.Push(t6);
-				State.Push(t7);
-				State.Push(t8);
-				State.Push(t9);
-				State.Push(t10);
-				State.Push(t11);
-				State.Push(t12);
-				State.Push(t13);
-				State.Push(t14);
-				State.Call(14, 0);
+				int argN = 0;
+				if (typeof(T1).IsArray && t1 != null) {
+					Array asArray = (Array)(object)t1;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t1);
+					argN++;
+				}
+				if (typeof(T2).IsArray && t2 != null) {
+					Array asArray = (Array)(object)t2;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t2);
+					argN++;
+				}
+				if (typeof(T3).IsArray && t3 != null) {
+					Array asArray = (Array)(object)t3;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t3);
+					argN++;
+				}
+				if (typeof(T4).IsArray && t4 != null) {
+					Array asArray = (Array)(object)t4;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t4);
+					argN++;
+				}
+				if (typeof(T5).IsArray && t5 != null) {
+					Array asArray = (Array)(object)t5;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t5);
+					argN++;
+				}
+				if (typeof(T6).IsArray && t6 != null) {
+					Array asArray = (Array)(object)t6;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t6);
+					argN++;
+				}
+				if (typeof(T7).IsArray && t7 != null) {
+					Array asArray = (Array)(object)t7;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t7);
+					argN++;
+				}
+				if (typeof(T8).IsArray && t8 != null) {
+					Array asArray = (Array)(object)t8;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t8);
+					argN++;
+				}
+				if (typeof(T9).IsArray && t9 != null) {
+					Array asArray = (Array)(object)t9;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t9);
+					argN++;
+				}
+				if (typeof(T10).IsArray && t10 != null) {
+					Array asArray = (Array)(object)t10;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t10);
+					argN++;
+				}
+				if (typeof(T11).IsArray && t11 != null) {
+					Array asArray = (Array)(object)t11;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t11);
+					argN++;
+				}
+				if (typeof(T12).IsArray && t12 != null) {
+					Array asArray = (Array)(object)t12;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t12);
+					argN++;
+				}
+				if (typeof(T13).IsArray && t13 != null) {
+					Array asArray = (Array)(object)t13;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t13);
+					argN++;
+				}
+				if (typeof(T14).IsArray && t14 != null) {
+					Array asArray = (Array)(object)t14;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t14);
+					argN++;
+				}
+				State.Call(argN, 0);
 			} finally {
 				State.ExitLock();
 			}
@@ -832,26 +2330,132 @@ namespace Luau.API.Types {
 				int returnCount = isTupleType ? ValueTupleAccessor.GetValueTupleSize(typeof(TReturn)) : 1;
 
 				PushToStack();
-				State.Push(t1);
-				State.Push(t2);
-				State.Push(t3);
-				State.Push(t4);
-				State.Push(t5);
-				State.Push(t6);
-				State.Push(t7);
-				State.Push(t8);
-				State.Push(t9);
-				State.Push(t10);
-				State.Push(t11);
-				State.Push(t12);
-				State.Push(t13);
-				State.Push(t14);
-				State.Push(t15);
-				State.Call(15, returnCount);
+				int argN = 0;
+				if (typeof(T1).IsArray && t1 != null) {
+					Array asArray = (Array)(object)t1;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t1);
+					argN++;
+				}
+				if (typeof(T2).IsArray && t2 != null) {
+					Array asArray = (Array)(object)t2;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t2);
+					argN++;
+				}
+				if (typeof(T3).IsArray && t3 != null) {
+					Array asArray = (Array)(object)t3;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t3);
+					argN++;
+				}
+				if (typeof(T4).IsArray && t4 != null) {
+					Array asArray = (Array)(object)t4;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t4);
+					argN++;
+				}
+				if (typeof(T5).IsArray && t5 != null) {
+					Array asArray = (Array)(object)t5;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t5);
+					argN++;
+				}
+				if (typeof(T6).IsArray && t6 != null) {
+					Array asArray = (Array)(object)t6;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t6);
+					argN++;
+				}
+				if (typeof(T7).IsArray && t7 != null) {
+					Array asArray = (Array)(object)t7;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t7);
+					argN++;
+				}
+				if (typeof(T8).IsArray && t8 != null) {
+					Array asArray = (Array)(object)t8;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t8);
+					argN++;
+				}
+				if (typeof(T9).IsArray && t9 != null) {
+					Array asArray = (Array)(object)t9;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t9);
+					argN++;
+				}
+				if (typeof(T10).IsArray && t10 != null) {
+					Array asArray = (Array)(object)t10;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t10);
+					argN++;
+				}
+				if (typeof(T11).IsArray && t11 != null) {
+					Array asArray = (Array)(object)t11;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t11);
+					argN++;
+				}
+				if (typeof(T12).IsArray && t12 != null) {
+					Array asArray = (Array)(object)t12;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t12);
+					argN++;
+				}
+				if (typeof(T13).IsArray && t13 != null) {
+					Array asArray = (Array)(object)t13;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t13);
+					argN++;
+				}
+				if (typeof(T14).IsArray && t14 != null) {
+					Array asArray = (Array)(object)t14;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t14);
+					argN++;
+				}
+				if (typeof(T15).IsArray && t15 != null) {
+					Array asArray = (Array)(object)t15;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t15);
+					argN++;
+				}
+				State.Call(argN, returnCount);
 
 				TReturn? retval;
 				if (isTupleType) {
-					State.TryToManyObjects(-returnCount, out retval);
+					State.TryToManyObjectsTuple(-returnCount, out retval);
 				} else {
 					State.TryToObject(-1, out retval);
 				}
@@ -871,22 +2475,128 @@ namespace Luau.API.Types {
 			State.EnterLock();
 			try {
 				PushToStack();
-				State.Push(t1);
-				State.Push(t2);
-				State.Push(t3);
-				State.Push(t4);
-				State.Push(t5);
-				State.Push(t6);
-				State.Push(t7);
-				State.Push(t8);
-				State.Push(t9);
-				State.Push(t10);
-				State.Push(t11);
-				State.Push(t12);
-				State.Push(t13);
-				State.Push(t14);
-				State.Push(t15);
-				State.Call(15, 0);
+				int argN = 0;
+				if (typeof(T1).IsArray && t1 != null) {
+					Array asArray = (Array)(object)t1;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t1);
+					argN++;
+				}
+				if (typeof(T2).IsArray && t2 != null) {
+					Array asArray = (Array)(object)t2;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t2);
+					argN++;
+				}
+				if (typeof(T3).IsArray && t3 != null) {
+					Array asArray = (Array)(object)t3;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t3);
+					argN++;
+				}
+				if (typeof(T4).IsArray && t4 != null) {
+					Array asArray = (Array)(object)t4;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t4);
+					argN++;
+				}
+				if (typeof(T5).IsArray && t5 != null) {
+					Array asArray = (Array)(object)t5;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t5);
+					argN++;
+				}
+				if (typeof(T6).IsArray && t6 != null) {
+					Array asArray = (Array)(object)t6;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t6);
+					argN++;
+				}
+				if (typeof(T7).IsArray && t7 != null) {
+					Array asArray = (Array)(object)t7;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t7);
+					argN++;
+				}
+				if (typeof(T8).IsArray && t8 != null) {
+					Array asArray = (Array)(object)t8;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t8);
+					argN++;
+				}
+				if (typeof(T9).IsArray && t9 != null) {
+					Array asArray = (Array)(object)t9;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t9);
+					argN++;
+				}
+				if (typeof(T10).IsArray && t10 != null) {
+					Array asArray = (Array)(object)t10;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t10);
+					argN++;
+				}
+				if (typeof(T11).IsArray && t11 != null) {
+					Array asArray = (Array)(object)t11;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t11);
+					argN++;
+				}
+				if (typeof(T12).IsArray && t12 != null) {
+					Array asArray = (Array)(object)t12;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t12);
+					argN++;
+				}
+				if (typeof(T13).IsArray && t13 != null) {
+					Array asArray = (Array)(object)t13;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t13);
+					argN++;
+				}
+				if (typeof(T14).IsArray && t14 != null) {
+					Array asArray = (Array)(object)t14;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t14);
+					argN++;
+				}
+				if (typeof(T15).IsArray && t15 != null) {
+					Array asArray = (Array)(object)t15;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t15);
+					argN++;
+				}
+				State.Call(argN, 0);
 			} finally {
 				State.ExitLock();
 			}
@@ -905,27 +2615,140 @@ namespace Luau.API.Types {
 				int returnCount = isTupleType ? ValueTupleAccessor.GetValueTupleSize(typeof(TReturn)) : 1;
 
 				PushToStack();
-				State.Push(t1);
-				State.Push(t2);
-				State.Push(t3);
-				State.Push(t4);
-				State.Push(t5);
-				State.Push(t6);
-				State.Push(t7);
-				State.Push(t8);
-				State.Push(t9);
-				State.Push(t10);
-				State.Push(t11);
-				State.Push(t12);
-				State.Push(t13);
-				State.Push(t14);
-				State.Push(t15);
-				State.Push(t16);
-				State.Call(16, returnCount);
+				int argN = 0;
+				if (typeof(T1).IsArray && t1 != null) {
+					Array asArray = (Array)(object)t1;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t1);
+					argN++;
+				}
+				if (typeof(T2).IsArray && t2 != null) {
+					Array asArray = (Array)(object)t2;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t2);
+					argN++;
+				}
+				if (typeof(T3).IsArray && t3 != null) {
+					Array asArray = (Array)(object)t3;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t3);
+					argN++;
+				}
+				if (typeof(T4).IsArray && t4 != null) {
+					Array asArray = (Array)(object)t4;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t4);
+					argN++;
+				}
+				if (typeof(T5).IsArray && t5 != null) {
+					Array asArray = (Array)(object)t5;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t5);
+					argN++;
+				}
+				if (typeof(T6).IsArray && t6 != null) {
+					Array asArray = (Array)(object)t6;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t6);
+					argN++;
+				}
+				if (typeof(T7).IsArray && t7 != null) {
+					Array asArray = (Array)(object)t7;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t7);
+					argN++;
+				}
+				if (typeof(T8).IsArray && t8 != null) {
+					Array asArray = (Array)(object)t8;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t8);
+					argN++;
+				}
+				if (typeof(T9).IsArray && t9 != null) {
+					Array asArray = (Array)(object)t9;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t9);
+					argN++;
+				}
+				if (typeof(T10).IsArray && t10 != null) {
+					Array asArray = (Array)(object)t10;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t10);
+					argN++;
+				}
+				if (typeof(T11).IsArray && t11 != null) {
+					Array asArray = (Array)(object)t11;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t11);
+					argN++;
+				}
+				if (typeof(T12).IsArray && t12 != null) {
+					Array asArray = (Array)(object)t12;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t12);
+					argN++;
+				}
+				if (typeof(T13).IsArray && t13 != null) {
+					Array asArray = (Array)(object)t13;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t13);
+					argN++;
+				}
+				if (typeof(T14).IsArray && t14 != null) {
+					Array asArray = (Array)(object)t14;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t14);
+					argN++;
+				}
+				if (typeof(T15).IsArray && t15 != null) {
+					Array asArray = (Array)(object)t15;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t15);
+					argN++;
+				}
+				if (typeof(T16).IsArray && t16 != null) {
+					Array asArray = (Array)(object)t16;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t16);
+					argN++;
+				}
+				State.Call(argN, returnCount);
 
 				TReturn? retval;
 				if (isTupleType) {
-					State.TryToManyObjects(-returnCount, out retval);
+					State.TryToManyObjectsTuple(-returnCount, out retval);
 				} else {
 					State.TryToObject(-1, out retval);
 				}
@@ -945,23 +2768,136 @@ namespace Luau.API.Types {
 			State.EnterLock();
 			try {
 				PushToStack();
-				State.Push(t1);
-				State.Push(t2);
-				State.Push(t3);
-				State.Push(t4);
-				State.Push(t5);
-				State.Push(t6);
-				State.Push(t7);
-				State.Push(t8);
-				State.Push(t9);
-				State.Push(t10);
-				State.Push(t11);
-				State.Push(t12);
-				State.Push(t13);
-				State.Push(t14);
-				State.Push(t15);
-				State.Push(t16);
-				State.Call(16, 0);
+				int argN = 0;
+				if (typeof(T1).IsArray && t1 != null) {
+					Array asArray = (Array)(object)t1;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t1);
+					argN++;
+				}
+				if (typeof(T2).IsArray && t2 != null) {
+					Array asArray = (Array)(object)t2;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t2);
+					argN++;
+				}
+				if (typeof(T3).IsArray && t3 != null) {
+					Array asArray = (Array)(object)t3;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t3);
+					argN++;
+				}
+				if (typeof(T4).IsArray && t4 != null) {
+					Array asArray = (Array)(object)t4;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t4);
+					argN++;
+				}
+				if (typeof(T5).IsArray && t5 != null) {
+					Array asArray = (Array)(object)t5;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t5);
+					argN++;
+				}
+				if (typeof(T6).IsArray && t6 != null) {
+					Array asArray = (Array)(object)t6;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t6);
+					argN++;
+				}
+				if (typeof(T7).IsArray && t7 != null) {
+					Array asArray = (Array)(object)t7;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t7);
+					argN++;
+				}
+				if (typeof(T8).IsArray && t8 != null) {
+					Array asArray = (Array)(object)t8;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t8);
+					argN++;
+				}
+				if (typeof(T9).IsArray && t9 != null) {
+					Array asArray = (Array)(object)t9;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t9);
+					argN++;
+				}
+				if (typeof(T10).IsArray && t10 != null) {
+					Array asArray = (Array)(object)t10;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t10);
+					argN++;
+				}
+				if (typeof(T11).IsArray && t11 != null) {
+					Array asArray = (Array)(object)t11;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t11);
+					argN++;
+				}
+				if (typeof(T12).IsArray && t12 != null) {
+					Array asArray = (Array)(object)t12;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t12);
+					argN++;
+				}
+				if (typeof(T13).IsArray && t13 != null) {
+					Array asArray = (Array)(object)t13;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t13);
+					argN++;
+				}
+				if (typeof(T14).IsArray && t14 != null) {
+					Array asArray = (Array)(object)t14;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t14);
+					argN++;
+				}
+				if (typeof(T15).IsArray && t15 != null) {
+					Array asArray = (Array)(object)t15;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t15);
+					argN++;
+				}
+				if (typeof(T16).IsArray && t16 != null) {
+					Array asArray = (Array)(object)t16;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t16);
+					argN++;
+				}
+				State.Call(argN, 0);
 			} finally {
 				State.ExitLock();
 			}

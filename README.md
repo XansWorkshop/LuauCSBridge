@@ -1,21 +1,84 @@
 # Luau-C# Bridge
 
-This is an experimental platform designed for [Godot: Conservatory Edition](https://github.com/XansWorkshop/conservatory-godot) which implements a Luau layer into C#.
+This is an experimental platform designed for [Godot: Conservatory Edition](https://github.com/XansWorkshop/conservatory-godot) which implements a Luau layer into C#. It is intended for the game's mod loader.
 
 ## Requirements
 
-* This operates on our [custom fork of Luau](https://github.com/XansWorkshop/luau), which has a slightly updated API.
-* This expects to be running under Godot, but very little code is dependent on Godot API members. Use at your own peril!
+* This operates on a [custom fork of Luau](https://github.com/XansWorkshop/luau), which has a slightly updated API.
+* This expects to be running under Godot. However, Godot interop can be disabled for a more general runtime.
 
 # Features
 
 The Luau-C# Bridge offers several key features that set it head and shoulders above other implementations of its type.
 
-## Easy, Controllable API Exposure
+## Easy, Safe, Controllable API Exposure
 
-Adding C# types, methods, properties, and constructors to the system requires initialization. The initializer system uses a somewhat simple setup, wherein you give it `Assembly` instances, and then one or more special "Candidate Selector" predicates. These predicates filter out members in assemblies, allowing you to control your public API with granularity. These selectors can be stacked together and target their own sections of the codebase at your own desire.
+API Exposure is done through a class `MemberAccessMarshal`. This type is responsible for correlating member names into their concrete references, which in turn allows Luau to use them. This system is cached for performance on the Luau end, so the C# layer only needs to be crossed once to load a method into the system.
 
-C# members are exposed via namespace. For instance, if a type exposed to Luau is located at `YourNamespace.SomethingElse.YourClass`, then it is accessed in Luau via `YourNamespace.SomethingElse.YourClass`. Scripts can store it in a `local` for convenient access.
+A default implementation of this exists for convenience wherein types and members are decorated with the `[ExposeToLuau]` attribute. This is the recommended method.
+
+### Sandboxing By Default
+
+Sandboxing is enabled by default as a core feature. Every new script is a child of a shared "global state" (n.b. this is different than Lua's internal global state), but is given its own environment and globals table. If you have written code for Roblox, this is effectively the same way it works, wherein no scripts share an environment.
+
+In the backend, this has a huge benefit, which is that the global state's registry is properly global to *every* state.
+
+### It Also Works The Other Way
+
+Probably the coolest feature of this system. The Luau-C# Bridge features a full interoperability layer between C# and Luau, allowing you to not only use C# features in Luau, but also use Luau features in C#, including:
+
+* `StrongTableReference`, to represent a `table` in C#.
+	* Implemented as `IEnumerable<ReadOnlySpan<object>>`; **you can `foreach` loop over a Luau table**, and it will use `__iter` and other features supported purely within Luau, supporting the iterator's ability to return any number of values intrinsically.
+	* Supports (Raw)Get/Set; you can read and write to the table like a dictionary, and it supports `__index` and `__newindex`.
+* `StrongFunctionReference`, to represent a `function` in C#.
+	* Supports `CreateDelegate<TDelegate>` to **allow calling Luau functions as a C# delegate method, with type checking.**
+* `StrongUserdataReference`, to represent a non-C# `userdata` in C#.
+	* Also supports enumeration like tables, granted it implements the `__iter` metamethod.
+
+There's also some helper types:
+* `LuauIterator` is an `IEnumerator`-like implementation which uses `MoveNext()`, but instead of having a `Current` property, it has a `PushValues` method which allows pushing the last result into the Luau stack.
+* `LuauEnumerator` is the same thing, but a proper enumerator. Its `Current` property is `ReadOnlySpan<object>` storing the value(s) returned by the Luau iterator on its last call.
+
+### Method Arguments and Pushing C# Functions
+
+The bridge will automatically convert all values on the Luau stack into the appropriate C# type for you. This means it becomes trivially easy to integrate C# methods via the custom `LuauState.PushCSFunction` utility method, which accepts a traditional `MethodInfo`, `ConstructorInfo`, or `Delegate` argument and handles all the hard work of creating the C function for you!
+
+In addition to the automatic argument conversion, **tuple return types are also supported**. A C# method can return `ValueTuple<...>` which will be unpacked in Luau. There is no limit to the size of the tuple, either:
+
+```cs
+public (int, string) MyMethod() {
+	return (5, "pebbles"); // yooooooo
+}
+```
+```lua
+local amount, term = instance:MyMethod()
+print(amount, term) -- 5	"pebbles"
+```
+
+Finally, C# methods can also accept varargs (`...` in Luau) using the built in `params` keyword:
+
+```cs
+public void MyMethod(int something, bool somethingElse, params object?[] additional) { }
+```
+
+The array type can be any supported Luau type to impose a type restriction on all the passed arguments. `object?` allows any type.
+
+### Custom Require Behavior
+
+`require()` does not use Luau's built in system. Instead it operates on a custom system driven by a class called `LuauRequireBehavior`.
+
+This class is responsible for intercepting *all* calls to `require()`, including the caching of results and the loading of programs. Thus, you have full control over precisely how `require` works every step of the way. Note that one rule is imposed, which is that `require()` must return one value.
+
+***
+
+## Using C# Types in Luau
+
+To use C# types in Luau, the custom global function `ManagedType()` is used. It accepts one argument, which is the fully qualified name of a C# `Type`. It returns that C# type. To construct the type, you call it, like a function. This mimics the C syntax for stack construction:
+
+```luau
+const MyClass = ManagedType("My.Namespace.MyClass")
+local instance = MyClass("arguments", 123)
+```
 
 ## `PushCSMethod()`, `PushManaged()`, `PushEnum()`
 

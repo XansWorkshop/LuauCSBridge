@@ -148,12 +148,7 @@ namespace Luau.API {
 		/// <exception cref="LuauStatusException">Something goes wrong during execution.</exception>
 		/// <returns></returns>
 		public virtual LuauStatus Run() {
-			try {
-				return state.Resume();
-			} catch (LuauStatusException lse) {
-				GD.PushError(lse);
-				return LuauStatus.ErrorRuntime;
-			}
+			return state.Resume();
 		}
 
 		/// <summary>

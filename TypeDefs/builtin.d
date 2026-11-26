@@ -62,12 +62,18 @@ export type LuauScript = Instance & {
 	GetExecutingScript: (self: Type) -> LuauScript
 }
 
+export type IteratorImpl<TPublic, TPrivate> = (private: TPrivate, public: TPublic) -> (...any)
+export type Iterator<TPublic, TPrivate> = (...any) -> (IteratorImpl<TPublic, TPrivate>, TPrivate, TPublic)
+
+-- TODO: When Luau updates and includes integer as it should, remove this. Integer is a built-in type and Luau doesn't recognize it.
+type integer = number
+
 -- Syntax for Luau-LSP. This isn't valid Luau.
 
 --- When called with a string value of a C# type's full name, that type will be resolved and returned, if it is available to the script.
 ---
---- **Example:** `const EventHandle = CSharpType "Luau.API.Types.EventHandle"`
-declare function CSharpType(fullname: string): Type
+--- **Example:** `const EventHandle = ManagedType "Luau.API.Types.EventHandle"`
+declare function ManagedType(fullname: string): Type
 
 --- Operates similarly to `require()`, but this variation instead returns a `function` which, when called, will require the provided `module`
 --- and cache it so that subsequent calls return the cached value. This allows cyclic requires to operate.
@@ -86,8 +92,23 @@ declare function tostring(value: any): string
 --- or the userdata's type when no `__tostring` metamethod is available.
 declare function tointeger(value: (integer | string | number)): integer
 
+-- A hack function that allows iterating over varargs. Highly unsafe, intentionally dangerous.
+--declare function args(...: any): ((private: integer, public: number) -> (number, integer), integer, number)
+
+--- A helper function which packs varargs into a table. Unlike `{...}`, this also assigns a metatable with `__len`
+--- to the resulting table, so that `#result` returns the total number of varargs, including trailing `nil` values.
+declare function packargs(...: any): {any}
+
+--- Provided with an `integer` value, this returns `true` if the `integer` can be represented as a `number` without precision loss.
+---
+--- `number` can accurately represent integers up to `2^53` (9,007,199,254,740,992). Beyond this point, precision loss will occur,
+--- starting with odd numbers being impossible to store. It only gets worse the higher you go.
+declare function isNumberSafe(value: integer): boolean
+
 --- Represents a running script. This will be null if the running program is not part of a `LuauScript` in C#.
 declare script: LuauScript?
+
+
 
 --[[
 declare extern type Type with

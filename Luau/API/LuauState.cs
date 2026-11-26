@@ -286,6 +286,8 @@ namespace Luau.API {
 			MAX_LIGHT_USERDATA_TAGS = maxLightUserdataTags;
 			SUPPORTS_4D_VECTORS = vectorComponentCount == 4; // Only ever 3 or 4.
 			LUAU_VECTORS_DOUBLE_PRECISION = isDoublePrecision != 0;
+
+			AppDomain.CurrentDomain.FirstChanceException += FirstChanceExceptionHandler;
 		}
 
 
@@ -386,15 +388,12 @@ namespace Luau.API {
 			state.SetGlobal("_VERSION");
 
 			state.PushInteger((int)LogKind.Print);
-			state.PushCFunctionPtr(&_OutputLogCommon, "print", 1);
+			state.PushCFunctionPtr(&_OutputLogCommon, "print (C# Implementation)", 1);
 			state.SetGlobal("print");
 
 			state.PushInteger((int)LogKind.Warning);
 			state.PushCFunctionPtr(&_OutputLogCommon, "warn", 1);
 			state.SetGlobal("warn");
-
-			state.GetGlobal("tostring");
-			state.SetGlobal("tostringbase");
 
 			state.PushCFunction(static delegate (PLuaState L) {
 				using LuauState state = new LuauState(L);
@@ -405,7 +404,7 @@ namespace Luau.API {
 				} finally {
 					state.ExitLock();
 				}
-			}, "tostringrich", 0);
+			}, "tostring (C# Implementation)", 0);
 			state.SetGlobal("tostring");
 
 			state.PushCFunctionPtr(&_Require, "require (C# Implementation)", 0);
@@ -426,6 +425,12 @@ namespace Luau.API {
 
 			state.PushCFunctionPtr(&_ToInteger, "tointeger", 0);
 			state.SetGlobal("tointeger");
+
+			state.PushCFunctionPtr(&_IsNumberSafe, "isNumberSafe", 0);
+			state.SetGlobal("isNumberSafe");
+
+			state.PushCFunctionPtr(&_PackArgs, "packargs", 0);
+			state.SetGlobal("packargs");
 		}
 
 
@@ -1350,7 +1355,7 @@ namespace Luau.API {
 		/// <param name="command">The kind of command to issue.</param>
 		/// <param name="parameter">The parameter to send.</param>
 		/// <returns></returns>
-		public int GCCommand(LuauGCOperation command, int parameter = 0) {
+		public int IssueGCCommand(LuauGCOperation command, int parameter = 0) {
 			lock (_stateLock) {
 				return NativeBindings.lua_gc(_state, (int)command, parameter);
 			}
@@ -1454,14 +1459,13 @@ namespace Luau.API {
 
 		/// <summary>
 		/// <em>Moves</em> the element at the top of the stack into the position at <paramref name="index"/>.
-		/// All values from <paramref name="index"/> and upward will be pushed forward, making this function
-		/// identically to <see cref="List{T}.Insert(int, T)"/>.
+		/// All values from <paramref name="index"/> and upward will be pushed forward.
 		/// </summary>
 		/// <param name="index"></param>
 		/// <exception cref="NotSupportedException">This is called with a pseudo-index.</exception>
 		public void Insert(int index) {
 			lock (_stateLock) {
-				if (index is LUA_ENVIRONINDEX or LUA_GLOBALSINDEX or LUA_REGISTRYINDEX) {
+				if (IsPseudoIndex(index)) {
 					throw new NotSupportedException($"{nameof(Insert)} cannot be called with a pseudo-index ({nameof(LUA_ENVIRONINDEX)}, {nameof(LUA_GLOBALSINDEX)}, or {nameof(LUA_REGISTRYINDEX)}).");
 				}
 				NativeBindings.lua_insert(_state, index);
@@ -1495,8 +1499,6 @@ namespace Luau.API {
 		/// be moved to <paramref name="indexA"/>.
 		/// <para/>
 		/// This is short circuited to be a no-op (does nothing) if <paramref name="indexA"/> and <paramref name="indexB"/> are equal.
-		/// Likewise, this is short circuited to being a single call to <see cref="Replace"/> if <paramref name="indexA"/> or 
-		/// <paramref name="indexB"/> are -1 (indicating one of the values to swap is at the top of the stack).
 		/// </summary>
 		/// <param name="indexA">The index of the element on the stack to swap with the item at <paramref name="indexB"/>.</param>
 		/// <param name="indexB">The index of the element on the stack to swap with the item at <paramref name="indexA"/>.</param>
@@ -1513,11 +1515,13 @@ namespace Luau.API {
 				}
 				if (a == b) return;
 
+				/*
 				if (a == top) {
-					Replace(indexB);
+					Insert(indexB);
 				} else if (b == top) {
-					Replace(indexA);
+					Insert(indexA);
 				} else {
+				*/
 					if (!CheckStack(2)) {
 						throw new LuauStatusException(LuauStatus.ErrorAllocFailed, "Unable to allocate the necessary number of stack slots for the swap operation.", null);
 					}
@@ -1527,7 +1531,7 @@ namespace Luau.API {
 					PushValue(b);
 					Replace(a);
 					Replace(b);
-				}
+				//}
 			}
 		}
 
@@ -3354,7 +3358,7 @@ namespace Luau.API {
 		/// <summary>
 		/// Push a reference to a C Function onto the Luau stack.
 		/// <para/>
-		/// Consider using <see cref="PushCSFunction(Delegate)"/>
+		/// Consider using <see cref="PushCSDelegate(Delegate)"/>
 		/// <para/>
 		/// The pushed function inherits the environment of the executing function <strong><em>at the time this method is called.</em></strong>
 		/// It can be overridden using <see cref="SetFunctionEnvironment(int)"/>. If this is a top level function (i.e. the executing code is the
@@ -3378,7 +3382,7 @@ namespace Luau.API {
 		/// <summary>
 		/// Push a reference to a C Function onto the Luau stack. This variation accepts an unmanaged function pointer.
 		/// <para/>
-		/// Consider using <see cref="PushCSFunction(Delegate)"/>
+		/// Consider using <see cref="PushCSDelegate(Delegate)"/>
 		/// <para/>
 		/// The pushed function inherits the environment of the executing function <strong><em>at the time this method is called.</em></strong>
 		/// It can be overridden using <see cref="SetFunctionEnvironment(int)"/>. If this is a top level function (i.e. the executing code is the
@@ -3439,16 +3443,22 @@ namespace Luau.API {
 		/// <exception cref="LuauStatusException">An error occurs.</exception>
 		public LuauStatus Resume(LuauState? from = null, int narg = 0) {
 			lock (_stateLock) {
-				LuauStatus status = (LuauStatus)NativeBindings.lua_resume(_state, from?._state, narg);
-				_hasExecuted = true;
-				if (status != (int)LuauStatus.OK) {
-					string? error = ToStringImplicit(-1);
-					Pop();
+				LuauState? oldCurrent = _current;
+				_current = this;
+				try {
+					LuauStatus status = (LuauStatus)NativeBindings.lua_resume(_state, from?._state, narg);
+					_hasExecuted = true;
+					if (status != (int)LuauStatus.OK) {
+						string? error = ToStringImplicit(-1);
+						Pop();
 
-					string? trace = DebugTrace();
-					throw new LuauStatusException(status, error, trace);
+						string? trace = DebugTrace();
+						throw new LuauStatusException(status, error, trace);
+					}
+					return status;
+				} finally {
+					_current = oldCurrent;
 				}
-				return status;
 			}
 		}
 
@@ -3665,10 +3675,12 @@ namespace Luau.API {
 		[DoesNotReturn]
 		public int Error(string message) {
 			lock (_stateLock) {
+				/*
 				try {
 					LuauDebugInfo debugInfo = GetDebugInfoForLog(1);
 					InvokeLog(this, LogKind.Error, message, debugInfo);
 				} catch { }
+				*/
 				return NativeBindings.luaL_errorL(_state, message);
 			}
 		}
@@ -3680,12 +3692,14 @@ namespace Luau.API {
 				int byteCount = Encoding.UTF8.GetByteCount(message);
 				Span<byte> dest = byteCount < 1024 ? stackalloc byte[byteCount] : new byte[byteCount];
 				Encoding.UTF8.GetBytes(message, dest);
+				/*
 				if (OnLogAny != null || OnLogError != null) {
 					try {
 						LuauDebugInfo debugInfo = GetDebugInfoForLog(1);
 						InvokeLog(this, LogKind.Error, new string(message), debugInfo);
 					} catch { }
 				}
+				*/
 				return NativeBindings.luaL_errorL(_state, dest);
 			}
 		}
@@ -3731,61 +3745,6 @@ namespace Luau.API {
 				NativeBindings.luaL_where(_state, index);
 			}
 		}
-
-		#endregion
-
-		#region C# Methods/IO
-
-		#region Methods
-
-		/// <summary>
-		/// A smarter variant of <see cref="PushCFunction(LuauCFunction, string, int)"/> which automatically processes and wraps
-		/// an entire C# Delegate. Returns the wrapped function.
-		/// <para/>
-		/// Note that for delegates, this is safe to use with instance delegates, as they generate a shared static method wherein the first
-		/// argument is just the same as the declaring type (making it indistinguishable from an instance method, but able to be recycled to
-		/// prevent cluttering the cache with new instances every time).
-		/// <para/>
-		/// The pushed function inherits the environment of the executing function <strong><em>at the time this method is called.</em></strong>
-		/// It can be overridden using <see cref="SetFunctionEnvironment(int)"/>. If this is a top level function (i.e. the executing code is the
-		/// actual code loaded into the state itself, top level code) then it will fall back to <see cref="LUA_GLOBALSINDEX"/> instead. As a note,
-		/// an inherited table is a stored reference. This means that if the globals table is replaced via <see cref="Replace"/>, any function
-		/// which inherited the global table will still have a reference to the old global table. Only top level functions actively reference
-		/// the current globals table each time the environment is queried.
-		/// </summary>
-		/// <param name="method"></param>
-		public LuauCFunction PushCSFunction(Delegate method) {
-			LuauCFunction cfunc = MethodAdapter.MakeAdapter(method);
-			PushCFunction(cfunc, cfunc.Method.Name, 0);
-			return cfunc;
-		}
-
-
-		/// <inheritdoc cref="PushCSFunction(Delegate)"/>
-		public LuauCFunction PushCSFunction(MethodInfo method) {
-			LuauCFunction cfunc = MethodAdapter.MakeAdapter(method);
-			PushCFunction(cfunc, cfunc.Method.Name, 0);
-			return cfunc;
-		}
-
-		/// <inheritdoc cref="PushCSFunction(Delegate)"/>
-		public LuauCFunction PushCSFunction(ConstructorInfo method) {
-			LuauCFunction cfunc = MethodAdapter.MakeAdapter(method);
-			PushCFunction(cfunc, cfunc.Method.Name, 0);
-			return cfunc;
-		}
-
-		/// <inheritdoc cref="PushCSFunction(Delegate)"/>
-		public LuauCFunction PushCSFunction(MethodBase method) {
-			if (method is ConstructorInfo ctor) {
-				return PushCSFunction(ctor);
-			} else if (method is MethodInfo mtd) {
-				return PushCSFunction(mtd);
-			}
-			throw new ArgumentException("The method must be either a ConstructorInfo or MethodInfo");
-		}
-
-		#endregion
 
 		#endregion
 

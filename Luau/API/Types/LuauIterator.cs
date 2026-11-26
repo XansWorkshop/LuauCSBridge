@@ -253,6 +253,36 @@ namespace Luau.API.Types {
 			}
 		}
 
+
+		/// <summary>
+		/// A helper method which pushes the return values for an iterator. This could be the <c>__iter</c> metamethod of a type,
+		/// or a custom declared iterator function. Either way, it is valid. In particular, this wraps an existing <see cref="IEnumerator"/>.
+		/// <para/>
+		/// This method always returns <c>3</c>, since that's how many values are pushed to the stack, that way this can be used
+		/// after a <see langword="return"/> statement.
+		/// </summary>
+		/// <param name="state"></param>
+		/// <param name="enumerator">The enumerator which will be represented.</param>
+		/// <returns></returns>
+		public static unsafe int PushIteratorToLuauStack(LuauState state, IEnumerator enumerator) {
+			state.EnterLock();
+			try {
+				// Push callback:
+				state.PushCFunctionPtr(&LuauIteratorMoveNext, "__iter::MoveNext", 0);
+
+				// Push userdata:
+				GCHandle handle = GCHandle.Alloc(enumerator);
+				ssize_t* storage = state.NewUserdataWithDestructor<ssize_t>(&LuauIteratorDispose);
+				*storage = GCHandle.ToIntPtr(handle);
+
+				// Push accumulator.
+				state.PushInteger(0);
+				return 3;
+			} finally {
+				state.ExitLock();
+			}
+		}
+
 		[UnmanagedCallersOnly]
 		private static unsafe int LuauIteratorMoveNext(PLuaState L) {
 			using LuauState state = new LuauState(L);

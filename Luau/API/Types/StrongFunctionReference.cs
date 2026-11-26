@@ -154,7 +154,7 @@ namespace Luau.API.Types {
 
 				TReturn? retval;
 				if (isTupleType) {
-					State.TryToManyObjects(-returnCount, out retval);
+					State.TryToManyObjectsTuple(-returnCount, out retval);
 				} else {
 					State.TryToObject(-1, out retval);
 				}

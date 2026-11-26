@@ -1,7 +1,17 @@
-const AllMembersTest = CSharpType "Luau.API.Tests.AllMembersTest"
+const CustomEvent = ManagedType "Luau.API.Types.CustomEvent"
 
-local instance = AllMembersTest("namespace")
-print(instance.Property)
+local event, fire = CustomEvent()
 
-local instance = AllMembersTest("namespace", "entry")
-print(instance.Property)
+event.Event:Connect(function (...)
+	print(...)
+end)
+
+function DoOtherThing()
+	fire(1, 2, 3)
+end
+
+function DoThing()
+	DoOtherThing()
+end
+
+DoThing()

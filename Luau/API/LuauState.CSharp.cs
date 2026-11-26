@@ -6,11 +6,14 @@ using System.Linq.Expressions;
 using System.Numerics;
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics;
 using System.Text;
 
 using Luau.API.Access;
+using Luau.API.Debugging;
+using Luau.API.Delegates;
 using Luau.API.Types;
 using Luau.Implementation.Wrapper;
 using Luau.Implementation.Wrapper.TypeManagement;
@@ -82,7 +85,8 @@ namespace Luau.API {
 		/// <returns></returns>
 		/// <exception cref="OverflowException">If <paramref name="checkedArithmetic"/> is <see langword="true"/> and <typeparamref name="T"/> is an integer type that is unable to represent what is stored in Luau.</exception>
 		public LuauType? TryToObject<T>(int index, out T? result, bool checkedArithmetic = true) {
-			if (ValueTupleAccessor.IsValueTupleType(typeof(T))) throw new NotSupportedException($"ValueTuple types cannot be used in this method. Use {nameof(TryToManyObjects)}");
+			if (ValueTupleAccessor.IsValueTupleType(typeof(T))) throw new NotSupportedException($"ValueTuple types cannot be used in this method. Use {nameof(TryToManyObjectsTuple)}");
+			if (typeof(T).IsArray && typeof(T) != typeof(byte[])) throw new NotSupportedException($"Array types cannot be used in this method, except for byte[] to read Buffer values. Use {nameof(TryToManyObjectsArray)} to read the values, or read as {nameof(StrongTableReference)} instead.");
 
 			lock (_stateLock) {
 				// C#: The primitive types are Boolean, Byte, SByte, Int16, UInt16, Int32, UInt32, Int64, UInt64, IntPtr, UIntPtr, Char, Double, and Single.
@@ -411,55 +415,14 @@ namespace Luau.API {
 			}
 		}
 
-		/// <summary>
-		/// Parses the objects from <paramref name="startIndex"/>, counting up, from the Luau stack and packs them into the provided <typeparamref name="TValueTuple"/>,
-		/// a <see cref="ValueTuple"/>-related type of any size. The number of indices read from the stack is determined by the total number of values stored in
-		/// this struct. If the tuple is larger than the size of the stack, or a value cannot be parsed as the desired type, the affected values will be filled 
-		/// with <see langword="default"/> unless <paramref name="requireTotalSuccess"/> is <see langword="true"/>.
-		/// </summary>
-		/// <typeparam name="TValueTuple"></typeparam>
-		/// <param name="startIndex">The first stack index, inclusively, that will be read into the <paramref name="result"/>. Subsequent values are read upwards from here.</param>
-		/// <param name="result">The resulting extracted value.</param>
-		/// <param name="requireTotalSuccess">If <see langword="true"/>, all type conversions must be successful to return a successful result.</param>
-		/// <param name="checkedArithmetic">If <see langword="true"/>, conversions to integer types are checked and will raise <see cref="OverflowException"/>.</param>
-		public bool TryToManyObjects<TValueTuple>(int startIndex, out TValueTuple result, bool requireTotalSuccess = false, bool checkedArithmetic = true) {
-			if (!ValueTupleAccessor.IsValueTupleType(typeof(TValueTuple))) {
-				throw new ArgumentException("The provided type parameter must be a ValueTuple type.");
-			}
-			if (IsPseudoIndex(startIndex)) {
-				throw new ArgumentException("The start index must be an absolute or relative stack index, and cannot be a pseudo-index or upvalue.", nameof(startIndex));
-			}
-			lock (_stateLock) {
-				startIndex = AbsoluteIndex(startIndex);
-				result = default!;
-
-				Type[] desiredTypes = ValueTupleAccessor.GetValueTupleTypes(typeof(TValueTuple)).ToArray();
-				int endIndex = startIndex + (desiredTypes.Length - 1);
-				if (GetTop() < endIndex && requireTotalSuccess) return false;
-
-				object?[] values = new object?[desiredTypes.Length];
-				for (int typeIndex = 0; typeIndex < desiredTypes.Length; typeIndex++) {
-					int stackIndex = typeIndex + startIndex;
-					LuauType? readType = TryToObject(desiredTypes[typeIndex], stackIndex, out object? value, checkedArithmetic);
-					if (readType == null && requireTotalSuccess) {
-						result = default!;
-						return false;
-					}
-					values[typeIndex] = value;
-				}
-
-				result = UnmanagedHacks.As<object, TValueTuple>(ValueTupleAccessor.MakeValueTuple(typeof(TValueTuple), values));
-				return true;
-			}
-		}
-
 		/// <inheritdoc cref="TryToObject{T}"/>
 		/// <param name="type">The type to convert to.</param>
 		/// <param name="index">The index of the object to read on the Luau stack.</param>
 		/// <param name="result">The resulting object that was read.</param>
 		/// <param name="checkedArithmetic">If <see langword="true"/>, conversions to integer types are checked and will raise <see cref="OverflowException"/>.</param>
 		public LuauType? TryToObject(Type type, int index, out object? result, bool checkedArithmetic = true) {
-			if (ValueTupleAccessor.IsValueTupleType(type)) throw new NotSupportedException($"ValueTuple types cannot be used in this method. Use {nameof(TryToManyObjects)}");
+			if (ValueTupleAccessor.IsValueTupleType(type)) throw new NotSupportedException($"ValueTuple types cannot be used in this method. Use {nameof(TryToManyObjectsTuple)}");
+			if (type.IsArray && type != typeof(byte[])) throw new NotSupportedException($"Array types cannot be used in this method, except for byte[] to read Buffer values. Use {nameof(TryToManyObjectsArray)} to read the values, or read as {nameof(StrongTableReference)} instead.");
 
 			lock (_stateLock) {
 				// C#: The primitive types are Boolean, Byte, SByte, Int16, UInt16, Int32, UInt32, Int64, UInt64, IntPtr, UIntPtr, Char, Double, and Single.
@@ -760,6 +723,210 @@ namespace Luau.API {
 			}
 		}
 
+		/// <summary>
+		/// Parses the objects from <paramref name="startIndex"/>, counting up, from the Luau stack and packs them into the provided <typeparamref name="TValueTuple"/>,
+		/// a <see cref="ValueTuple"/>-related type of any size and layout. The number of indices read from the stack is determined by the total number of values stored in
+		/// this struct. If the tuple is larger than the size of the stack, or a value cannot be parsed as the desired type, the affected values will be filled 
+		/// with <see langword="default"/> unless <paramref name="requireTotalSuccess"/> is <see langword="true"/>.
+		/// <para/>
+		/// If possible, it is generally recommended to use <see cref="TryToManyObjectsArray{T}"/>, as it will perform slightly better in certain cases, and is required
+		/// for varargs.
+		/// </summary>
+		/// <typeparam name="TValueTuple"></typeparam>
+		/// <param name="startIndex">The first stack index, inclusively, that will be read into the <paramref name="result"/>. Subsequent values are read upwards from here.</param>
+		/// <param name="result">The resulting extracted value.</param>
+		/// <param name="requireTotalSuccess">If <see langword="true"/>, all type conversions must be successful to return a successful result.</param>
+		/// <param name="checkedArithmetic">If <see langword="true"/>, conversions to integer types are checked and will raise <see cref="OverflowException"/>.</param>
+		public bool TryToManyObjectsTuple<TValueTuple>(int startIndex, out TValueTuple result, bool requireTotalSuccess = false, bool checkedArithmetic = true) {
+			if (!ValueTupleAccessor.IsValueTupleType(typeof(TValueTuple))) {
+				throw new ArgumentException("The provided type parameter must be a ValueTuple type.");
+			}
+			if (IsPseudoIndex(startIndex)) {
+				throw new ArgumentException("The start index must be an absolute or relative stack index, and cannot be a pseudo-index or upvalue.", nameof(startIndex));
+			}
+			lock (_stateLock) {
+				startIndex = AbsoluteIndex(startIndex);
+				result = default!;
+
+				Type[] desiredTypes = ValueTupleAccessor.GetValueTupleTypes(typeof(TValueTuple)).ToArray();
+				int endIndex = startIndex + (desiredTypes.Length - 1);
+				if (GetTop() < endIndex && requireTotalSuccess) return false;
+
+				object?[] values = new object?[desiredTypes.Length];
+				for (int typeIndex = 0; typeIndex < desiredTypes.Length; typeIndex++) {
+					int stackIndex = typeIndex + startIndex;
+					LuauType? readType = TryToObject(desiredTypes[typeIndex], stackIndex, out object? value, checkedArithmetic);
+					if (readType == null && requireTotalSuccess) {
+						result = default!;
+						return false;
+					}
+					values[typeIndex] = value;
+				}
+
+				result = UnmanagedHacks.As<object, TValueTuple>(ValueTupleAccessor.MakeValueTuple(typeof(TValueTuple), values));
+				return true;
+			}
+		}
+
+		/// <summary>
+		/// Starting from <paramref name="startIndex"/> on the stack, this will read each value going up towards the top of the stack
+		/// and store it in the provided <paramref name="storage"/> array in order. If the <paramref name="storage"/> is <see langword="null"/>, 
+		/// all values up to the top of the stack will be read and the array will be created based on that length. Otherwise, the length of the
+		/// array determines the bounds of the object.
+		/// </summary>
+		/// <typeparam name="T"></typeparam>
+		/// <param name="startIndex">The index of the first element to read on the Luau stack.</param>
+		/// <param name="storage">A pre-sized array, to read a specified number of arguments, or <see langword="null"/> to read to the top of the Luau stack.</param>
+		/// <param name="requireTotalSuccess">If <see langword="true"/>, all values must be convertible into <typeparamref name="T"/> (<c>nil</c> is considered valid and loads <see langword="default"/>).</param>
+		/// <param name="checkedArithmetic">If <see langword="true"/>, conversions to integer types are checked and will raise <see cref="OverflowException"/>.</param>
+		/// <param name="allowUnsafePartialCommit">If <see langword="true"/>, <paramref name="storage"/> is allowed to be partially instantiated and/or overwritten even if 
+		/// failure occurs (by which the write will be incomplete). This will destroy the original state of the array, but introduces a performance gain when an existing 
+		/// array is passed in. This makes no difference if <see langword="null"/> is passed in.</param>
+		/// <returns></returns>
+		public bool TryToManyObjectsArray<T>(int startIndex, ref T?[]? storage, bool requireTotalSuccess = false, bool checkedArithmetic = true, bool allowUnsafePartialCommit = false) {
+			if (IsPseudoIndex(startIndex)) {
+				throw new ArgumentException("The start index must be an absolute or relative stack index, and cannot be a pseudo-index or upvalue.", nameof(startIndex));
+			}
+			if (Unsafe.IsNullRef(in storage)) {
+				throw new NullReferenceException("The storage array cannot be a null pointer.");
+			}
+			lock (_stateLock) {
+				startIndex = AbsoluteIndex(startIndex);
+
+				int top = GetTop();
+				if (top - startIndex <= 0) {
+					storage ??= [];
+					return true;
+				}
+
+				int endIndexInclusive;
+				T?[]? target = storage;
+				if (target == null) {
+					endIndexInclusive = top;
+					target = new T[(endIndexInclusive - startIndex) + 1]; // Because the top is inclusive.
+				} else {
+					endIndexInclusive = startIndex + target.Length;
+					if (endIndexInclusive > top) {
+						if (requireTotalSuccess) return false;
+						endIndexInclusive = top;
+					}
+					if (!allowUnsafePartialCommit) {
+						// The array exists, but for safety we need to write to a temporary buffer.
+						target = new T[target.Length];
+					}
+				}
+
+				int writeHead = 0;
+				for (int index = startIndex; index <= endIndexInclusive; index++) {
+					LuauType? readType = TryToObject(index, out target[writeHead++], checkedArithmetic);
+					if (readType == null && requireTotalSuccess) return false;
+				}
+
+				storage = target;
+				return true;
+			}
+		}
+
+		/// <summary>
+		/// Starting from <paramref name="startIndex"/> on the stack, this will read each value going up towards the top of the stack
+		/// and store it in the provided <paramref name="storage"/> array in order, limited by the length of the array.
+		/// </summary>
+		/// <param name="startIndex">The index of the first element to read on the Luau stack.</param>
+		/// <param name="storage">A pre-sized array, to read a specified number of arguments.</param>
+		/// <param name="requireTotalSuccess">If <see langword="true"/>, all values must be convertible and present (<c>nil</c> is considered valid and loads <see langword="default"/>).</param>
+		/// <param name="checkedArithmetic">If <see langword="true"/>, conversions to integer types are checked and will raise <see cref="OverflowException"/>.</param>
+		/// <param name="allowUnsafePartialCommit">If <see langword="true"/>, <paramref name="storage"/> is allowed to be partially instantiated and/or overwritten even if 
+		/// failure occurs (by which the write will be incomplete). This will destroy the original state of the array, but introduces a performance gain when an existing 
+		/// array is passed in. This makes no difference if <see langword="null"/> is passed in.</param>
+		/// <returns></returns>
+		public bool TryToManyObjectsArray(int startIndex, ref Array storage, bool requireTotalSuccess = false, bool checkedArithmetic = true, bool allowUnsafePartialCommit = false) {
+			ArgumentNullException.ThrowIfNull(storage);
+			if (IsPseudoIndex(startIndex)) {
+				throw new ArgumentException("The start index must be an absolute or relative stack index, and cannot be a pseudo-index or upvalue.", nameof(startIndex));
+			}
+			if (Unsafe.IsNullRef(in storage)) {
+				throw new NullReferenceException("The storage array cannot be a null pointer.");
+			}
+			lock (_stateLock) {
+				startIndex = AbsoluteIndex(startIndex);
+
+				int top = GetTop();
+				if (top - startIndex <= 0) {
+					return true;
+				}
+
+				Array target = storage;
+				Type arrayType = target.GetType().GetElementType()!;
+				int endIndexInclusive = startIndex + target.Length;
+				if (endIndexInclusive > top) {
+					if (requireTotalSuccess) return false;
+					endIndexInclusive = top;
+				}
+				if (!allowUnsafePartialCommit) {
+					// The array exists, but for safety we need to write to a temporary buffer.
+					target = (Array)target.Clone();
+				}
+
+				int writeHead = 0;
+				for (int index = startIndex; index <= endIndexInclusive; index++) {
+					LuauType? readType = TryToObject(arrayType, index, out object? result, checkedArithmetic);
+					if (readType == null && requireTotalSuccess) return false;
+					target.SetValue(result, writeHead++);
+				}
+
+				storage = target;
+				return true;
+			}
+		}
+
+		/// <summary>
+		/// <strong>Intended for reading parameters, and thus has very specific behaviors.</strong>
+		/// <para/>
+		/// Starting from <paramref name="startIndex"/> on the stack, this will read each value going up towards the top of the stack
+		/// and store it in the provided <paramref name="storage"/> array in order, limited by the length of the array.
+		/// </summary>
+		/// <param name="parameterName">The name of the varargs parameter.</param>
+		/// <param name="startIndex">The index of the first element to read on the Luau stack.</param>
+		/// <param name="storage">A pre-sized array, to read a specified number of arguments.</param>
+		/// <param name="checkedArithmetic">If <see langword="true"/>, conversions to integer types are checked and will raise <see cref="OverflowException"/>.</param>
+		/// <returns></returns>
+		public void ToManyObjectsArrayOrError(string parameterName, int startIndex, Array storage, bool checkedArithmetic = true) {
+			ArgumentNullException.ThrowIfNull(storage);
+			if (IsPseudoIndex(startIndex)) {
+				throw new ArgumentException("The start index must be an absolute or relative stack index, and cannot be a pseudo-index or upvalue.", nameof(startIndex));
+			}
+			if (Unsafe.IsNullRef(in storage)) {
+				throw new NullReferenceException("The storage array cannot be a null pointer.");
+			}
+			lock (_stateLock) {
+				startIndex = AbsoluteIndex(startIndex);
+
+				int top = GetTop();
+				if (top - startIndex <= 0) return;
+
+				Array target = storage;
+				Type arrayElemType = target.GetType().GetElementType()!;
+				int endIndexInclusive = startIndex + target.Length;
+				if (endIndexInclusive > top) {
+					endIndexInclusive = top;
+				}
+
+				int writeHead = 0;
+				for (int index = startIndex; index <= endIndexInclusive; index++) {
+					object? result;
+					try {
+						LuauType? type = TryToObject(arrayElemType, index, out result, checkedArithmetic);
+						if (type == null) {
+							throw EError($"Invalid type for parameter '{parameterName}[{writeHead + 1}]' (expected {GetBestLuauTypeName(arrayElemType)}, got {RichTypeNameOf(index)}).");
+						}
+					} catch (OverflowException) {
+						throw EError($"Invalid value for parameter '{parameterName}[{writeHead + 1}]' ({ToNumberImplicit(index):R} exceeds the limits of type {arrayElemType}).");
+					}
+					target.SetValue(result, writeHead++);
+				}
+			}
+		}
+
 		#endregion
 
 		#region C# => Luau
@@ -783,6 +950,7 @@ namespace Luau.API {
 		/// <exception cref="OverflowException">If <paramref name="checkedArithmetic"/> is <see langword="true"/> and the input value is a <see cref="ulong"/> or <see cref="nuint"/> greater than <see cref="long.MaxValue"/>.</exception>
 		public void Push<T>(T? instance, bool checkedArithmetic = false) {
 			if (ValueTupleAccessor.IsValueTupleType(typeof(T))) throw new NotSupportedException($"ValueTuple types cannot be used in this method. Push each field manually in sequence.");
+			if (typeof(T).IsArray && typeof(T) != typeof(byte[])) throw new NotSupportedException($"Array types cannot be used in this method, except for byte[] to store Buffers. Use PushArray instead.");
 
 			lock (_stateLock) {
 				if (instance is null) {
@@ -891,6 +1059,18 @@ namespace Luau.API {
 					return;
 				} else if (instance is byte[] buffer) {
 					PushBuffer(buffer);
+					return;
+				} else if (instance is Delegate @delegate) {
+					PushCSDelegate(@delegate);
+					return;
+				} else if (instance is ConstructorInfo ctor) {
+					PushCSConstructor(ctor);
+					return;
+				} else if (instance is MethodInfo mtd) {
+					PushCSMethod(mtd);
+					return;
+				} else if (instance is MethodBase mbase) {
+					PushCSMethod(mbase);
 					return;
 				} else if (instance is Type type) {
 					UserdataHandle* udHandle = NewUserdataTaggedWithMetatable<UserdataHandle>(LuauTypeStorage.USERDATA_TAG_CSHARP_TYPE_DECLARATION);
@@ -917,7 +1097,11 @@ namespace Luau.API {
 		/// <param name="instance">The instance of an object to push.</param>
 		/// <param name="checkedArithmetic">If true, certain casts will be checked. In particular this affects <see cref="ulong"/> and <see cref="nuint"/> which will raise <see cref="OverflowException"/> if greater than <see cref="long.MaxValue"/></param>
 		public void Push(object? instance, bool checkedArithmetic = false) {
-			if (instance is not null && ValueTupleAccessor.IsValueTupleType(instance.GetType())) throw new NotSupportedException($"ValueTuple types cannot be used in this method. Push each field manually in sequence.");
+			if (instance is not null) {
+				Type instanceType = instance.GetType();
+				if (ValueTupleAccessor.IsValueTupleType(instanceType)) throw new NotSupportedException($"ValueTuple types cannot be used in this method. Push each field manually in sequence.");
+				if (instanceType.IsArray && instanceType != typeof(byte[])) throw new NotSupportedException($"Array types cannot be used in this method, except for byte[] to store Buffers. Use PushArray instead.");
+			}
 
 			lock (_stateLock) {
 				if (instance is null) {
@@ -1027,6 +1211,18 @@ namespace Luau.API {
 				} else if (instance is byte[] buffer) {
 					PushBuffer(buffer);
 					return;
+				} else if (instance is Delegate @delegate) {
+					PushCSDelegate(@delegate);
+					return;
+				} else if (instance is ConstructorInfo ctor) {
+					PushCSConstructor(ctor);
+					return;
+				} else if (instance is MethodInfo mtd) {
+					PushCSMethod(mtd);
+					return;
+				} else if (instance is MethodBase mbase) {
+					PushCSMethod(mbase);
+					return;
 				} else if (instance is Type type) {
 					UserdataHandle* udHandle = NewUserdataTaggedWithMetatable<UserdataHandle>(LuauTypeStorage.USERDATA_TAG_CSHARP_TYPE_DECLARATION);
 					*udHandle = UserdataHandle.Referencing(type);
@@ -1044,9 +1240,213 @@ namespace Luau.API {
 			}
 		}
 
+		/// <summary>
+		/// Pushes an array to this state. This can push the array as a new <c>table</c>, or it can push each value individually in 
+		/// sequence, depending on the value of <paramref name="asTable"/>.
+		/// <para/>
+		/// When pushing as a table, recursive references are supported, however when flattening (pushing each value in sequence), it is not
+		/// as this would result in an infinite length sequence.
+		/// </summary>
+		/// <param name="array">The array to push to the stack.</param>
+		/// <param name="asTable">If <see langword="true"/>, the value is pushed as a table. Note that this does support nested and recursive arrays.</param>
+		/// <param name="multidimensionalArraysAreLinear"><strong>Jagged arrays are not supported, this must always be true</strong> | If true, arrays with more than one dimension like <c>T[x, y]</c> are written sequentially. Otherwise, they are written as jagged tables (<c>t[x][y]</c>).</param>
+		/// <param name="checkedArithmetic">If true, certain casts will be checked. In particular this affects <see cref="ulong"/> and <see cref="nuint"/> which will raise <see cref="OverflowException"/> if greater than <see cref="long.MaxValue"/></param>
+		public void PushArray(Array array, bool asTable, bool multidimensionalArraysAreLinear = true, bool checkedArithmetic = false) {
+			if (!multidimensionalArraysAreLinear) throw new NotImplementedException("Multidimension array to jagged array conversion is not yet implemented.");
+
+			lock (_stateLock) {
+				int top = GetTop();
+				try {
+					PushArray(array, asTable, multidimensionalArraysAreLinear, checkedArithmetic, []);
+				} catch {
+					// Revert the stack if it breaks. Also clean up the stack since we may have allocated a lot.
+					SetTop(top);
+					IssueGCCommand(LuauGCOperation.Collect);
+				}
+			}
+		}
+
+		private void PushArray(Array array, bool asTable, bool multidimensionalArraysAreLinear, bool checkedArithmetic, Dictionary<object, int> cyclicReferences) {
+			if (cyclicReferences.TryGetValue(array, out int oldStackIndex)) {
+				if (!asTable) throw new NotSupportedException($"Cyclic arrays cannot be pushed to the stack in sequence. Consider setting {nameof(asTable)}=true.");
+				PushValue(oldStackIndex);
+				return;
+			}
+
+			if (asTable) {
+				NewArray(array.Length);
+				int table = GetTop();
+				cyclicReferences.Add(array, table);
+				for (int i = 0; i < array.Length; i++) {
+					object? value = array.GetValue(i);
+					if (value is Array subArray) {
+						PushArray(subArray, asTable, checkedArithmetic, multidimensionalArraysAreLinear, cyclicReferences);
+						RawSetI(table, i + 1);
+					} else {
+						Push(value, checkedArithmetic);
+						RawSetI(table, i + 1);
+					}
+				}
+			} else {
+				cyclicReferences.Add(array, int.MaxValue);
+				for (int i = 0; i < array.Length; i++) {
+					object? value = array.GetValue(i);
+					if (value is Array subArray) {
+						PushArray(subArray, asTable, checkedArithmetic, multidimensionalArraysAreLinear, cyclicReferences);
+					} else {
+						Push(value, checkedArithmetic);
+					}
+				}
+			}
+		}
+
+
+		/// <summary>
+		/// A variant of <see cref="PushCFunction(LuauCFunction, string, int)"/> which automatically processes and wraps
+		/// an entire C# Delegate. This supports both static delegates and closures, and also supports <see cref="MulticastDelegate"/>.
+		/// <para/>
+		/// The pushed function inherits the environment of the executing function <strong><em>at the time this method is called.</em></strong>
+		/// It can be overridden using <see cref="SetFunctionEnvironment(int)"/>. If this is a top level function (i.e. the executing code is the
+		/// actual code loaded into the state itself, top level code) then it will fall back to <see cref="LUA_GLOBALSINDEX"/> instead. As a note,
+		/// an inherited table is a stored reference. This means that if the globals table is replaced via <see cref="Replace"/>, any function
+		/// which inherited the global table will still have a reference to the old global table. Only top level functions actively reference
+		/// the current globals table each time the environment is queried.
+		/// </summary>
+		/// <param name="delegate">The delegate to push to the stack.</param>
+		public LuauCFunction PushCSDelegate(Delegate @delegate) {
+			LuauCFunction cfunc = MethodAdapter.MakeAdapter(@delegate);
+
+			// Push it as a closure. We also have to support multicast delegates just in case!
+			// From MSDN: "Each delegate in the array represents exactly one method."
+			// ^ https://learn.microsoft.com/en-us/dotnet/api/system.delegate.getinvocationlist?view=net-10.0
+			Delegate[] invocationList = @delegate.GetInvocationList();
+			PushCFunction(cfunc, cfunc.Method.Name, 0);
+			PushInteger(invocationList.Length);
+			if (!@delegate.Method.IsStatic) {
+				NewArray(invocationList.Length);
+				for (int i = 0; i < invocationList.Length; i++) {
+					Push(invocationList[i].Target);
+					RawSetI(-2, i + 1);
+				}
+			} else {
+				PushNil();
+			}
+			PushCFunctionPtr(&CSClosureInvocationHelper, "CSFunctionClosureInvocationHelper", 3);
+				
+			return cfunc;
+		}
+
+		/// <summary>
+		/// This is a helper function for the Luau state which, provided with three upvalues (invocation list length, method, invocation list targets?)
+		/// will invoke every method in the invocation list as a closure. This is the main force driving <see cref="PushCSDelegate(Delegate)"/>.
+		/// </summary>
+		/// <param name="L"></param>
+		/// <returns></returns>
+		[UnmanagedCallersOnly]
+		private static int CSClosureInvocationHelper(PLuaState L) {
+			using LuauState state = new LuauState(L);
+			state.EnterLock();
+			try {
+				// The function is in upvalue slot 1.
+				// The number of closures (invocations) is in slot 2.
+				// Slot 3 is a table containing every target, or nil if the method is static
+				bool isStatic = state.IsNil(UpvalueIndex(3));
+				int amount = (int)state.ToIntegerImplicit(UpvalueIndex(2));
+				int argN = state.GetTop();
+				int extraArg = isStatic ? 0 : 1;
+				if (amount > 1) {
+					for (int i = 1; i <= amount; i++) {
+						if (!state.CheckStack(argN + 1 + extraArg)) return state.Error("Stack overflow!");
+
+						// Push the function, current target, and then duplicate all of the arguments.
+						state.PushValue(UpvalueIndex(1)); // Push function
+						if (!isStatic) state.RawGetI(UpvalueIndex(3), i); // Push target
+						for (int j = 1; j <= argN; j++) {
+							state.PushValue(j); // Push argument j
+						}
+
+						state.Call(argN + extraArg, 0);
+					}
+				} else if (amount == 1) {
+					// Can optimize this one since it's just a single call.
+					state.PushValue(UpvalueIndex(1)); // Push function
+					state.Insert(1); // Move it to the bottom of the stack.
+					if (!isStatic) {
+						state.RawGetI(UpvalueIndex(3), 1); // Push target
+						state.Insert(2); // Move it above the function.
+					}
+					state.Call(argN + extraArg, 0);
+				}
+				return 0;
+			} finally {
+				state.ExitLock();
+			}
+		}
+
+		/// <summary>
+		/// A variant of <see cref="PushCFunction(LuauCFunction, string, int)"/> which automatically processes and wraps
+		/// an entire C# method statically. If the method is an instance method, this generates a "pseudo-static" method (a static method
+		/// with an identical signature, except the "this" parameter is a literal parameter and takes the first position). This means the
+		/// method expects its first parameter to be an instance of the type to invoke on. This is useful for the generated code as the calling
+		/// scheme is exactly the same in the underlying machine code.
+		/// <para/>
+		/// The pushed function inherits the environment of the executing function <strong><em>at the time this method is called.</em></strong>
+		/// It can be overridden using <see cref="SetFunctionEnvironment(int)"/>. If this is a top level function (i.e. the executing code is the
+		/// actual code loaded into the state itself, top level code) then it will fall back to <see cref="LUA_GLOBALSINDEX"/> instead. As a note,
+		/// an inherited table is a stored reference. This means that if the globals table is replaced via <see cref="Replace"/>, any function
+		/// which inherited the global table will still have a reference to the old global table. Only top level functions actively reference
+		/// the current globals table each time the environment is queried.
+		/// <para/>
+		/// See also: <see cref="PushCSDelegate(Delegate)"/>
+		/// </summary>
+		/// <param name="method"></param>
+		public LuauCFunction PushCSMethod(MethodInfo method) {
+			LuauCFunction cfunc = MethodAdapter.MakeAdapter(method);
+			PushCFunction(cfunc, cfunc.Method.Name, 0);
+			return cfunc;
+		}
+
+		/// <inheritdoc cref="PushCSMethod(MethodInfo)"/>
+		public LuauCFunction PushCSConstructor(ConstructorInfo method) {
+			LuauCFunction cfunc = MethodAdapter.MakeAdapter(method);
+			PushCFunction(cfunc, cfunc.Method.Name, 0);
+			return cfunc;
+		}
+
+		/// <inheritdoc cref="PushCSMethod(MethodInfo)"/>
+		public LuauCFunction PushCSMethod(MethodBase method) {
+			if (method is ConstructorInfo ctor) {
+				return PushCSConstructor(ctor);
+			} else if (method is MethodInfo mtd) {
+				return PushCSMethod(mtd);
+			}
+			throw new ArgumentException("The method must be either a ConstructorInfo or MethodInfo");
+		}
+
+
 		#endregion
 
 		#region Metadata
+
+		private string GetBestLuauTypeName(Type csType) {
+			if (csType.IsPrimitive) {
+				// C#: The primitive types are Boolean, Byte, SByte, Int16, UInt16, Int32, UInt32, Int64, UInt64, IntPtr, UIntPtr, Char, Double, and Single.
+				if (csType == typeof(bool)) {
+					return TypeNameOf(LuauType.Boolean);
+				} else if (csType == typeof(float) || csType == typeof(double)) {
+					return TypeNameOf(LuauType.Number);
+				} else {
+					return TypeNameOf(LuauType.Integer);
+				}
+			} else if (csType == typeof(Vector2) || csType == typeof(Vector3) || csType == typeof(Vector4) || csType == typeof(Vector128<float>)) {
+				return TypeNameOf(LuauType.Vector);
+			} else if (csType == typeof(string)) {
+				return TypeNameOf(LuauType.String);
+			} else if (csType == typeof(byte[])) {
+				return TypeNameOf(LuauType.Buffer);
+			}
+			return csType.Name;
+		}
 
 		/// <summary>
 		/// A custom version of <see cref="ToStringImplicit(int)"/> that has unique behavior for non-string types,
@@ -1057,74 +1457,68 @@ namespace Luau.API {
 		/// <returns></returns>
 		public string ToStringRich(int index, bool useMetamethod) {
 			lock (_stateLock) {
-				int top = GetTop();
-				try {
-					index = AbsoluteIndex(index);
-					LuauType type = TypeOf(index);
-					if (type == LuauType.Nil) {
-						return "nil";
-					} else if (type == LuauType.None) {
-						return "no value";
-					} else if (type == LuauType.Boolean) {
-						return ToBooleanExplicit(index) ? "true" : "false";
-					} else if (type == LuauType.Number) {
-						return ToNumberExplicit(index).ToString("R");
-					} else if (type == LuauType.Integer) {
-						return ToIntegerExplicit(index).ToString();
-					} else if (type == LuauType.Vector) {
-						return ToVector(index).ToString();
-					} else if (type == LuauType.Thread) {
-						LuauState thread = ToThread(index)!;
-						if (thread == GlobalStatePrivate) {
-							return "Luau :: CORE STATE";
-						} else {
-							LuauCustomThreadData threadData = thread.GetThreadData();
-							return $"Luau :: {threadData.Name}";
-						}
-					} else if (type == LuauType.Buffer) {
-						int length = ObjLen(index);
-						return $"byte[{length}] @ 0x{((size_t)ToPointer(index)):X16}";
-					} else if (type == LuauType.Table) {
-						return $"table @ 0x{((size_t)ToPointer(index)):X16}";
-					} else if (type == LuauType.Function) {
-						void* ptr = ToPointer(index);
-						string? functionName = GetFunctionName(index);
-						if (IsCFunction(index)) {
-							return $"C# Method :: {functionName} @ 0x{(size_t)ptr:X16}";
-						} else {
-							if (ptr == null) {
-								return $"Lua Function :: {functionName ?? "<nil, somehow?>"} @  <? ERROR NO ADDRESS ?>";
-							} else {
-								if (string.IsNullOrWhiteSpace(functionName)) {
-									functionName = "<anonymous function>";
-								}
-								return $"Lua Function :: {functionName} @ 0x{(size_t)ptr:X16}";
-							}
-						}
-
-					} else if (type == LuauType.Userdata) {
-						void* ptr = ToPointer(index);
-						string? asString = null;
-						if (useMetamethod) {
-							asString = ToStringExplicit(index, true);
-						}
-						return asString ?? $"userdata @ 0x{(size_t)ptr:X16}";
-
-					} else if (type == LuauType.LightUserdata) {
-						void* ptr = ToPointer(index);
-						string? asString = null;
-						if (useMetamethod) {
-							asString = ToStringExplicit(index, true);
-						}
-						return asString ?? $"0x{(size_t)ptr:X16}"; // Just the address alone, since that's what light userdata is.
-
+				LuauType type = TypeOf(index);
+				if (type == LuauType.Nil) {
+					return "nil";
+				} else if (type == LuauType.None) {
+					return "no value";
+				} else if (type == LuauType.Boolean) {
+					return ToBooleanExplicit(index) ? "true" : "false";
+				} else if (type == LuauType.Number) {
+					return ToNumberExplicit(index).ToString("R");
+				} else if (type == LuauType.Integer) {
+					return ToIntegerExplicit(index).ToString();
+				} else if (type == LuauType.Vector) {
+					return ToVector(index).ToString();
+				} else if (type == LuauType.Thread) {
+					LuauState thread = ToThread(index)!;
+					if (thread == GlobalStatePrivate) {
+						return "Luau :: CORE STATE";
 					} else {
-						string? asString = useMetamethod ? ToStringImplicit(index, true) : null;
-						return asString ?? $"<unhandled type {type}>";
-
+						LuauCustomThreadData threadData = thread.GetThreadData();
+						return $"Luau :: {threadData.Name}";
 					}
-				} finally {
-					SetTop(top); // Reset the stack state in case something shits the bed mid-edit.
+				} else if (type == LuauType.Buffer) {
+					int length = ObjLen(index);
+					return $"byte[{length}] @ 0x{((size_t)ToPointer(index)):X16}";
+				} else if (type == LuauType.Table) {
+					return $"table @ 0x{((size_t)ToPointer(index)):X16}";
+				} else if (type == LuauType.Function) {
+					void* ptr = ToPointer(index);
+					string? functionName = GetFunctionName(index);
+					if (IsCFunction(index)) {
+						return $"C# Method :: {functionName} @ 0x{(size_t)ptr:X16}";
+					} else {
+						if (ptr == null) {
+							return $"Lua Function :: {functionName ?? "<nil, somehow?>"} @  <? ERROR NO ADDRESS ?>";
+						} else {
+							if (string.IsNullOrWhiteSpace(functionName)) {
+								functionName = "<anonymous function>";
+							}
+							return $"Lua Function :: {functionName} @ 0x{(size_t)ptr:X16}";
+						}
+					}
+
+				} else if (type == LuauType.Userdata) {
+					void* ptr = ToPointer(index);
+					string? asString = null;
+					if (useMetamethod) {
+						asString = ToStringExplicit(index, true);
+					}
+					return asString ?? $"userdata @ 0x{(size_t)ptr:X16}";
+
+				} else if (type == LuauType.LightUserdata) {
+					void* ptr = ToPointer(index);
+					string? asString = null;
+					if (useMetamethod) {
+						asString = ToStringExplicit(index, true);
+					}
+					return asString ?? $"0x{(size_t)ptr:X16}"; // Just the address alone, since that's what light userdata is.
+
+				} else {
+					string? asString = useMetamethod ? ToStringImplicit(index, true) : null;
+					return asString ?? $"<unhandled type {type}>";
+
 				}
 			}
 		}
@@ -1143,37 +1537,37 @@ namespace Luau.API {
 						return "no value";
 					case LuauType.Nil:
 						return "nil";
-					/*
-					case LuauType.Boolean:
-						return "boolean";
-					case LuauType.Number:
-						return "number";
-					case LuauType.Integer:
-						return "integer";
-					case LuauType.Vector:
-						return "vector";
-					case LuauType.String:
-						return "string";
-					case LuauType.Table:
-						return "table";
-					case LuauType.Function:
-						return "function";
-					case LuauType.Thread:
-						return "thread";
-					case LuauType.Buffer:
-						return "buffer";
-					case LuauType.Class:
-						return "class";
-					case LuauType.Object:
-						return "object";
+						/*
+						case LuauType.Boolean:
+							return "boolean";
+						case LuauType.Number:
+							return "number";
+						case LuauType.Integer:
+							return "integer";
+						case LuauType.Vector:
+							return "vector";
+						case LuauType.String:
+							return "string";
+						case LuauType.Table:
+							return "table";
+						case LuauType.Function:
+							return "function";
+						case LuauType.Thread:
+							return "thread";
+						case LuauType.Buffer:
+							return "buffer";
+						case LuauType.Class:
+							return "class";
+						case LuauType.Object:
+							return "object";
 
-					case LuauType.DeadKey:
-						return "dead key";
-					case LuauType.Proto:
-						return "closure prototype";
-					case LuauType.UpVal:
-						return "upvalue";
-					*/
+						case LuauType.DeadKey:
+							return "dead key";
+						case LuauType.Proto:
+							return "closure prototype";
+						case LuauType.UpVal:
+							return "upvalue";
+						*/
 				}
 
 				if (type == LuauType.Userdata) {
@@ -1265,8 +1659,6 @@ namespace Luau.API {
 			}
 		}
 
-		#endregion
-
 		/// <summary>
 		/// A helper method which converts an enum value into a string by analyzing its values. This assembles it in the form of
 		/// <c>TypeName[Flag1 | Flag2 | Flag3 | ... | 0xABCD]</c> where all named flags are first, and then any numeric value that
@@ -1329,6 +1721,31 @@ namespace Luau.API {
 			}
 		}
 
+		#endregion
+
+		private static void FirstChanceExceptionHandler(object? sender, FirstChanceExceptionEventArgs e) {
+			if (Current != null) {
+				Exception exc = e.Exception;
+				if (exc is SEHException) return; // Prevent recursion
+				string message = exc.Message;
+				try {
+					LuauDebugInfo debugInfo = Current.GetDebugInfoForLog(1);
+					if (exc is not LuauStatusException) {
+						// If it is, the message already includes the relevant text. And it's more accurate.
+						//message += "\n" + exc.StackTrace;
+						string? trace = Current.DebugTrace();
+						if (!string.IsNullOrWhiteSpace(trace)) {
+							//trace = string.Join('\n', trace.Split('\n').SkipWhile(static seg => seg.StartsWith("[C]")));
+							message += "\n" + trace;
+						}
+					} else {
+						//message += "\n" + exc.StackTrace;
+					}
+					InvokeLog(Current, LogKind.Error, message, debugInfo);
+				} catch { }
+				NativeBindings.luaL_errorL(Current._state, message);
+			}
+		}
 
 		/// <summary>
 		/// The destructor for userdatas which are represented by <see cref="UserdataHandle"/>

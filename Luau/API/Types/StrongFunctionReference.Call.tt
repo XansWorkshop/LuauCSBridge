@@ -35,18 +35,26 @@ for (int i = 0; i < OVERLOADS_TO_GENERATE; i++) {
 				int returnCount = isTupleType ? ValueTupleAccessor.GetValueTupleSize(typeof(TReturn)) : 1;
 
 				PushToStack();
+				int argN = 0;
 <#
 	for (int j = 0; j <= i; j++) {
 #>
-				State.Push(t<#=j+1#>);
+				if (typeof(T<#=j+1#>).IsArray && t<#=j+1#> != null) {
+					Array asArray = (Array)(object)t<#=j+1#>;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t<#=j+1#>);
+					argN++;
+				}
 <#
 	}
 #>
-				State.Call(<#=i+1#>, returnCount);
+				State.Call(argN, returnCount);
 
 				TReturn? retval;
 				if (isTupleType) {
-					State.TryToManyObjects(-returnCount, out retval);
+					State.TryToManyObjectsTuple(-returnCount, out retval);
 				} else {
 					State.TryToObject(-1, out retval);
 				}
@@ -66,14 +74,22 @@ for (int i = 0; i < OVERLOADS_TO_GENERATE; i++) {
 			State.EnterLock();
 			try {
 				PushToStack();
+				int argN = 0;
 <#
 	for (int j = 0; j <= i; j++) {
 #>
-				State.Push(t<#=j+1#>);
+				if (typeof(T<#=j+1#>).IsArray && t<#=j+1#> != null) {
+					Array asArray = (Array)(object)t<#=j+1#>;
+					State.PushArray(asArray, false);
+					argN += asArray.Length;
+				} else {
+					State.Push(t<#=j+1#>);
+					argN++;
+				}
 <#
 	}
 #>
-				State.Call(<#=i+1#>, 0);
+				State.Call(argN, 0);
 			} finally {
 				State.ExitLock();
 			}

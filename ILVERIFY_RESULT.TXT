@@ -1,2 +1,4 @@
-[IL]: Error [StackUnderflow]: [F:\Users\Xan\source\godot\luau_cs_bridge\debug_luau_adapter_assembly.dll : LuauTranslationLayer::<LUAU_CS_BRIDGE>_Luau.API.Tests.AllMembersTest::FireEvent 0x06000336(native uint)][offset 0x0000005E] Stack underflow.
-1 Error(s) Verifying F:\Users\Xan\source\godot\luau_cs_bridge\debug_luau_adapter_assembly.dll
+[IL]: Error [MethodAccess]: [F:\Users\Xan\source\godot\luau_cs_bridge\debug_luau_adapter_assembly.dll : LuauTranslationLayer::Luau.API.Tests.AllMembersTest::LuauConstructor MD[0x06000356](native uint)][offset 0x00000070] Method is not visible.
+[IL]: Error [MethodAccess]: [F:\Users\Xan\source\godot\luau_cs_bridge\debug_luau_adapter_assembly.dll : LuauTranslationLayer::Luau.API.Tests.AllMembersTest::LuauConstructor MD[0x06000356](native uint)][offset 0x00000093] Method is not visible.
+[IL]: Error [PathStackDepth]: [F:\Users\Xan\source\godot\luau_cs_bridge\debug_luau_adapter_assembly.dll : LuauTranslationLayer::Luau.API.Tests.AllMembersTest::VarArgsMethod MD[0x0600035E](native uint)][offset 0x0000010E] Stack depth differs depending on path.
+3 Error(s) Verifying F:\Users\Xan\source\godot\luau_cs_bridge\debug_luau_adapter_assembly.dll

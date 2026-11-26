@@ -99,9 +99,30 @@ namespace Luau.Implementation.Wrapper {
 				Type[]? genericTypeArguments = methodOrCtor.DeclaringType.IsConstructedGenericType ? methodOrCtor.DeclaringType.GetGenericArguments() : null;
 				Type[]? genericMethodArguments = methodOrCtor.IsConstructedGenericMethod ? methodOrCtor.GetGenericArguments() : null;
 
+				int lastParameterIndex = parameters.Count - 1;
+				bool isLastParamVarArgs = false;
 				for (int i = 0; i < parameters.Count; i++) {
 					ParameterInfo parameter = parameters[i];
 					Type type = parameter.ParameterType;
+
+					if (type.IsArray) {
+						if ((i != lastParameterIndex) || (i == lastParameterIndex && parameter.GetCustomAttribute<ParamArrayAttribute>() == null)) {
+							throw new NotSupportedException($"Parameter '{parameter.Name}' of method {methodOrCtor.Name} (from {methodOrCtor.DeclaringType.FullName}) is an array type. Methods cannot have array parameters, unless the parameter is the last in the method, and is a \"params\" parameter (i.e. params object[] whateverNameHere).");
+						}
+						isLastParamVarArgs = true;
+						parameterFlags[i] |= ParameterFlags.IsVarargs;
+					} else if (type.IsByRefLike) {
+						if (type.IsConstructedGenericType) {
+							Type genDef = type.GetGenericTypeDefinition();
+							if (genDef == typeof(Span<>) || genDef == typeof(ReadOnlySpan<>)) {
+								throw new NotSupportedException("Span types cannot be used because they are ref structs, which are not supported by Luau.");
+							}
+						}
+						throw new NotSupportedException($"Parameter '{parameter.Name}' of method {methodOrCtor.Name} (from {methodOrCtor.DeclaringType.FullName}) is a ref struct. This is not supported by Luau.");
+					} else if (type.IsByRef) {
+						throw new NotSupportedException($"Parameter '{parameter.Name}' of method {methodOrCtor.Name} (from {methodOrCtor.DeclaringType.FullName}) is a 'ref', 'in', or 'out' parameter. This is not supported by Luau.");
+					}
+
 					if (type.IsGenericTypeParameter) {
 						type = genericTypeArguments![type.GenericParameterPosition];
 					} else if (type.IsGenericMethodParameter) {
@@ -158,13 +179,57 @@ namespace Luau.Implementation.Wrapper {
 						il.MarkLabel(isUserdata);
 					}
 
-					il.Emit(OpCodes.Ldloc, stateLocal);
-					il.Emit(OpCodes.Ldstr, parameterName);
-					il.Emit(OpCodes.Ldc_I4, i + 1); // Yes it's safe to go above the top of the stack. See: LuauType.None
-					il.Emit(OpCodes.Ldloca, parameterLocals[i]);
-					il.Emit(OpCodes.Ldc_I4_1);
-					il.Emit(OpCodes.Call, LUAU_STATE_TO_OBJECT_OR_ERROR.MakeGenericMethod(parameter.ParameterType));
-					il.Emit(OpCodes.Stloc, loadedType);
+					if (i == lastParameterIndex && isLastParamVarArgs) {
+						// Push the first Luau stack index allll the way back here. We use it at the end.
+						LocalBuilder length = il.DeclareNamedLocal(typeof(int), "length");
+						il.Emit(OpCodes.Ldloc, stackTop);
+						il.Emit(OpCodes.Ldc_I4, i); 
+						// ^ Don't do i + 1 even though that is the start index.
+						// stackTop is inclusive, so we would add 1 to the result anyway.
+						// By removing 1 from the subtracted amount, we do the same thing without putting an extra addition.
+						il.Emit(OpCodes.Sub);
+						il.Emit(OpCodes.Stloc, length);
+						il.Emit(OpCodes.Ldloc, length);
+						il.Emit(OpCodes.Ldc_I4_0);
+						Label acceptableLength = il.EmitJump(OpCodes.Bge);
+						il.Emit(OpCodes.Ldc_I4_0);
+						il.Emit(OpCodes.Stloc, length);
+
+						il.MarkLabel(acceptableLength);
+						il.Emit(OpCodes.Ldloc, length);
+						il.Emit(OpCodes.Ldc_I4_0);
+						Label isNonzero = il.EmitJump(OpCodes.Bne_Un);
+						il.Emit(OpCodes.Call, ARRAY_EMPTY.MakeGenericMethod(parameter.ParameterType.GetElementType()!));
+						il.Emit(OpCodes.Stloc, parameterLocals[i]);
+						Label end = il.EmitJump(OpCodes.Br);
+						
+						il.MarkLabel(isNonzero);
+						il.Emit(OpCodes.Ldtoken, parameter.ParameterType);
+						il.EmitCallStaticDelegate(Type.GetTypeFromHandle);
+						il.Emit(OpCodes.Ldloc, length);
+						il.Emit(OpCodes.Call, ARRAY_FROM_ARRAY_TYPE);
+
+						// Slight detour:
+						il.Emit(OpCodes.Castclass, parameter.ParameterType);
+						il.Emit(OpCodes.Stloc, parameterLocals[i]);
+
+						il.Emit(OpCodes.Ldloc, stateLocal);
+						il.Emit(OpCodes.Ldstr, parameterName + "...");
+						il.Emit(OpCodes.Ldc_I4, i + 1); // Yes it's safe to go above the top of the stack. See: LuauType.None
+						il.Emit(OpCodes.Ldloc, parameterLocals[i]);
+						il.Emit(OpCodes.Ldc_I4_1); // checkedArithmetic
+						il.Emit(OpCodes.Call, LUAU_STATE_TO_MANY_OBJECTS_ARRAY_OR_ERROR);
+						
+						il.MarkLabel(end);
+					} else {
+						il.Emit(OpCodes.Ldloc, stateLocal);
+						il.Emit(OpCodes.Ldstr, parameterName);
+						il.Emit(OpCodes.Ldc_I4, i + 1); // Yes it's safe to go above the top of the stack. See: LuauType.None
+						il.Emit(OpCodes.Ldloca, parameterLocals[i]);
+						il.Emit(OpCodes.Ldc_I4_1);
+						il.Emit(OpCodes.Call, LUAU_STATE_TO_OBJECT_OR_ERROR.MakeGenericMethod(parameter.ParameterType));
+						il.Emit(OpCodes.Stloc, loadedType);
+					}
 
 					if (parameterFlags[i] == 0) {
 						// Not nullable, no default value, and not AllowNil
@@ -276,6 +341,8 @@ namespace Luau.Implementation.Wrapper {
 
 		private static readonly MethodInfo LUAU_STATE_TO_OBJECT_OR_ERROR = typeof(LuauState).GetMethod(nameof(LuauState.ToObjectOrLuauError), BindingFlags.Public | BindingFlags.Instance)!;
 
+		private static readonly MethodInfo LUAU_STATE_TO_MANY_OBJECTS_ARRAY_OR_ERROR = typeof(LuauState).GetMethod(nameof(LuauState.ToManyObjectsArrayOrError), BindingFlags.Public | BindingFlags.Instance)!;
+
 		private static readonly MethodInfo LUAU_STATE_PUSH = typeof(LuauState).GetMethod(nameof(LuauState.Push), 1, BindingFlags.Public | BindingFlags.Instance, [Type.MakeGenericMethodParameter(0), typeof(bool)])!;
 
 		private static readonly MethodInfo LUAU_STATE_TYPE_OF = typeof(LuauState).GetMethod(nameof(LuauState.TypeOf), BindingFlags.Public | BindingFlags.Instance)!;
@@ -288,6 +355,8 @@ namespace Luau.Implementation.Wrapper {
 
 		private static readonly MethodInfo NULLABLE_LUAUTYPE_GET_VALUE = typeof(LuauType?).GetProperty(nameof(Nullable<>.Value), BindingFlags.Public | BindingFlags.Instance)!.GetMethod!;
 
+		private static readonly MethodInfo ARRAY_FROM_ARRAY_TYPE = typeof(Array).GetMethod(nameof(Array.CreateInstanceFromArrayType), BindingFlags.Public | BindingFlags.Static, [typeof(Type), typeof(int)])!;
+		private static readonly MethodInfo ARRAY_EMPTY = typeof(Array).GetMethod(nameof(Array.Empty), BindingFlags.Public | BindingFlags.Static, [])!;
 		#endregion
 
 		[Flags]
@@ -298,6 +367,8 @@ namespace Luau.Implementation.Wrapper {
 			IsNullable = 1 << 1,
 
 			HasAllowNilAttribute = 1 << 2,
+
+			IsVarargs = 1 << 3
 
 		}
 

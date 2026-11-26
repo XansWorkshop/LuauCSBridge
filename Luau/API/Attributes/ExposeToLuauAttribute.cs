@@ -123,7 +123,8 @@ namespace Luau.Implementation.Attributes {
 			/// <summary>
 			/// To be used when decorating a static method which returns its declaring type. This will tell the system
 			/// to treat this method as the class's constructor as far as Luau is concerned. It is intended for use where
-			/// no C# constructor is suitable for use by Luau, so a special supplement is necessary.
+			/// no C# constructor is suitable for use by Luau, or where multiple return values are required, so a special 
+			/// supplement is necessary.
 			/// </summary>
 			SupplementalConstructor = 1 << 0,
 

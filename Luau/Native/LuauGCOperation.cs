@@ -14,7 +14,7 @@ namespace Luau.Native {
 		/// Stops the garbage collector. Has no return value (it should be discarded), and no <c>parameter</c> (pass 0).
 		/// </summary>
 		/// <remarks>
-		/// This is used in <see cref="LuauState.GCCommand(LuauGCOperation, int)"/>
+		/// This is used in <see cref="LuauState.IssueGCCommand(LuauGCOperation, int)"/>
 		/// </remarks>
 		Stop,
 
@@ -22,7 +22,7 @@ namespace Luau.Native {
 		/// Restarts the garbage collector. Has no return value (it should be discarded), and no <c>parameter</c> (pass 0).
 		/// </summary>
 		/// <remarks>
-		/// This is used in <see cref="LuauState.GCCommand(LuauGCOperation, int)"/>
+		/// This is used in <see cref="LuauState.IssueGCCommand(LuauGCOperation, int)"/>
 		/// </remarks>
 		Restart,
 
@@ -30,7 +30,7 @@ namespace Luau.Native {
 		/// Performs a full garbage-collection cycle. Has no return value (it should be discarded), and no <c>parameter</c> (pass 0).
 		/// </summary>
 		/// <remarks>
-		/// This is used in <see cref="LuauState.GCCommand(LuauGCOperation, int)"/>
+		/// This is used in <see cref="LuauState.IssueGCCommand(LuauGCOperation, int)"/>
 		/// </remarks>
 		Collect,
 
@@ -38,7 +38,7 @@ namespace Luau.Native {
 		/// Returns the current amount of memory (in kiB) in use by Luau. Has no <c>parameter</c> (pass 0).
 		/// </summary>
 		/// <remarks>
-		/// This is used in <see cref="LuauState.GCCommand(LuauGCOperation, int)"/>
+		/// This is used in <see cref="LuauState.IssueGCCommand(LuauGCOperation, int)"/>
 		/// </remarks>
 		Count,
 
@@ -47,7 +47,7 @@ namespace Luau.Native {
 		/// Used in tandem with <see cref="Count"/> to get a more precise reading.
 		/// </summary>
 		/// <remarks>
-		/// This is used in <see cref="LuauState.GCCommand(LuauGCOperation, int)"/>
+		/// This is used in <see cref="LuauState.IssueGCCommand(LuauGCOperation, int)"/>
 		/// </remarks>
 		Countb,
 
@@ -55,7 +55,7 @@ namespace Luau.Native {
 		/// Returns <c>1</c> if the garbage collector is active. Has no <c>parameter</c> (pass 0).
 		/// </summary>
 		/// <remarks>
-		/// This is used in <see cref="LuauState.GCCommand(LuauGCOperation, int)"/>
+		/// This is used in <see cref="LuauState.IssueGCCommand(LuauGCOperation, int)"/>
 		/// </remarks>
 		IsRunning,
 
@@ -67,7 +67,7 @@ namespace Luau.Native {
 		/// about the current memory landscape.
 		/// </summary>
 		/// <remarks>
-		/// This is used in <see cref="LuauState.GCCommand(LuauGCOperation, int)"/>
+		/// This is used in <see cref="LuauState.IssueGCCommand(LuauGCOperation, int)"/>
 		/// </remarks>
 		Step,
 
@@ -90,13 +90,13 @@ namespace Luau.Native {
 		/// </summary>
 		/// <remarks>
 		/// Returns the old step multiplier. The <c>parameter</c> is the percentage as an integer (i.e. 100% is <c>100</c>)
-		/// This is used in <see cref="LuauState.GCCommand(LuauGCOperation, int)"/>
+		/// This is used in <see cref="LuauState.IssueGCCommand(LuauGCOperation, int)"/>
 		/// </remarks>
 		SetGoal,
 
 		/// <inheritdoc cref="SetGoal"/>
 		/// <remarks>
-		/// This is used in <see cref="LuauState.GCCommand(LuauGCOperation, int)"/>
+		/// This is used in <see cref="LuauState.IssueGCCommand(LuauGCOperation, int)"/>
 		/// <para/>
 		/// Returns the old step size multiplier. The <c>parameter</c> is the percentage as an integer (i.e. 100% is <c>100</c>)
 		/// </remarks>
@@ -104,7 +104,7 @@ namespace Luau.Native {
 
 		/// <inheritdoc cref="SetGoal"/>
 		/// <remarks>
-		/// This is used in <see cref="LuauState.GCCommand(LuauGCOperation, int)"/>
+		/// This is used in <see cref="LuauState.IssueGCCommand(LuauGCOperation, int)"/>
 		/// <para/>
 		/// Returns the old step size in kiB. <c>parameter</c> is also measured in kiB (#bytes / 2^10).
 		/// </remarks>
@@ -114,7 +114,7 @@ namespace Luau.Native {
 		/// Return 1 if the GC is in a paused state. Making a GC step (<see cref="Step"/>) in a paused state will resume the GC.
 		/// </summary>
 		/// <remarks>
-		/// This is used in <see cref="LuauState.GCCommand(LuauGCOperation, int)"/>
+		/// This is used in <see cref="LuauState.IssueGCCommand(LuauGCOperation, int)"/>
 		/// </remarks>
 		IsPaused
 	}

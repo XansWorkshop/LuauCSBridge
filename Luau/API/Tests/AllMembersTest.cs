@@ -4,6 +4,8 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Text;
 
+using Godot;
+
 using Luau.API.Access;
 using Luau.API.Types;
 using Luau.Implementation.Attributes;
@@ -54,6 +56,15 @@ namespace Luau.API.Tests {
 		[ExposeToLuau]
 		public void FireEvent(int value, bool value2) {
 			TestEvent?.Invoke(value, value2);
+		}
+
+		[ExposeToLuau]
+		public void VarArgsMethod(int a, bool b, params long[] extra) {
+			GD.Print($"A: {a}");
+			GD.Print($"B: {b}");
+			for (int i = 0; i < extra.Length; i++) {
+				GD.Print($"extra[{i}]: {extra[i]}");
+			}
 		}
 
 

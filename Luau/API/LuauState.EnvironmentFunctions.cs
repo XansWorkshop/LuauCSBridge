@@ -25,7 +25,7 @@ namespace Luau.API {
 			try {
 				int top = state.GetTop();
 				LuauDebugInfo debugInfo = state.GetDebugInfoForLog(1);
-				
+
 				LogKind kind = (LogKind)state.ToIntegerExplicit(UpvalueIndex(1));
 				StringBuilder sb = new StringBuilder();
 				for (int i = 1; i <= top; i++) {
@@ -134,11 +134,9 @@ namespace Luau.API {
 			try {
 				// First: Check the cache. If we have a cached result, return it.
 				if (!state.IsNil(UpvalueIndex(4))) {
-					Godot.GD.Print("Returning from cache.");
 					state.GetUpvalue(4);
 					return 1;
 				}
-				Godot.GD.Print("Requiring fresh.");
 
 				//state.PushCFunctionPtr(&_Require, "require", 0);
 				// The third upvalue is the require function.
@@ -306,6 +304,120 @@ namespace Luau.API {
 
 				state.PushNil();
 				return 1;
+			} finally {
+				state.ExitLock();
+			}
+		}
+
+		/// <summary>
+		/// Implements <c>isNumberSafe()</c> which returns true if the provided integer can be represented as a number.
+		/// </summary>
+		/// <param name="L"></param>
+		/// <returns></returns>
+		[UnmanagedCallersOnly]
+		private static int _IsNumberSafe(PLuaState L) {
+			using LuauState state = new LuauState(L);
+			state.EnterLock();
+			try {
+				const long MAX_SAFE = 1 << 53;
+				const long MIN_SAFE = -MAX_SAFE;
+				state.AssertIsInteger("value", 1, false);
+				long value = state.ToIntegerImplicit(1);
+				state.PushBoolean(value >= MIN_SAFE && value <= MAX_SAFE);
+				return 1;
+			} finally {
+				state.ExitLock();
+			}
+		}
+
+		/// <summary>
+		/// Implements <c>packargs(...)</c>
+		/// </summary>
+		/// <param name="L"></param>
+		/// <returns></returns>
+		[UnmanagedCallersOnly]
+		private static int _PackArgs(PLuaState L) {
+			[UnmanagedCallersOnly]
+			static int _ClosureGetLen(PLuaState L) {
+				using LuauState state = new LuauState(L);
+				state.EnterLock();
+				try {
+					state.PushValue(UpvalueIndex(1));
+					return 1;
+				} finally {
+					state.ExitLock();
+				}
+			}
+
+
+			using LuauState state = new LuauState(L);
+			state.EnterLock();
+			try {
+				int argN = state.GetTop();
+				if (!state.CheckStack(4)) return state.Error("Stack overflow!");
+
+				state.NewArray(argN);
+				state.NewTable(0, 1);
+				state.PushNumber(argN);
+				state.PushCFunctionPtr(&_ClosureGetLen, "__len", 1);
+				state.SetField(-2, "__len");
+				state.SetMetatable(-2);
+				state.Insert(1); // Move the result table to the bottom and push everything else up.
+				for (int i = 0; i < argN; i++) {
+					// Push everything backwards, top to bottom, that way the stack only shrinks.
+					state.RawSetI(1, argN - i);
+				}
+				return 1;
+			} finally {
+				state.ExitLock();
+			}
+		}
+
+
+
+		/// <summary>
+		/// A function designed to iterate over varargs <c>for ordinal, value in args(...) do</c>
+		/// </summary>
+		/// <param name="L"></param>
+		/// <returns></returns>
+		[UnmanagedCallersOnly]
+		[Obsolete("This intentionally underflows the stack and is unsafe.", true)]
+		private static int _Args(PLuaState L) {
+			[UnmanagedCallersOnly]
+			static int iterate(PLuaState L) {
+				using LuauState state = new LuauState(L);
+				state.EnterLock();
+				try {
+					long argN = state.ToIntegerImplicit(1);
+					double ordinal = state.ToNumberImplicit(2);
+					// So - We have two arguments from this function, then below that is this function, for the current iterator call.
+					// Then, below that is the same thing again, due to the initial iterator call (so it has the initial args as pushed by _Args).
+					// Finally, below that, we have our varargs.
+
+					// If we underflow the stack, we can peek into those varargs:
+					const int STACK_SKIP = -6;
+					int bottom = STACK_SKIP - (int)argN;
+					if (ordinal < argN) {
+						state.PushValue(bottom + (int)ordinal);
+						state.PushNumber(ordinal + 1);
+						state.Replace(1);
+						state.Replace(2);
+						return 2;
+					}
+					return 0;
+				} finally {
+					state.ExitLock();
+				}
+			}
+
+
+			using LuauState state = new LuauState(L);
+			state.EnterLock();
+			try {
+				state.PushCFunctionPtr(&iterate, "iterate", 0);
+				state.PushInteger(10);
+				state.PushNumber(0);
+				return 3;
 			} finally {
 				state.ExitLock();
 			}

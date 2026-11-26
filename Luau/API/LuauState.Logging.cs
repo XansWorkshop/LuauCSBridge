@@ -69,7 +69,7 @@ namespace Luau.API {
 		/// <summary>
 		/// A helper method which assembles the "default" form of log message.
 		/// </summary>
-		/// <param name="kind">The kind of log message. This determines the prefix of <c>[INFO]</c>, <c>[WARN]</c>, or <c>[FAIL]</c></param>
+		/// <param name="kind">The kind of log message. This determines the prefix of <c>[INFO]</c>, <c>[WARN]</c>, or <c>[ERROR]</c></param>
 		/// <param name="programName">The name of the luau file where the log message was sent from, or <see langword="null"/> if this information is not available.</param>
 		/// <param name="functionName">The name of the function where the log message was sent from, or <see langword="null"/> if this information is not available.</param>
 		/// <param name="lineNumber">The line number where the log message was sent from, or <see langword="null"/> if this information is not available.</param>
@@ -78,19 +78,22 @@ namespace Luau.API {
 		public static string AssembleDefaultLogMessageFormat(LogKind kind, string? programName, string? functionName, int lineNumber, string message) {
 			string prefix = kind switch {
 				LogKind.Print => "INFO",
-				LogKind.Warning => "WARN",
-				LogKind.Error => "FAIL",
+				LogKind.Warning => "WARNING",
+				LogKind.Error => "ERROR",
 				_ => "UHHH"
 			};
+			if (programName == null && functionName == null && lineNumber == 0) {
+				return $"[{prefix}] {message}";
+			}
 			if (programName != null) {
 				if (functionName != null) {
-					return $"[{prefix}] {programName}::{functionName}:{lineNumber}: {message}";
+					return $"[{prefix}] {programName}:[function {functionName}]:{lineNumber}: {message}";
 				} else {
 					return $"[{prefix}] {programName}:{lineNumber}: {message}";
 				}
 			} else {
 				if (functionName != null) {
-					return $"[{prefix}] <?>::{functionName}:{lineNumber}: {message}";
+					return $"[{prefix}] <?>:[function {functionName}]:{lineNumber}: {message}";
 				} else {
 					return $"[{prefix}] <?>:{lineNumber}: {message}";
 				}
