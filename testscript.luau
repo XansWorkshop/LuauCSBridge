@@ -1,17 +1,7 @@
-const CustomEvent = ManagedType "Luau.API.Types.CustomEvent"
+const TestGenericType = ManagedType "Luau.API.Tests.TestGenericType`1"
 
-local event, fire = CustomEvent()
-
-event.Event:Connect(function (...)
-	print(...)
-end)
-
-function DoOtherThing()
-	fire(1, 2, 3)
-end
-
-function DoThing()
-	DoOtherThing()
-end
-
-DoThing()
+print(TestGenericType)
+--TestGenericType.DoThing(nil)
+const TestGenericTypeInt = TestGenericType:MakeGenericType("int")
+print(TestGenericTypeInt)
+TestGenericTypeInt.DoThing(69)

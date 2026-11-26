@@ -28,7 +28,7 @@ namespace Luau.API.Access {
 			/// <param name="returnParameter">The return type of the delegate.</param>
 			/// <returns></returns>
 			public ParameterInfo[] GetDelegateParameters(out ParameterInfo returnParameter) {
-				if (!type.IsDelegateImplementation) throw new NotSupportedException("This method can only be called on delegate types.");
+				if (!type.IsDelegateImplementation) throw new NotSupportedException("This method can only be called on delegate types, not including System.Delegate itself.");
 
 				MethodInfo? invokeMethod = type.GetMethod("Invoke", BindingFlags.Public | BindingFlags.Instance);
 				if (invokeMethod == null) throw new NotSupportedException("A invocation method is not available.");

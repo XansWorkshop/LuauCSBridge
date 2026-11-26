@@ -14,6 +14,14 @@ namespace Luau.API.Tests {
 	public class TestGenericType<T> {
 
 		[ExposeToLuau]
+		public TestGenericType() {
+
+		}
+
+		[ExposeToLuau]
+		public static void DoThing(T value) { }
+
+		[ExposeToLuau]
 		public void AcceptParameter(T value) {
 			GD.Print(value);
 		}

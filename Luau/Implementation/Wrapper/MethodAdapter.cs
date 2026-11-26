@@ -1,5 +1,7 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Data;
 using System.Linq;
 using System.Linq.Expressions;
@@ -9,6 +11,7 @@ using System.Text;
 
 using Luau.API;
 using Luau.API.Access;
+using Luau.API.Attributes;
 using Luau.API.Delegates;
 using Luau.Implementation.Attributes;
 using Luau.Implementation.Wrapper.IL;
@@ -40,6 +43,20 @@ namespace Luau.Implementation.Wrapper {
 			if (CACHE.TryGetValue(method.MetadataToken, out LuauCFunction? existing)) {
 				return existing;
 			}
+			if (method.DeclaringType!.IsGenericTypeDefinition) {
+				throw new NotSupportedException("Invalid attempt to use a generic type with unspecified type parameters. Consider using :MakeGenericType(...) first.");
+			}
+			if (method.IsGenericMethodDefinition) {
+				bool hasUndefinedGenericTypeParams = method.GetGenericArguments().Any(static g => g.IsGenericTypeParameter);
+				bool hasUndefinedGenericMethodParams = method.GetGenericArguments().Any(static g => g.IsGenericMethodParameter);
+				if (hasUndefinedGenericMethodParams) {
+					// This is always a failure either way.
+					throw new NotSupportedException("This method has unspecified generic method parameters.");
+				} else if (hasUndefinedGenericTypeParams) {
+					throw new NotSupportedException("This method belongs to a generic type which has unspecified generic type parameters. If you loaded this type, try using type:MakeGenericType(...) first, then call this method.");
+				}
+			}
+
 			(DynamicMethod dyn, MethodBuilder? builder) = LuauStateILUtilities.MakeLuauStateMethods(DYNAMIC_TYPE, $"{method.DeclaringType!.FullName}::{method.Name} MD[0x{method.MetadataToken:X8}]");
 			List<ParameterInfo> parameters = method.GetParameters().ToList();
 			if (!method.IsStatic) {
@@ -65,6 +82,10 @@ namespace Luau.Implementation.Wrapper {
 			if (CACHE.TryGetValue(ctor.MetadataToken, out LuauCFunction? existing)) {
 				return existing;
 			}
+			if (ctor.DeclaringType!.IsGenericTypeDefinition) {
+				throw new NotSupportedException("Cannot create a constructor for a generic type definition. From Luau, use type:MakeGenericType(...) first.");
+			}
+
 			(DynamicMethod dyn, MethodBuilder? builder) = LuauStateILUtilities.MakeLuauStateMethods(DYNAMIC_TYPE, $"{ctor.DeclaringType!.FullName}::{ctor.DeclaringType!.Name} MD[0x{ctor.MetadataToken:X8}]");
 			List<ParameterInfo> parameters = ctor.GetParameters().ToList();
 			CompileAdapter(dyn.GetILGenerator(), ctor, parameters);
@@ -290,10 +311,30 @@ namespace Luau.Implementation.Wrapper {
 							il.Emit(OpCodes.Ldc_I4, size);
 							il.EmitAutoReturn();
 						} else {
-							il.Emit(OpCodes.Ldloc, stateLocal);
-							il.Emit(OpCodes.Ldloc, returnValue);
-							il.Emit(OpCodes.Ldc_I4_0);
-							il.Emit(OpCodes.Call, LUAU_STATE_PUSH.MakeGenericMethod(returnType));
+							// Type might be an array.
+							bool isExtractableEnumerable = returnType.IsAssignableTo(typeof(IEnumerable)) && method.ReturnParameter.GetCustomAttribute<ReturnAsTableAttribute>() != null;
+							if (!isExtractableEnumerable && returnType.IsConstructedGenericType) {
+								Type genericDef = returnType.GetGenericTypeDefinition();
+								isExtractableEnumerable = genericDef == typeof(ImmutableArray<>);
+							}
+							if (returnType.IsArray) {
+								il.Emit(OpCodes.Ldloc, stateLocal);
+								il.Emit(OpCodes.Ldloc, returnValue);
+								il.Emit(OpCodes.Ldc_I4_1);
+								il.Emit(OpCodes.Ldc_I4_0);
+								il.Emit(OpCodes.Call, LUAU_STATE_PUSH_ARRAY.MakeGenericMethod(returnType));
+							} else if (isExtractableEnumerable) {
+								il.Emit(OpCodes.Ldloc, stateLocal);
+								il.Emit(OpCodes.Ldloc, returnValue);
+								il.Emit(OpCodes.Ldc_I4_1);
+								il.Emit(OpCodes.Ldc_I4_0);
+								il.Emit(OpCodes.Call, LUAU_STATE_PUSH_IENUMERABLE.MakeGenericMethod(returnType));
+							} else {
+								il.Emit(OpCodes.Ldloc, stateLocal);
+								il.Emit(OpCodes.Ldloc, returnValue);
+								il.Emit(OpCodes.Ldc_I4_0);
+								il.Emit(OpCodes.Call, LUAU_STATE_PUSH.MakeGenericMethod(returnType));
+							}
 							il.Emit(OpCodes.Ldc_I4_1);
 							il.EmitAutoReturn();
 						}
@@ -344,6 +385,10 @@ namespace Luau.Implementation.Wrapper {
 		private static readonly MethodInfo LUAU_STATE_TO_MANY_OBJECTS_ARRAY_OR_ERROR = typeof(LuauState).GetMethod(nameof(LuauState.ToManyObjectsArrayOrError), BindingFlags.Public | BindingFlags.Instance)!;
 
 		private static readonly MethodInfo LUAU_STATE_PUSH = typeof(LuauState).GetMethod(nameof(LuauState.Push), 1, BindingFlags.Public | BindingFlags.Instance, [Type.MakeGenericMethodParameter(0), typeof(bool)])!;
+
+		private static readonly MethodInfo LUAU_STATE_PUSH_ARRAY = typeof(LuauState).GetMethod(nameof(LuauState.PushArray), BindingFlags.Public | BindingFlags.Instance, [typeof(Array), typeof(bool), typeof(bool)])!;
+
+		private static readonly MethodInfo LUAU_STATE_PUSH_IENUMERABLE = typeof(LuauState).GetMethod(nameof(LuauState.PushArray), BindingFlags.Public | BindingFlags.Instance, [typeof(IEnumerable), typeof(bool), typeof(bool)])!;
 
 		private static readonly MethodInfo LUAU_STATE_TYPE_OF = typeof(LuauState).GetMethod(nameof(LuauState.TypeOf), BindingFlags.Public | BindingFlags.Instance)!;
 

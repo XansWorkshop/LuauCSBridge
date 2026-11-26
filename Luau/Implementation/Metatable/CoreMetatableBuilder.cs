@@ -5,12 +5,11 @@ using System.Collections.Immutable;
 using System.Diagnostics.Metrics;
 using System.Linq;
 using System.Linq.Expressions;
+using System.Numerics;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
-
-using Godot;
 
 using Luau.API;
 using Luau.API.Access;
@@ -138,6 +137,17 @@ namespace Luau.Implementation.Metatable {
 				case nameof(IsEnum):
 					state.PushCFunctionPtr(&IsEnum, "IsEnum", 0);
 					return 1;
+				case nameof(IsEnumerable):
+					state.PushCFunctionPtr(&IsEnumerable, "IsEnumerable", 0);
+					return 1;
+				case nameof(ToTable):
+					state.PushCFunctionPtr(&ToTable, "ToTable", 0);
+					return 1;
+				case nameof(MakeGenericType):
+					state.PushCFunctionPtr(&MakeGenericType, "MakeGenericType", 0);
+					return 1;
+
+
 				case nameof(Combine):
 					// For Enums: These method names are kind of general and locking them out of ALL types just
 					// because Enum wants the name is not fair nor practical. So, we soft-fail if it's not an enum.
@@ -178,7 +188,14 @@ namespace Luau.Implementation.Metatable {
 					return 1;
 				case "Name":
 					state.TryToObject(1, out boxedEnum);
-					if (boxedEnum == null) break;
+					if (boxedEnum == null) {
+						// Maybe it's a type.
+						if (state.TryToObject(1, out Type? type).HasValue && type != null) {
+							state.PushString(type.Name);
+							return 1;
+						}
+						break;
+					}
 
 					state.PushString(Enum.GetName(boxedEnum.GetType(), boxedEnum));
 					return 1;
@@ -1158,8 +1175,6 @@ namespace Luau.Implementation.Metatable {
 			using LuauState state = new LuauState(L);
 			state.EnterLock();
 			try {
-				// In this case, we don't actually care about static vs. instance.
-				// Type:IsA(OtherType) is valid.
 				Type? userdataType = state.TypeOfUserdata(1);
 				if (userdataType == null) return state.Error($"{nameof(IsEnum)}() must be called on an instance, or on a type declaration.");
 				if (!state.CheckStack(1)) return state.Error("Stack overflow!");
@@ -1168,6 +1183,130 @@ namespace Luau.Implementation.Metatable {
 			} finally {
 				state.ExitLock();
 			}
+		}
+
+		[UnmanagedCallersOnly]
+		private static int IsEnumerable(PLuaState L) {
+			using LuauState state = new LuauState(L);
+			state.EnterLock();
+			try {
+				Type? userdataType = state.TypeOfUserdata(1);
+				if (userdataType == null) return state.Error($"{nameof(IsEnumerable)}() must be called on an instance, or on a type declaration.");
+				if (!state.CheckStack(1)) return state.Error("Stack overflow!");
+				state.PushBoolean(userdataType.IsAssignableTo(typeof(IEnumerable)));
+				return 1;
+			} finally {
+				state.ExitLock();
+			}
+		}
+
+		[UnmanagedCallersOnly]
+		private static int ToTable(PLuaState L) {
+			[UnmanagedCallersOnly]
+			static int _ClosureGetLen(PLuaState L) {
+				using LuauState state = new LuauState(L);
+				state.EnterLock();
+				try {
+					state.PushValue(LuauState.UpvalueIndex(1));
+					return 1;
+				} finally {
+					state.ExitLock();
+				}
+			}
+
+			using LuauState state = new LuauState(L);
+			state.EnterLock();
+			try {
+				Type? userdataType = state.TypeOfUserdata(1);
+				if (userdataType == null || !userdataType.IsAssignableTo(typeof(IEnumerable))) return state.Error($"{nameof(ToTable)}() must be called on an enumerable object type (see IsEnumerable).");
+				state.TryToObject(1, out object? result);
+				if (result is not Array) {
+					//((IEnumerable)result)
+					List<object?> intermediary = [];
+					foreach (object? obj in (IEnumerable)result!) {
+						intermediary.Add(obj);
+					}
+					result = intermediary.ToArray();
+				}
+				Array resultArray = (Array)result!;
+				state.PushArray(resultArray, true);
+
+				// Make a metatable to store __len
+				state.NewTable(0, 1);
+				state.PushNumber(resultArray.Length);
+				state.PushCFunctionPtr(&_ClosureGetLen, "__len", 1);
+				state.RawSetField(-2, "__len");
+				state.SetTableReadOnly(-1, true); // Metatable readonly
+				state.SetMetatable(-2);
+				
+				return 1;
+			} finally {
+				state.ExitLock();
+			}
+		}
+
+		[UnmanagedCallersOnly]
+		private static int MakeGenericType(PLuaState L) {
+			using LuauState state = new LuauState(L);
+			state.EnterLock();
+			try {
+				Type? userdataType = state.TypeOfUserdata(1);
+				bool targetIsType = state.GetUserdataTag(1) == LuauTypeStorage.USERDATA_TAG_CSHARP_TYPE_DECLARATION;
+				if (userdataType == null || !targetIsType) return state.Error($"{nameof(MakeGenericType)}() must be called on a generic C# type, either its definition or an existing constructed type.");
+				
+				if (!userdataType!.IsGenericType) return state.Error($"The provided type '{userdataType.Name}' is not a generic type.");
+				userdataType = userdataType.GetGenericTypeDefinition();
+
+				int argCount = state.GetTop() - 1;
+				int desiredArgs = userdataType.GetGenericArguments().Length;
+				if (desiredArgs != argCount) return state.Error($"The provided type '{userdataType.Name}' expects {desiredArgs} {(desiredArgs == 1 ? "argument" : "arguments")}, but {argCount} {(argCount == 1 ? "was" : "were")} provided. Note that if this is a nested type, the types of the outer generic type(s) must also be supplied.");
+
+				Type?[] typeArguments = new Type[argCount];
+				for (int i = 0; i < argCount; i++) {
+					int luauStackIndex = i + 2; // Not +1, +1 is the type itself
+					if (!state.TryToObject(luauStackIndex, out typeArguments[i]).HasValue) {
+						string? name = state.ToStringExplicit(luauStackIndex);
+						typeArguments[i] = GetBuiltInType(name);
+					}
+					if (typeArguments[i] == null) {
+						const string TYPES = @"""boolean"" | ""sbyte"" | ""byte"" | ""short"" | ""ushort"" | ""int"" | ""uint"" | ""long"" | ""integer"" | ""ulong"" | ""ssize_t"" | ""nint"" | ""size_t"" | ""nuint"" | ""float"" | ""double"" | ""number"" | ""string"" | ""vector"" | ""table"" | ""function"" | ""delegate"" | ""userdata"" | ""object"" | ""buffer"" | ""thread"" | ""coroutine""";
+						return state.Error($"Unexpected type for parameter 'types...[{luauStackIndex}]' (expected (Type | {TYPES}), got {state.RichTypeNameOf(luauStackIndex)}).");
+					}
+				}
+
+				state.Push(userdataType.MakeGenericType(typeArguments!));
+				return 1;
+			} finally {
+				state.ExitLock();
+			}
+		}
+
+		private static Type? GetBuiltInType(string? name) {
+			return name switch {
+				"boolean" => typeof(bool),
+				"sbyte" => typeof(sbyte),
+				"byte" => typeof(byte),
+				"short" => typeof(short),
+				"ushort" => typeof(ushort),
+				"int" => typeof(int),
+				"uint" => typeof(uint),
+				"long" or "integer" => typeof(long),
+				"ulong" => typeof(ulong),
+				"ssize_t" or "nint" => typeof(ssize_t),
+				"size_t" or "nuint" => typeof(size_t),
+				"float" => typeof(float),
+				"double" or "number" => typeof(double),
+				"string" => typeof(string),
+				"vector" => typeof(Vector4),
+				"table" => typeof(StrongTableReference),
+				"function" => typeof(StrongFunctionReference),
+				"delegate" => typeof(Delegate),
+				"userdata" => typeof(StrongUserdataReference),
+				"object" => typeof(object),
+				"buffer" => typeof(byte[]),
+				"thread" or "coroutine" => typeof(LuauState),
+				_ => null
+			};
 		}
 
 		#region ...For Enums

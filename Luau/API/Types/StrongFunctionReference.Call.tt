@@ -9,12 +9,16 @@ const int OVERLOADS_TO_GENERATE = 16;
 #>
 
 using System;
+using System.Collections;
+using System.Collections.Immutable;
 using System.CodeDom.Compiler;
 
 using Luau.API.Access;
 
 namespace Luau.API.Types {
 	partial class StrongFunctionReference {
+		private static bool IsArrayNotBuffer<T>() => typeof(T).IsArray && typeof(T) != typeof(byte[]);
+		private static bool IsImmutableArrayNotBuffer<T>() => typeof(T).IsConstructedGenericType && typeof(T).GetGenericTypeDefinition() == typeof(ImmutableArray<>) && typeof(T) != typeof(ImmutableArray<byte>);
 
 <#
 string genericArguments = "T1?";
@@ -31,30 +35,43 @@ for (int i = 0; i < OVERLOADS_TO_GENERATE; i++) {
 			ObjectDisposedException.ThrowIf(!IsValid, this);
 			State.EnterLock();
 			try {
-				bool isTupleType = ValueTupleAccessor.IsValueTupleType(typeof(TReturn));
-				int returnCount = isTupleType ? ValueTupleAccessor.GetValueTupleSize(typeof(TReturn)) : 1;
-
+				int oldTop = State.GetTop();
 				PushToStack();
 				int argN = 0;
 <#
 	for (int j = 0; j <= i; j++) {
 #>
-				if (typeof(T<#=j+1#>).IsArray && t<#=j+1#> != null) {
-					Array asArray = (Array)(object)t<#=j+1#>;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t<#=j+1#> != null) {
+					if (IsArrayNotBuffer<T<#=j+1#>>()) {
+						Array asArray = (Array)(object)t<#=j+1#>;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T<#=j+1#>>()) {
+						IList asList = (IList)t<#=j+1#>;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t<#=j+1#>);
+						argN++;
+					}
 				} else {
-					State.Push(t<#=j+1#>);
+					State.PushNil();
 					argN++;
 				}
 <#
 	}
 #>
-				State.Call(argN, returnCount);
+				State.Call(argN, LuauState.LUA_MULTRET);
+				int returnCount = State.GetTop() - oldTop;
 
 				TReturn? retval;
-				if (isTupleType) {
+				if (ValueTupleAccessor.IsValueTupleType(typeof(TReturn))) {
 					State.TryToManyObjectsTuple(-returnCount, out retval);
+				} else if (typeof(TReturn).IsArray) {
+					Array result = Array.CreateInstanceFromArrayType(typeof(TReturn), returnCount);
+					State.TryToManyObjectsArray(-returnCount, ref result, allowUnsafePartialCommit: true);
+					retval = (TReturn)(object)result;
+				// No ImmutableArray here. No way to do it nongenerically, want to avoid reflection
 				} else {
 					State.TryToObject(-1, out retval);
 				}
@@ -78,12 +95,21 @@ for (int i = 0; i < OVERLOADS_TO_GENERATE; i++) {
 <#
 	for (int j = 0; j <= i; j++) {
 #>
-				if (typeof(T<#=j+1#>).IsArray && t<#=j+1#> != null) {
-					Array asArray = (Array)(object)t<#=j+1#>;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t<#=j+1#> != null) {
+					if (IsArrayNotBuffer<T<#=j+1#>>()) {
+						Array asArray = (Array)(object)t<#=j+1#>;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T<#=j+1#>>()) {
+						IList asList = (IList)t<#=j+1#>;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t<#=j+1#>);
+						argN++;
+					}
 				} else {
-					State.Push(t<#=j+1#>);
+					State.PushNil();
 					argN++;
 				}
 <#

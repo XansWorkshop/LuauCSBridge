@@ -54,6 +54,11 @@ namespace Luau.API.Tests {
 		public event Action<int, bool>? TestEvent;
 
 		[ExposeToLuau]
+		public void MethodWithDefaultParameter(int value = 12345) {
+			GD.Print($"Passed {value}");
+		}
+
+		[ExposeToLuau]
 		public void FireEvent(int value, bool value2) {
 			TestEvent?.Invoke(value, value2);
 		}

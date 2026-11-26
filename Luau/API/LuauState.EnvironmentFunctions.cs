@@ -43,7 +43,7 @@ namespace Luau.API {
 
 
 		/// <summary>
-		/// Code for the custom include() function which imports all classes in a namespace.
+		/// Code for the custom ManagedType() function which imports a type by its full name.
 		/// </summary>
 		/// <param name="L"></param>
 		/// <returns></returns>
@@ -361,6 +361,7 @@ namespace Luau.API {
 				state.PushNumber(argN);
 				state.PushCFunctionPtr(&_ClosureGetLen, "__len", 1);
 				state.SetField(-2, "__len");
+				state.SetTableReadOnly(-1, true); // Metatable readonly
 				state.SetMetatable(-2);
 				state.Insert(1); // Move the result table to the bottom and push everything else up.
 				for (int i = 0; i < argN; i++) {

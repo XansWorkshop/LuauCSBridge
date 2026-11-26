@@ -1,5 +1,7 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Diagnostics;
 using System.Linq;
 using System.Linq.Expressions;
@@ -26,6 +28,13 @@ namespace Luau.API {
 	/// </summary>
 	unsafe partial class LuauState {
 
+		private static bool IsNonBufferArray(Type type) {
+			if (type.IsArray && type != typeof(byte[])) return true;
+			if (type.IsConstructedGenericType && type.GetGenericTypeDefinition() == typeof(ImmutableArray<>) && type != typeof(ImmutableArray<byte>)) return true;
+			if (type == typeof(IEnumerable) && type != typeof(IEnumerable<byte>)) return true;
+			return false;
+		}
+
 		#region Luau => C#
 
 		/// <inheritdoc cref="TryToObject"/>
@@ -45,6 +54,10 @@ namespace Luau.API {
 				LuauType? type = TryToObject(index, out T? resultStorage, checkedArithmetic);
 				if (type == null) {
 					throw EError($"Invalid type for parameter '{parameterName}' (expected {typeof(T).Name}, got {RichTypeNameOf(index)}).");
+				}
+				if (type.Value is LuauType.Nil or LuauType.None && !EqualityComparer<T>.Default.Equals(result, default)) {
+					// A default parameter was provided.
+					return type.Value;
 				}
 				result = resultStorage;
 				return type.Value;
@@ -86,7 +99,7 @@ namespace Luau.API {
 		/// <exception cref="OverflowException">If <paramref name="checkedArithmetic"/> is <see langword="true"/> and <typeparamref name="T"/> is an integer type that is unable to represent what is stored in Luau.</exception>
 		public LuauType? TryToObject<T>(int index, out T? result, bool checkedArithmetic = true) {
 			if (ValueTupleAccessor.IsValueTupleType(typeof(T))) throw new NotSupportedException($"ValueTuple types cannot be used in this method. Use {nameof(TryToManyObjectsTuple)}");
-			if (typeof(T).IsArray && typeof(T) != typeof(byte[])) throw new NotSupportedException($"Array types cannot be used in this method, except for byte[] to read Buffer values. Use {nameof(TryToManyObjectsArray)} to read the values, or read as {nameof(StrongTableReference)} instead.");
+			if (IsNonBufferArray(typeof(T))) throw new NotSupportedException($"Array types cannot be used in this method, except for byte[] to read Buffer values. Use {nameof(TryToManyObjectsArray)} to read the values, or read as {nameof(StrongTableReference)} instead.");
 
 			lock (_stateLock) {
 				// C#: The primitive types are Boolean, Byte, SByte, Int16, UInt16, Int32, UInt32, Int64, UInt64, IntPtr, UIntPtr, Char, Double, and Single.
@@ -303,8 +316,11 @@ namespace Luau.API {
 					}
 
 				} else if (storedType == LuauType.Buffer) {
-					if (typeof(T) == typeof(byte[]) || typeof(T) == typeof(object)) {
+					if (typeof(T) == typeof(byte[]) || typeof(T) == typeof(IEnumerable<byte>) || typeof(T) == typeof(object)) {
 						result = UnmanagedHacks.ObjectAs<T>(ToBuffer(index));
+						return storedType;
+					} else if (typeof(T) == typeof(ImmutableArray<byte>)) {
+						result = UnmanagedHacks.ObjectAs<T>(ToBuffer(index).ToImmutableArray());
 						return storedType;
 					}
 
@@ -315,16 +331,21 @@ namespace Luau.API {
 					}
 
 				} else if (storedType == LuauType.Function) {
-					if (typeof(T) == typeof(StrongFunctionReference) || typeof(T) == typeof(object)) {
+					bool isDelegateImpl = typeof(T).IsDelegateImplementation;
+					if (typeof(T) == typeof(StrongFunctionReference) || typeof(T) == typeof(object) || isDelegateImpl) {
 						StrongFunctionReference handle = new StrongFunctionReference(this, index);
-						result = (T)(object)handle;
+						if (isDelegateImpl) {
+							result = UnmanagedHacks.ObjectAs<T>(handle.CreateDelegate(typeof(T)));
+						} else {
+							result = UnmanagedHacks.ObjectAs<T>(handle);
+						}
 						return storedType;
 					}
 
 				} else if (storedType == LuauType.Userdata) {
 					if (typeof(T) == typeof(StrongUserdataReference)) {
 						StrongUserdataReference handle = new StrongUserdataReference(this, index);
-						result = (T)(object)handle;
+						result = UnmanagedHacks.ObjectAs<T>(handle);
 						return storedType;
 					}
 
@@ -422,7 +443,7 @@ namespace Luau.API {
 		/// <param name="checkedArithmetic">If <see langword="true"/>, conversions to integer types are checked and will raise <see cref="OverflowException"/>.</param>
 		public LuauType? TryToObject(Type type, int index, out object? result, bool checkedArithmetic = true) {
 			if (ValueTupleAccessor.IsValueTupleType(type)) throw new NotSupportedException($"ValueTuple types cannot be used in this method. Use {nameof(TryToManyObjectsTuple)}");
-			if (type.IsArray && type != typeof(byte[])) throw new NotSupportedException($"Array types cannot be used in this method, except for byte[] to read Buffer values. Use {nameof(TryToManyObjectsArray)} to read the values, or read as {nameof(StrongTableReference)} instead.");
+			if (IsNonBufferArray(type)) throw new NotSupportedException($"Array types cannot be used in this method, except for byte[] to read Buffer values. Use {nameof(TryToManyObjectsArray)} to read the values, or read as {nameof(StrongTableReference)} instead.");
 
 			lock (_stateLock) {
 				// C#: The primitive types are Boolean, Byte, SByte, Int16, UInt16, Int32, UInt32, Int64, UInt64, IntPtr, UIntPtr, Char, Double, and Single.
@@ -631,8 +652,11 @@ namespace Luau.API {
 					}
 
 				} else if (storedType == LuauType.Buffer) {
-					if (type == typeof(byte[]) || type == typeof(object)) {
+					if (type == typeof(byte[]) || type == typeof(IEnumerable<byte>) || type == typeof(object)) {
 						result = ToBuffer(index);
+						return storedType;
+					} else if (type == typeof(ImmutableArray<byte>)) {
+						result = ToBuffer(index).ToImmutableArray();
 						return storedType;
 					}
 
@@ -643,8 +667,14 @@ namespace Luau.API {
 					}
 
 				} else if (storedType == LuauType.Function) {
-					if (type == typeof(StrongFunctionReference) || type == typeof(object)) {
-						result = new StrongFunctionReference(this, index);
+					bool isDelegateImpl = type.IsDelegateImplementation;
+					if (type == typeof(StrongFunctionReference) || type == typeof(object) || isDelegateImpl) {
+						StrongFunctionReference function = new StrongFunctionReference(this, index);
+						if (isDelegateImpl) {
+							result = function.CreateDelegate(type);
+						} else {
+							result = function;
+						}
 						return storedType;
 					}
 
@@ -729,7 +759,7 @@ namespace Luau.API {
 		/// this struct. If the tuple is larger than the size of the stack, or a value cannot be parsed as the desired type, the affected values will be filled 
 		/// with <see langword="default"/> unless <paramref name="requireTotalSuccess"/> is <see langword="true"/>.
 		/// <para/>
-		/// If possible, it is generally recommended to use <see cref="TryToManyObjectsArray{T}"/>, as it will perform slightly better in certain cases, and is required
+		/// If possible, it is generally recommended to use <see cref="TryToManyObjectsArray"/>, as it will perform slightly better in certain cases, and is required
 		/// for varargs.
 		/// </summary>
 		/// <typeparam name="TValueTuple"></typeparam>
@@ -823,6 +853,59 @@ namespace Luau.API {
 				}
 
 				storage = target;
+				return true;
+			}
+		}
+
+		/// <summary>
+		/// Starting from <paramref name="startIndex"/> on the stack, this will read each value going up towards the top of the stack
+		/// and store it in the provided <paramref name="storage"/> array in order. If the <paramref name="storage"/> is <see langword="null"/>, 
+		/// all values up to the top of the stack will be read and the array will be created based on that length. Otherwise, the length of the
+		/// array determines the bounds of the object.
+		/// </summary>
+		/// <typeparam name="T"></typeparam>
+		/// <param name="startIndex">The index of the first element to read on the Luau stack.</param>
+		/// <param name="storage">A pre-sized array, to read a specified number of arguments, or <see langword="null"/> to read to the top of the Luau stack.</param>
+		/// <param name="requireTotalSuccess">If <see langword="true"/>, all values must be convertible into <typeparamref name="T"/> (<c>nil</c> is considered valid and loads <see langword="default"/>).</param>
+		/// <param name="checkedArithmetic">If <see langword="true"/>, conversions to integer types are checked and will raise <see cref="OverflowException"/>.</param>
+		/// <returns></returns>
+		public bool TryToManyObjectsArray<T>(int startIndex, ref ImmutableArray<T?> storage, bool requireTotalSuccess = false, bool checkedArithmetic = true) {
+			if (IsPseudoIndex(startIndex)) {
+				throw new ArgumentException("The start index must be an absolute or relative stack index, and cannot be a pseudo-index or upvalue.", nameof(startIndex));
+			}
+			if (Unsafe.IsNullRef(in storage)) {
+				throw new NullReferenceException("The storage array cannot be a null pointer.");
+			}
+			lock (_stateLock) {
+				startIndex = AbsoluteIndex(startIndex);
+
+				int top = GetTop();
+				if (top - startIndex <= 0) {
+					if (storage.IsDefault) storage = [];
+					return true;
+				}
+
+				int endIndexInclusive;
+				T?[]? tempBuffer = storage.IsDefault ? null : storage.ToArray();
+				if (tempBuffer == null) {
+					endIndexInclusive = top;
+					tempBuffer = new T[(endIndexInclusive - startIndex) + 1]; // Because the top is inclusive.
+				} else {
+					endIndexInclusive = startIndex + tempBuffer.Length;
+					if (endIndexInclusive > top) {
+						if (requireTotalSuccess) return false;
+						endIndexInclusive = top;
+					}
+					tempBuffer = new T[tempBuffer.Length];
+				}
+
+				int writeHead = 0;
+				for (int index = startIndex; index <= endIndexInclusive; index++) {
+					LuauType? readType = TryToObject(index, out tempBuffer[writeHead++], checkedArithmetic);
+					if (readType == null && requireTotalSuccess) return false;
+				}
+
+				storage = tempBuffer.ToImmutableArray();
 				return true;
 			}
 		}
@@ -950,7 +1033,7 @@ namespace Luau.API {
 		/// <exception cref="OverflowException">If <paramref name="checkedArithmetic"/> is <see langword="true"/> and the input value is a <see cref="ulong"/> or <see cref="nuint"/> greater than <see cref="long.MaxValue"/>.</exception>
 		public void Push<T>(T? instance, bool checkedArithmetic = false) {
 			if (ValueTupleAccessor.IsValueTupleType(typeof(T))) throw new NotSupportedException($"ValueTuple types cannot be used in this method. Push each field manually in sequence.");
-			if (typeof(T).IsArray && typeof(T) != typeof(byte[])) throw new NotSupportedException($"Array types cannot be used in this method, except for byte[] to store Buffers. Use PushArray instead.");
+			if (IsNonBufferArray(typeof(T))) throw new NotSupportedException($"Array types cannot be used in this method, except for byte[] to store Buffers. Use PushArray instead.");
 
 			lock (_stateLock) {
 				if (instance is null) {
@@ -1059,6 +1142,12 @@ namespace Luau.API {
 					return;
 				} else if (instance is byte[] buffer) {
 					PushBuffer(buffer);
+					return;
+				} else if (instance is ImmutableArray<byte> bufferImmutable) {
+					PushBuffer(bufferImmutable.AsSpan());
+					return;
+				} else if (instance is IEnumerable<byte> bufferEnumerable) {
+					PushBuffer(bufferEnumerable.ToArray());
 					return;
 				} else if (instance is Delegate @delegate) {
 					PushCSDelegate(@delegate);
@@ -1100,7 +1189,7 @@ namespace Luau.API {
 			if (instance is not null) {
 				Type instanceType = instance.GetType();
 				if (ValueTupleAccessor.IsValueTupleType(instanceType)) throw new NotSupportedException($"ValueTuple types cannot be used in this method. Push each field manually in sequence.");
-				if (instanceType.IsArray && instanceType != typeof(byte[])) throw new NotSupportedException($"Array types cannot be used in this method, except for byte[] to store Buffers. Use PushArray instead.");
+				if (IsNonBufferArray(instanceType)) throw new NotSupportedException($"Array types cannot be used in this method, except for byte[] to store Buffers. Use PushArray instead.");
 			}
 
 			lock (_stateLock) {
@@ -1211,6 +1300,12 @@ namespace Luau.API {
 				} else if (instance is byte[] buffer) {
 					PushBuffer(buffer);
 					return;
+				} else if (instance is ImmutableArray<byte> bufferImmutable) {
+					PushBuffer(bufferImmutable.AsSpan());
+					return;
+				} else if (instance is IEnumerable<byte> bufferEnumerable) {
+					PushBuffer(bufferEnumerable.ToArray());
+					return;
 				} else if (instance is Delegate @delegate) {
 					PushCSDelegate(@delegate);
 					return;
@@ -1249,15 +1344,12 @@ namespace Luau.API {
 		/// </summary>
 		/// <param name="array">The array to push to the stack.</param>
 		/// <param name="asTable">If <see langword="true"/>, the value is pushed as a table. Note that this does support nested and recursive arrays.</param>
-		/// <param name="multidimensionalArraysAreLinear"><strong>Jagged arrays are not supported, this must always be true</strong> | If true, arrays with more than one dimension like <c>T[x, y]</c> are written sequentially. Otherwise, they are written as jagged tables (<c>t[x][y]</c>).</param>
 		/// <param name="checkedArithmetic">If true, certain casts will be checked. In particular this affects <see cref="ulong"/> and <see cref="nuint"/> which will raise <see cref="OverflowException"/> if greater than <see cref="long.MaxValue"/></param>
-		public void PushArray(Array array, bool asTable, bool multidimensionalArraysAreLinear = true, bool checkedArithmetic = false) {
-			if (!multidimensionalArraysAreLinear) throw new NotImplementedException("Multidimension array to jagged array conversion is not yet implemented.");
-
+		public void PushArray(Array array, bool asTable, bool checkedArithmetic = false) {
 			lock (_stateLock) {
 				int top = GetTop();
 				try {
-					PushArray(array, asTable, multidimensionalArraysAreLinear, checkedArithmetic, []);
+					PushArrayInternal(array, asTable, checkedArithmetic, []);
 				} catch {
 					// Revert the stack if it breaks. Also clean up the stack since we may have allocated a lot.
 					SetTop(top);
@@ -1266,7 +1358,7 @@ namespace Luau.API {
 			}
 		}
 
-		private void PushArray(Array array, bool asTable, bool multidimensionalArraysAreLinear, bool checkedArithmetic, Dictionary<object, int> cyclicReferences) {
+		private void PushArrayInternal(Array array, bool asTable, bool checkedArithmetic, Dictionary<object, int> cyclicReferences) {
 			if (cyclicReferences.TryGetValue(array, out int oldStackIndex)) {
 				if (!asTable) throw new NotSupportedException($"Cyclic arrays cannot be pushed to the stack in sequence. Consider setting {nameof(asTable)}=true.");
 				PushValue(oldStackIndex);
@@ -1280,7 +1372,7 @@ namespace Luau.API {
 				for (int i = 0; i < array.Length; i++) {
 					object? value = array.GetValue(i);
 					if (value is Array subArray) {
-						PushArray(subArray, asTable, checkedArithmetic, multidimensionalArraysAreLinear, cyclicReferences);
+						PushArrayInternal(subArray, asTable, checkedArithmetic, cyclicReferences);
 						RawSetI(table, i + 1);
 					} else {
 						Push(value, checkedArithmetic);
@@ -1292,7 +1384,59 @@ namespace Luau.API {
 				for (int i = 0; i < array.Length; i++) {
 					object? value = array.GetValue(i);
 					if (value is Array subArray) {
-						PushArray(subArray, asTable, checkedArithmetic, multidimensionalArraysAreLinear, cyclicReferences);
+						PushArrayInternal(subArray, asTable, checkedArithmetic, cyclicReferences);
+					} else if (value is IEnumerable subEnumerable) {
+						PushArrayInternal(subEnumerable, asTable, checkedArithmetic, cyclicReferences);
+					} else {
+						Push(value, checkedArithmetic);
+					}
+				}
+			}
+		}
+
+		/// <inheritdoc cref="PushArray(Array, bool, bool)"/>
+		public void PushArray(IEnumerable array, bool asTable, bool checkedArithmetic = false) {
+			lock (_stateLock) {
+				int top = GetTop();
+				try {
+					PushArrayInternal(array, asTable, checkedArithmetic, []);
+				} catch {
+					// Revert the stack if it breaks. Also clean up the stack since we may have allocated a lot.
+					SetTop(top);
+					IssueGCCommand(LuauGCOperation.Collect);
+				}
+			}
+		}
+
+		private void PushArrayInternal(IEnumerable array, bool asTable, bool checkedArithmetic, Dictionary<object, int> cyclicReferences) {
+			if (cyclicReferences.TryGetValue(array, out int oldStackIndex)) {
+				if (!asTable) throw new NotSupportedException($"Cyclic arrays cannot be pushed to the stack in sequence. Consider setting {nameof(asTable)}=true.");
+				PushValue(oldStackIndex);
+				return;
+			}
+
+			if (asTable) {
+				NewTable();
+				int table = GetTop();
+				cyclicReferences.Add(array, table);
+				int i = 0;
+				foreach (object? value in array) {
+					i++; // Do this first because Lua is 1-indexed.
+					if (value is Array subArray) {
+						PushArrayInternal(subArray, asTable, checkedArithmetic, cyclicReferences);
+						RawSetI(table, i);
+					} else {
+						Push(value, checkedArithmetic);
+						RawSetI(table, i);
+					}
+				}
+			} else {
+				cyclicReferences.Add(array, int.MaxValue);
+				foreach (object? value in array) {
+					if (value is Array subArray) {
+						PushArrayInternal(subArray, asTable, checkedArithmetic, cyclicReferences);
+					} else if (value is IEnumerable subEnumerable) {
+						PushArrayInternal(subEnumerable, asTable, checkedArithmetic, cyclicReferences);
 					} else {
 						Push(value, checkedArithmetic);
 					}
@@ -1473,15 +1617,29 @@ namespace Luau.API {
 				} else if (type == LuauType.Thread) {
 					LuauState thread = ToThread(index)!;
 					if (thread == GlobalStatePrivate) {
-						return "Luau :: CORE STATE";
+						return "LuauState :: CORE STATE";
 					} else {
-						LuauCustomThreadData threadData = thread.GetThreadData();
-						return $"Luau :: {threadData.Name}";
+						LuauCustomThreadData? threadData = thread.GetThreadData();
+						if (threadData != null) {
+							return $"LuauState :: {threadData.Name}";
+						} else {
+							return $"coroutine @ 0x{((size_t)ToPointer(index)):X16}";
+						}
 					}
 				} else if (type == LuauType.Buffer) {
 					int length = ObjLen(index);
 					return $"byte[{length}] @ 0x{((size_t)ToPointer(index)):X16}";
 				} else if (type == LuauType.Table) {
+					if (useMetamethod && GetMetatableField(index, "__tostring") && IsFunction(-1)) {
+						// n.b. Future Xan: GetMetatableField does not edit the stack when unsuccessful.
+						PushValue(index);
+						Call(1, 1);
+						string? result = ToStringExplicit(-1, false); // Yes, explicit
+						Pop();
+						if (result != null) {
+							return result;
+						}
+					}
 					return $"table @ 0x{((size_t)ToPointer(index)):X16}";
 				} else if (type == LuauType.Function) {
 					void* ptr = ToPointer(index);

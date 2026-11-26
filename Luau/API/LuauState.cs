@@ -37,7 +37,6 @@ using Luau.Implementation.Wrapper.TypeManagement;
 using Luau.Native;
 
 namespace Luau.API {
-	using static Godot.HttpRequest;
 
 	using Range = System.Range;
 	using unsafe USERDATA_DTOR = delegate* unmanaged<void*, void*, void>;
@@ -325,9 +324,9 @@ namespace Luau.API {
 			ArgumentNullException.ThrowIfNull(state);
 			_state = state;
 
-			LuauCustomThreadData data = GetThreadData_NoLock();
-			data.InitializeReference();
-			_stateLock = data.StateLock;
+			LuauCustomThreadData? data = GetThreadData_NoLock();
+			data?.InitializeReference();
+			_stateLock = data?.StateLock ?? new Lock();
 		}
 
 		/// <summary>
@@ -3512,13 +3511,13 @@ namespace Luau.API {
 		/// Returns the <see cref="LuauCustomThreadData"/> that was made for this <see cref="LuauState"/>.
 		/// </summary>
 		/// <returns></returns>
-		public LuauCustomThreadData GetThreadData() {
+		public LuauCustomThreadData? GetThreadData() {
 			lock (_stateLock) {
 				return GetThreadData_NoLock();
 			}
 		}
 
-		private LuauCustomThreadData GetThreadData_NoLock() {
+		private LuauCustomThreadData? GetThreadData_NoLock() {
 			void* existing = NativeBindings.lua_getthreaddata(_state);
 			if (existing != null) {
 				GCHandle existingHandle = GCHandle.FromIntPtr((ssize_t)existing);
@@ -3803,7 +3802,7 @@ namespace Luau.API {
 		/// </summary>
 		public void IncreaseRefCount() {
 			lock (_stateLock) {
-				GetThreadData_NoLock().InitializeReference();
+				GetThreadData_NoLock()?.InitializeReference();
 			}
 		}
 
@@ -3835,8 +3834,13 @@ namespace Luau.API {
 #pragma warning disable IDE0060
 		private bool Dispose(bool disposing) {
 			lock (_stateLock) {
-				LuauCustomThreadData data = GetThreadData();
-				if (data.Destroy()) {
+				LuauCustomThreadData? data = GetThreadData();
+				if (data == null) {
+					// Just short circuit and return whether this is being disposed of explicitly,
+					// as the result determines if GC.SuppressFinalize is called on this instance.
+					// No data means its a coroutine.
+					return disposing;
+				} else if (data.Destroy()) {
 					if (_state == GlobalState._state) {
 						// yeah? up yours too buddy
 						Environment.FailFast("Illegal attempt to dispose of the Luau Global State.");

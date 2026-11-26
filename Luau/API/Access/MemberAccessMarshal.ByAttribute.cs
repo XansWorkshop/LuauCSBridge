@@ -253,6 +253,10 @@ namespace Luau.API.Access {
 
 			/// <inheritdoc/>
 			public override bool IsTypeAllowed(Type type) {
+				if (_addend != 0) {
+					// This is the internal copy. There is one special case I want to handle:
+					if (type.IsConstructedGenericType && type.GetGenericTypeDefinition() == typeof(KeyValuePair<,>)) return true;
+				}
 				return _assemblies.Contains(type.Assembly) && type.GetCustomAttribute<ExposeToLuauAttribute>(false) != null;
 				// I don't want it inherited on types.
 			}
@@ -337,6 +341,18 @@ namespace Luau.API.Access {
 					}
 				}
 
+				if (_addend != 0) {
+					// This is the internal copy. There is one special case I want to handle:
+					if (declaringType.IsConstructedGenericType && declaringType.GetGenericTypeDefinition() == typeof(KeyValuePair<,>)) {
+						if (name == "Key" || name == "Value") {
+							PropertyInfo property = declaringType.GetProperty(name)!;
+							collection[name] = (property, true, true, RejectionReason.None);
+							rejectionReason = RejectionReason.None;
+							return property;
+						}
+					}
+				}
+
 				ExposeToLuauAttribute? expose = declaringType.GetCustomAttribute<ExposeToLuauAttribute>(true);
 				if (expose == null) {
 					// Explicitly store null since this is expensive.
@@ -404,6 +420,18 @@ namespace Luau.API.Access {
 						// methods and events can't be set.
 						rejectionReason = RejectionReason.MemberNotVariable | _addend;
 						return null;
+					}
+				}
+
+				if (_addend != 0) {
+					// This is the internal copy. There is one special case I want to handle:
+					if (declaringType.IsConstructedGenericType && declaringType.GetGenericTypeDefinition() == typeof(KeyValuePair<,>)) {
+						if (name == "Key" || name == "Value") {
+							PropertyInfo property = declaringType.GetProperty(name)!;
+							collection[name] = (property, true, true, RejectionReason.None);
+							rejectionReason = RejectionReason.None;
+							return property;
+						}
 					}
 				}
 

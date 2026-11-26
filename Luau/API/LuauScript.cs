@@ -44,7 +44,7 @@ namespace Luau.API {
 		/// The name of this script, which is usually its file name.
 		/// </summary>
 		[ExposeToLuau]
-		public virtual string Name => state.GetThreadData().Name;
+		public virtual string Name => state.GetThreadData()!.Name;
 
 		/// <summary>
 		/// The path to this script, if it is reprented by a file or other resource. This is used by the default
@@ -71,7 +71,7 @@ namespace Luau.API {
 		public LuauScript(string name, string sourceCode, CompilerOptions? options = null) {
 			ArgumentException.ThrowIfNullOrWhiteSpace(name);
 			state = new LuauState();
-			LuauCustomThreadData data = state.GetThreadData();
+			LuauCustomThreadData data = state.GetThreadData()!;
 			data.Script = this;
 
 			if (name.StartsWith('@') || name.StartsWith('=')) {
@@ -93,7 +93,8 @@ namespace Luau.API {
 		/// <param name="path">Sets <see cref="Path"/>, and is used for <see cref="Name"/>.</param>
 		public LuauScript(LuauState existing, string? path) {
 			ArgumentNullException.ThrowIfNull(existing);
-			LuauCustomThreadData data = existing.GetThreadData();
+			LuauCustomThreadData? data = existing.GetThreadData();
+			if (data == null) throw new NotSupportedException("Cannot create a script around a coroutine.");
 
 			string name = "<no name>";
 			name = System.IO.Path.GetFileName(path) ?? name;
@@ -112,7 +113,7 @@ namespace Luau.API {
 		/// </summary>
 		protected LuauScript() {
 			state = new LuauState();
-			LuauCustomThreadData data = state.GetThreadData();
+			LuauCustomThreadData data = state.GetThreadData()!;
 			data.Script = this;
 		}
 
@@ -138,7 +139,7 @@ namespace Luau.API {
 		public static LuauScript? GetExecutingScript() {
 			LuauState? current = LuauState.Current;
 			if (current == null) return null;
-			LuauCustomThreadData data = current.GetThreadData();
+			LuauCustomThreadData data = current.GetThreadData()!;
 			return data.Script;
 		}
 

@@ -23,7 +23,7 @@ Sandboxing is enabled by default as a core feature. Every new script is a child 
 
 In the backend, this has a huge benefit, which is that the global state's registry is properly global to *every* state.
 
-### It Also Works The Other Way
+## Luau to C# is Bidirectional
 
 Probably the coolest feature of this system. The Luau-C# Bridge features a full interoperability layer between C# and Luau, allowing you to not only use C# features in Luau, but also use Luau features in C#, including:
 
@@ -39,11 +39,57 @@ There's also some helper types:
 * `LuauIterator` is an `IEnumerator`-like implementation which uses `MoveNext()`, but instead of having a `Current` property, it has a `PushValues` method which allows pushing the last result into the Luau stack.
 * `LuauEnumerator` is the same thing, but a proper enumerator. Its `Current` property is `ReadOnlySpan<object>` storing the value(s) returned by the Luau iterator on its last call.
 
-### Method Arguments and Pushing C# Functions
+## Automatic Method Adapters
 
-The bridge will automatically convert all values on the Luau stack into the appropriate C# type for you. This means it becomes trivially easy to integrate C# methods via the custom `LuauState.PushCSFunction` utility method, which accepts a traditional `MethodInfo`, `ConstructorInfo`, or `Delegate` argument and handles all the hard work of creating the C function for you!
+### Supported Method Types (Adapters)
 
-In addition to the automatic argument conversion, **tuple return types are also supported**. A C# method can return `ValueTuple<...>` which will be unpacked in Luau. There is no limit to the size of the tuple, either:
+The bridge automatically converts values on the Luau stack to their equivalent C# type, and converts C# references/values to their equivalent Luau type as well. (see [Supported C# Types](#supported-c-types) below for the conversions and supported arguments).
+
+With this feature, the bridge is also able to dynamically generate **adapter methods**, `DynamicMethod`-based methods that are compiled on the fly specifically for a desired C# method. The adapter system supports:
+* `MethodInfo` (both static and instance methods)
+* `ConstructorInfo`
+* `Delegate` (including closures, where variables are captured)
+* `MulticastDelegate` (including closures, where variables are captured)
+
+### Supported C# Types
+
+Any C# type is technically supported, but some have special handling to make them work in Luau.
+
+* `object` (to push any instance onto the stack that is not explicitly handled below)
+* `Type` and `RuntimeTypeHandle` (to push a type declaration onto the stack)
+* All C# primitive types (`bool`, `sbyte`, `byte`, `short`, `ushort`, `int`, `uint`, `long`, `ulong`, `nint`, `nuint`, `float`, `double`, `char`) + Additional numeric types `decimal` and `Half`
+	* Integer types (including `char`) are pushed as Luau's 64 bit `integer` type.
+	* Floating point types are pushed as Luau's `number` type.
+	* Bool is pushed as Luau's `boolean` type (obviously).
+* `string` and, when enabled, `Godot.StringName` (for Luau's `string` type).
+* `byte[]`, `ImmutableArray<byte>`, and `IEnumerable<byte>` (for Luau's `buffer` type).
+* `Vector2`, `Vector3`, `Vector4`, `Vector128<float>`, `Quaternion`, `Plane` (for Luau's `vector` type).
+* `StrongFunctionReference` (pushes the represented `function` onto the stack).
+* `StrongTableReference` (pushes the represented `table` onto the stack).
+* `StrongUserdataReference` (pushes the represented `userdata` (or light userdata) onto the stack).
+* `LuauState` (this represents `thread` values in Lua, so you can push a custom `LuauState` to serve as a coroutine, for example).
+* `Delegate` types, granted they are compatible with `StrongFunctionReference` (no `ref`/`in`/`out` parameters, no `ref struct` parameters, no more than 16 parameters, all types must be supported).
+* `KeyValuePair<TKey, TValue>` is supported primarily for the return values below, and cannot be created in Luau.
+
+**Note:** If a C# type is not marked as explicitly allowed by one or more `MemberAccessMarshal`s, attempting to use any members of that type will raise an error. As such, this does mean it is possible to pass any object into Luau, but the object will be unusable if it's not marked as allowed.
+
+## Parameter Conversion
+
+The system **does not** support overloading methods. However, it **does** support methods with default parameters. In cases where `nil` should be allowed, the `[AllowNil]` attribute can be added to parameters, otherwise `nil` values passed into a method (or values that are forgotten) will raise an error.
+
+### Luau-Specific Types
+
+C# methods can also accept some special parameters. `StrongFunctionReference`, `StrongTableReference`, and `StrongUserdataReference` can be used to accept callbacks, tables, and userdatas (though `object` is recommended here) from Luau. `LuauState` can also be used to accept coroutines as an argument.
+
+### VarArgs
+
+A C# method can have its final parameter set to `params T?[] whateverNameHere` to accept varargs, optionally restricting the type if `T` is not `object` from Luau. In this case, all remaining method arguments that are available from the Luau stack 
+
+## Return Value Conversion
+
+### `ValueTuple<...>`
+
+The system also implements multiple-return methods using `ValueTuple<...>`. It is standard for Lua functions to return more than one value, so being able to do this from the C# side is equally important, especially to avoid table allocations.
 
 ```cs
 public (int, string) MyMethod() {
@@ -55,13 +101,121 @@ local amount, term = instance:MyMethod()
 print(amount, term) -- 5	"pebbles"
 ```
 
-Finally, C# methods can also accept varargs (`...` in Luau) using the built in `params` keyword:
+### Arrays and `IEnumerable`
 
-```cs
-public void MyMethod(int something, bool somethingElse, params object?[] additional) { }
+Methods can also return any `Array` or `ImmutableArray<T>`. In these cases, the return value will be interpreted into an array-like `table`. Nested arrays and recursive arrays are supported and will be accurately interpreted.
+
+In cases where it is unclear what the return value should be, the system offers the `[ReturnAsTable]` attribute, which instructs the system that if the method's return type is `IEnumerable`, it should turn it into a table, rather than returning the literal object.
+
+## Property and Field Adapters
+
+The system can expose both static and instance properties and fields. Properties can choose to artificially limit their getter/setter as well.
+
+## Event Adapters
+
+The system also supports the exposure of `EventInfo`, through an intermediary type called `EventHandle`, allowing events to be subscribed to and unsubscribed from in Luau. The event API is based heavily upon Roblox's implementation of `RBXScriptSignal`, with an almost exact API.
+
+```luau
+-- Subscribe to the event
+local connection = myInstance.SomeEvent:Connect(function (arg1, arg2, ...)
+
+end)
+
+connection:Disconnect() -- Unsubscribe from the event
 ```
 
-The array type can be any supported Luau type to impose a type restriction on all the passed arguments. `object?` allows any type.
+Like Roblox's implementation, events **cannot** be fired from Luau by default. The object which declares the event will have to declare a separate method that is exposed to Luau to fire the event.
+
+Also like Roblox, an analogue to their `BindableEvent` Instance exists, called `CustomEvent`. Its API is also nearly identical, but with a vital difference, in that events can be constructed "privately":
+
+```luau
+const CustomEvent = ManagedClass "Luau.API.Types.CustomEvent"
+
+local myPublicEvent = CustomEvent()
+myPublicEvent.Event:Connect(function (...)
+	-- ...
+end)
+myPublicEvent:Fire(1, 2, 3) -- OK. Fires the event.
+
+-- OR... --
+
+local myPrivateEvent, fire = CustomEvent(true) -- Note the second return value
+myPrivateEvent.Event:Connect(function (...)
+	-- ...
+end)
+myPrivateEvent:Fire(1, 2, 3) -- This causes an error. The event is private, so its Fire method cannot be used.
+-- Instead:
+fire(1, 2, 3) -- This raises the event.
+```
+
+## Iterator Support
+
+Types that implement `IEnumerable` automatically implement Luau's `__iter` metamethod, allowing iteration to be performed.
+
+```luau
+for ordinal, value in someInstance do
+
+end
+```
+
+## Cast and Operator Support
+
+Any supported arithmetic operators between two Luau-supported types are exposed in their equivalent metamethods. Unlike the limitations in methods, **overloading *is* supported by operators** so matching the best suited operator between two types is possible.
+
+Additionally, the supplemental API allows casting types. Applicable cast operators are used to achieve this. Note that at this time, **implicit casts into arithmetic operators are not supported.** To use an operator between two types, there must be an explicit or inherited match.
+
+## Supplemental / Built-In API
+
+> ![NOTE]
+> For more information on the built-in API, see the [API.md](API.md) page.
+
+The system offers several custom API members, and improvements over base Luau.
+
+### Loading C# Types
+
+The `ManagedClass` global function is used to import types from their full name. Like shown in the script examples above, it accepts a string, and returns a type, best assigned to a `const`.
+
+Typically, first party scripts avoid using parenthesis for this function `ManagedClass "Type.FullName"`.
+
+### Logging Events
+
+The `LuauState` type offers four events: `OnLogAny` (to accept all log messages), or `OnLogPrint`, `OnLogWarning`, and `OnLogError` to intercept specific messages.
+
+Log messages are still put into `stdout` like Luau implements by default, but for C# and embedding into engines like Godot, it can be useful to explicitly handle these messages yourself.
+
+### `warn()`
+
+As mentioned above, `OnLogWarning` is an event. An accompanying `warn` function exists, which works like `print`.
+
+### Improved `tostring`
+
+`tostring` has been overhauled such that it now boasts the following features on top of Luau's existing benefits:
+* Functions are printed by name and provider: 
+	* `C# Method :: NameHere @ 0xDEADBEEF69420666`
+	* `Lua Function :: NameHere @ 0xDEADBEEF69420666` 
+	* `Lua Function :: <anonymous function> @ 0xDEADBEEF69420666`
+* Userdatas call C#'s `ToString` method, but if it's not a C# userdata, it is `userdata @ 0xDEADBEEF69420666`
+* Light Userdatas output their memory address: `0xDEADBEEF69420666`
+* Buffers include their length and address: `byte[12345] @ 0xDEADBEEF69420666`
+* Tables include their address: `table @ 0xDEADBEEF69420666`
+* Threads include a name, if they belong to a script: `LuauState :: Name Here`
+* Coroutines include their address: `coroutine @ 0xDEADBEEF69420666`
+
+### `tointeger`
+
+`tointeger` accepts a `number`, `string`, or other `integer` and functions exactly like `tonumber`, except it converts to a 64 bit signed integer value.
+
+### `isNumberSafe`
+
+`isNumberSafe` accepts a `number` and returns `true` if the number can be accurately represented as an integer, which by extension checks if the absolute value is less than or equal to `2^53`.
+
+### `packargs`
+
+`packargs` is an alternative to `table.pack` which does the same thing, but instead of adding an `n` key, this implements the `__len` metamethod so that `#tbl` returns the number of varargs, even if there's trailing nil values.
+
+### No `getfenv()`/`setfenv()`
+
+These functions are deprecated, and using them compromises the library optimizations that Luau provides. They can be re-enabled if you *really* need them, but this is strongly recommended against.
 
 ### Custom Require Behavior
 
@@ -69,157 +223,4 @@ The array type can be any supported Luau type to impose a type restriction on al
 
 This class is responsible for intercepting *all* calls to `require()`, including the caching of results and the loading of programs. Thus, you have full control over precisely how `require` works every step of the way. Note that one rule is imposed, which is that `require()` must return one value.
 
-***
-
-## Using C# Types in Luau
-
-To use C# types in Luau, the custom global function `ManagedType()` is used. It accepts one argument, which is the fully qualified name of a C# `Type`. It returns that C# type. To construct the type, you call it, like a function. This mimics the C syntax for stack construction:
-
-```luau
-const MyClass = ManagedType("My.Namespace.MyClass")
-local instance = MyClass("arguments", 123)
-```
-
-## `PushCSMethod()`, `PushManaged()`, `PushEnum()`
-
-The crown jewel of this system. The interoperability layer makes it possible to seamlessly push known managed types (structs and classes) into Luau, and get them out of Luau just as easily.
-
-## Optional Parameter Support
-
-Luau does not natively support method overloading (nor did base Lua). However, in C#, an alternative is provided in the form of optional parameters. Unlike overloads, the Luau bridge **does** support default parameters. Any default parameters present in the C# method signature will be inherited by the Luau function as well, so that `nil` values are interpreted as a desire to use the default value as specified in C#.
-
-## `ValueTuple` Support
-
-Functions that return values of type `ValueTuple<...>` are automatically handled by the system and interpreted as functions that return multiple Luau values. **This even works for oversize tuples** (the kind that return more than 8 values) without any extra effort required on your part.
-
-```cs
-public static (int, string) MyFunction() {
-	return (5, "Pebbles");
-}
-```
-
-```lua
-local num, str = MyFunction()
-print(num) -- 5
-print(str) -- Pebbles
-```
-
-## Improved Debugging
-
-To assist in debugging, it is possible to dump the stack *values* of Luau into the output. Printed objects are precise, for instance, printing a `function` will print its name and origin, instead of just a memory address:
-
-```lua
-local obj = MyCSharpClass.new()
-function MySpecialFunction() end
-print(typeof(obj.SomeMethod))
-print(tostring(obj.SomeMethod))
-print(tostring(MySpecialFunction))
-```
-```
-function
-C# Method :: MyCSharpClass::SomeMethod @ 0x0123456789ABCDEF
-Lua Function :: MySpecialFunction @ 0x0123456789ABCDEF
-```
-
-## Rich API
-
-### Classes and Structs
-
-Properties can be exposed as well as methods. Properties and methods both take note as to whether or not they are static, and will raise appropriate error messages for invalid access. The same is true for read-only/write-only properties. Fields cannot be exposed at this time, but it is under consideration.
-
-### `IEnumerable<T>` to `__iter`
-
-It is possible to select one implementation of IEnumerable&lt;T&gt; to export to Luau. The interoperability layer will expose it through Luau's `__iter` metamethod:
-
-```cs
-[ExposeToLuau(EnumerableType = typeof(IEnumerable<string>))]
-public class MyClass : IEnumerable<string> {
-	[LuauConstructor]
-	public MyClass() {}
-
-	// No attribute needed here, due to it being in the expose attribute up top.
-	public IEnumerator<string> GetEnumerator() {
-		for (int i = 0; i < 3; i++) {
-			yield return $"String {i}";
-		}
-	}
-}
-```
-
-```lua
-local myInstance = MyClass() -- Call its constructor.
-for ordinal, value in myInstance do -- __iter allows this.
-	print(ordinal, value)
-end
-```
-
-Output:
-```
-String 1
-String 2
-String 3
-```
-
-### Automatic ToString
-
-The `ToString()` method (instance, returns `string`, parameterless) is exposed in every Luau class. It is possible to print the static type itself, and any instance of that type.
-
-### Operators
-
-All C# operators that have equivalent Luau counterparts can be exposed natively, i.e.
-
-```cs
-[LuauMethod]
-public static MyType operator +(MyType left, MyType right) { /* ... */ }
-```
-```lua
-local a = MyType()
-local b = MyType()
-print(a + b) -- This works, __add points to C# operator +
-```
-
-Note that due to limitations in Luau, only some comparisons are possible. `__eq` is used for inequality by inverting the result. `__lt` and `__le` (for `<` and `<=` respectively) exist, but greater counterparts do not.
-
-### Type Hierarchy
-
-The Luau types mimic the C# type hierarchy, including virtual method calls and property lookups. All Luau-exposed C# types have a `:GetType()` method and an `:IsA(type)` method.
-
-### Enums
-
-Enums are natively supported in the bridge, including flag operations. Luau does not have bitwise operators, but does expose `bit32`. However, enums can be 64 bit integers, which cannot be cleanly represented in Lua's `number` type.
-
-Enums have the following API:
-```lua
-enumValue:Combine(a, b, ...) -- Equivalent to a logical OR statement (enumValue | a | b | ...)
-enumValue:Filter(a, b, ...) -- Equivalent to a logical AND statement (enumValue & (a | b | ...))
-enumValue:HasAnyOf(a, b, ...) -- Equivalent to (enumValue & (a | b | ...)) != 0
-enumValue:HasAllOf(a, b, ...) -- Equivalent to (enumValue & (a | b | ...)) == (a | b | ...)
-enumValue:HasNoneOf(a, b, ...) -- Equivalent to (enumValue & (a | b | ...)) == 0
-enumValue:Invert() -- Equivalent to ~enumValue
-```
-
-The Enum class also supports `__iter` which can be used to iterate over every value of a specific type.
-```lua
-for ordinal, name, value in SomeEnum do
-	-- ...
-end
-```
-
-# Limitations
-
-There are some limitations to this system as well.
-
-## Only Constructed Generic Types
-
-It is not possible to bind to open generic types. That is, you cannot bind to `MyType<>`, because there is no way to guarantee that the generic parameter `T` is supported by Luau. Instead, you have to bind to a specific constructed instance, like `MyType<object>`, which can be exported to Luau because the type is known ahead of time.
-
-## No Tuple Properties
-
-This is somewhat nonsensical anyway.
-
-## Type Count Limitation
-
-The type tag system is used in Luau for registering C# types. The base Luau limit of 128 is very small, in this fork it's expected to be 1024 or greater. You may need to compile Luau yourself if you have too many types.
-
-# API
-
+This allows full, safe control over exactly the files that your API users are loading.

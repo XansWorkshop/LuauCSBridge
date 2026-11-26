@@ -1,4 +1,5 @@
 export type Void = never
+type ValidGenericCSTypeNames = "boolean" | "sbyte" | "byte" | "short" | "ushort" | "int" | "uint" | "long" | "integer" | "ulong" | "ssize_t" | "nint" | "size_t" | "nuint" | "float" | "double" | "number" | "string" | "vector" | "table" | "function" | "delegate" | "userdata" | "object" | "buffer" | "thread" | "coroutine"
 
 type _TypeMetatable = {
 	__index: (self: Type, key: string) -> any,
@@ -7,7 +8,9 @@ type _TypeMetatable = {
 	__tostring: (self: Type) -> string
 }
 type _Type = {
-	IsA: (self: Instance, type: Type) -> boolean
+	IsA: (self: Instance, type: Type) -> boolean,
+	IsEnum: (self: Instance) -> boolean,
+	MakeGenericType: (self: Instance, ...(Type & ValidGenericCSTypeNames)) -> Type
 }
 export type Type = setmetatable<_Type, _TypeMetatable>
 
@@ -32,6 +35,7 @@ type _Instance = {
 	TryCastTo: <TTo>(self: Instance, type: Type, checkedArithmetic: boolean?) -> (boolean, (Instance & TTo)?),
 	CastTo: <TTo>(self: Instance, type: Type, checkedArithmetic: boolean?) -> (Instance & TTo),
 	GetType: (self: Instance) -> Type,
+	ToTable: <TTo>(self: Instance) -> {TTo}
 }
 export type Instance = Type & setmetatable<_Instance, _InstanceMetatable>
 

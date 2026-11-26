@@ -1,11 +1,15 @@
 
 using System;
+using System.Collections;
+using System.Collections.Immutable;
 using System.CodeDom.Compiler;
 
 using Luau.API.Access;
 
 namespace Luau.API.Types {
 	partial class StrongFunctionReference {
+		private static bool IsArrayNotBuffer<T>() => typeof(T).IsArray && typeof(T) != typeof(byte[]);
+		private static bool IsImmutableArrayNotBuffer<T>() => typeof(T).IsConstructedGenericType && typeof(T).GetGenericTypeDefinition() == typeof(ImmutableArray<>) && typeof(T) != typeof(ImmutableArray<byte>);
 
 		/// <summary>
 		/// Invokes this function using the provided parameter types and return type.
@@ -16,24 +20,37 @@ namespace Luau.API.Types {
 			ObjectDisposedException.ThrowIf(!IsValid, this);
 			State.EnterLock();
 			try {
-				bool isTupleType = ValueTupleAccessor.IsValueTupleType(typeof(TReturn));
-				int returnCount = isTupleType ? ValueTupleAccessor.GetValueTupleSize(typeof(TReturn)) : 1;
-
+				int oldTop = State.GetTop();
 				PushToStack();
 				int argN = 0;
-				if (typeof(T1).IsArray && t1 != null) {
-					Array asArray = (Array)(object)t1;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t1 != null) {
+					if (IsArrayNotBuffer<T1>()) {
+						Array asArray = (Array)(object)t1;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T1>()) {
+						IList asList = (IList)t1;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t1);
+						argN++;
+					}
 				} else {
-					State.Push(t1);
+					State.PushNil();
 					argN++;
 				}
-				State.Call(argN, returnCount);
+				State.Call(argN, LuauState.LUA_MULTRET);
+				int returnCount = State.GetTop() - oldTop;
 
 				TReturn? retval;
-				if (isTupleType) {
+				if (ValueTupleAccessor.IsValueTupleType(typeof(TReturn))) {
 					State.TryToManyObjectsTuple(-returnCount, out retval);
+				} else if (typeof(TReturn).IsArray) {
+					Array result = Array.CreateInstanceFromArrayType(typeof(TReturn), returnCount);
+					State.TryToManyObjectsArray(-returnCount, ref result, allowUnsafePartialCommit: true);
+					retval = (TReturn)(object)result;
+				// No ImmutableArray here. No way to do it nongenerically, want to avoid reflection
 				} else {
 					State.TryToObject(-1, out retval);
 				}
@@ -54,12 +71,21 @@ namespace Luau.API.Types {
 			try {
 				PushToStack();
 				int argN = 0;
-				if (typeof(T1).IsArray && t1 != null) {
-					Array asArray = (Array)(object)t1;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t1 != null) {
+					if (IsArrayNotBuffer<T1>()) {
+						Array asArray = (Array)(object)t1;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T1>()) {
+						IList asList = (IList)t1;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t1);
+						argN++;
+					}
 				} else {
-					State.Push(t1);
+					State.PushNil();
 					argN++;
 				}
 				State.Call(argN, 0);
@@ -77,32 +103,54 @@ namespace Luau.API.Types {
 			ObjectDisposedException.ThrowIf(!IsValid, this);
 			State.EnterLock();
 			try {
-				bool isTupleType = ValueTupleAccessor.IsValueTupleType(typeof(TReturn));
-				int returnCount = isTupleType ? ValueTupleAccessor.GetValueTupleSize(typeof(TReturn)) : 1;
-
+				int oldTop = State.GetTop();
 				PushToStack();
 				int argN = 0;
-				if (typeof(T1).IsArray && t1 != null) {
-					Array asArray = (Array)(object)t1;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t1 != null) {
+					if (IsArrayNotBuffer<T1>()) {
+						Array asArray = (Array)(object)t1;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T1>()) {
+						IList asList = (IList)t1;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t1);
+						argN++;
+					}
 				} else {
-					State.Push(t1);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T2).IsArray && t2 != null) {
-					Array asArray = (Array)(object)t2;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t2 != null) {
+					if (IsArrayNotBuffer<T2>()) {
+						Array asArray = (Array)(object)t2;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T2>()) {
+						IList asList = (IList)t2;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t2);
+						argN++;
+					}
 				} else {
-					State.Push(t2);
+					State.PushNil();
 					argN++;
 				}
-				State.Call(argN, returnCount);
+				State.Call(argN, LuauState.LUA_MULTRET);
+				int returnCount = State.GetTop() - oldTop;
 
 				TReturn? retval;
-				if (isTupleType) {
+				if (ValueTupleAccessor.IsValueTupleType(typeof(TReturn))) {
 					State.TryToManyObjectsTuple(-returnCount, out retval);
+				} else if (typeof(TReturn).IsArray) {
+					Array result = Array.CreateInstanceFromArrayType(typeof(TReturn), returnCount);
+					State.TryToManyObjectsArray(-returnCount, ref result, allowUnsafePartialCommit: true);
+					retval = (TReturn)(object)result;
+				// No ImmutableArray here. No way to do it nongenerically, want to avoid reflection
 				} else {
 					State.TryToObject(-1, out retval);
 				}
@@ -123,20 +171,38 @@ namespace Luau.API.Types {
 			try {
 				PushToStack();
 				int argN = 0;
-				if (typeof(T1).IsArray && t1 != null) {
-					Array asArray = (Array)(object)t1;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t1 != null) {
+					if (IsArrayNotBuffer<T1>()) {
+						Array asArray = (Array)(object)t1;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T1>()) {
+						IList asList = (IList)t1;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t1);
+						argN++;
+					}
 				} else {
-					State.Push(t1);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T2).IsArray && t2 != null) {
-					Array asArray = (Array)(object)t2;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t2 != null) {
+					if (IsArrayNotBuffer<T2>()) {
+						Array asArray = (Array)(object)t2;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T2>()) {
+						IList asList = (IList)t2;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t2);
+						argN++;
+					}
 				} else {
-					State.Push(t2);
+					State.PushNil();
 					argN++;
 				}
 				State.Call(argN, 0);
@@ -154,40 +220,71 @@ namespace Luau.API.Types {
 			ObjectDisposedException.ThrowIf(!IsValid, this);
 			State.EnterLock();
 			try {
-				bool isTupleType = ValueTupleAccessor.IsValueTupleType(typeof(TReturn));
-				int returnCount = isTupleType ? ValueTupleAccessor.GetValueTupleSize(typeof(TReturn)) : 1;
-
+				int oldTop = State.GetTop();
 				PushToStack();
 				int argN = 0;
-				if (typeof(T1).IsArray && t1 != null) {
-					Array asArray = (Array)(object)t1;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t1 != null) {
+					if (IsArrayNotBuffer<T1>()) {
+						Array asArray = (Array)(object)t1;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T1>()) {
+						IList asList = (IList)t1;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t1);
+						argN++;
+					}
 				} else {
-					State.Push(t1);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T2).IsArray && t2 != null) {
-					Array asArray = (Array)(object)t2;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t2 != null) {
+					if (IsArrayNotBuffer<T2>()) {
+						Array asArray = (Array)(object)t2;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T2>()) {
+						IList asList = (IList)t2;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t2);
+						argN++;
+					}
 				} else {
-					State.Push(t2);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T3).IsArray && t3 != null) {
-					Array asArray = (Array)(object)t3;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t3 != null) {
+					if (IsArrayNotBuffer<T3>()) {
+						Array asArray = (Array)(object)t3;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T3>()) {
+						IList asList = (IList)t3;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t3);
+						argN++;
+					}
 				} else {
-					State.Push(t3);
+					State.PushNil();
 					argN++;
 				}
-				State.Call(argN, returnCount);
+				State.Call(argN, LuauState.LUA_MULTRET);
+				int returnCount = State.GetTop() - oldTop;
 
 				TReturn? retval;
-				if (isTupleType) {
+				if (ValueTupleAccessor.IsValueTupleType(typeof(TReturn))) {
 					State.TryToManyObjectsTuple(-returnCount, out retval);
+				} else if (typeof(TReturn).IsArray) {
+					Array result = Array.CreateInstanceFromArrayType(typeof(TReturn), returnCount);
+					State.TryToManyObjectsArray(-returnCount, ref result, allowUnsafePartialCommit: true);
+					retval = (TReturn)(object)result;
+				// No ImmutableArray here. No way to do it nongenerically, want to avoid reflection
 				} else {
 					State.TryToObject(-1, out retval);
 				}
@@ -208,28 +305,55 @@ namespace Luau.API.Types {
 			try {
 				PushToStack();
 				int argN = 0;
-				if (typeof(T1).IsArray && t1 != null) {
-					Array asArray = (Array)(object)t1;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t1 != null) {
+					if (IsArrayNotBuffer<T1>()) {
+						Array asArray = (Array)(object)t1;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T1>()) {
+						IList asList = (IList)t1;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t1);
+						argN++;
+					}
 				} else {
-					State.Push(t1);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T2).IsArray && t2 != null) {
-					Array asArray = (Array)(object)t2;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t2 != null) {
+					if (IsArrayNotBuffer<T2>()) {
+						Array asArray = (Array)(object)t2;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T2>()) {
+						IList asList = (IList)t2;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t2);
+						argN++;
+					}
 				} else {
-					State.Push(t2);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T3).IsArray && t3 != null) {
-					Array asArray = (Array)(object)t3;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t3 != null) {
+					if (IsArrayNotBuffer<T3>()) {
+						Array asArray = (Array)(object)t3;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T3>()) {
+						IList asList = (IList)t3;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t3);
+						argN++;
+					}
 				} else {
-					State.Push(t3);
+					State.PushNil();
 					argN++;
 				}
 				State.Call(argN, 0);
@@ -247,48 +371,88 @@ namespace Luau.API.Types {
 			ObjectDisposedException.ThrowIf(!IsValid, this);
 			State.EnterLock();
 			try {
-				bool isTupleType = ValueTupleAccessor.IsValueTupleType(typeof(TReturn));
-				int returnCount = isTupleType ? ValueTupleAccessor.GetValueTupleSize(typeof(TReturn)) : 1;
-
+				int oldTop = State.GetTop();
 				PushToStack();
 				int argN = 0;
-				if (typeof(T1).IsArray && t1 != null) {
-					Array asArray = (Array)(object)t1;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t1 != null) {
+					if (IsArrayNotBuffer<T1>()) {
+						Array asArray = (Array)(object)t1;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T1>()) {
+						IList asList = (IList)t1;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t1);
+						argN++;
+					}
 				} else {
-					State.Push(t1);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T2).IsArray && t2 != null) {
-					Array asArray = (Array)(object)t2;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t2 != null) {
+					if (IsArrayNotBuffer<T2>()) {
+						Array asArray = (Array)(object)t2;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T2>()) {
+						IList asList = (IList)t2;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t2);
+						argN++;
+					}
 				} else {
-					State.Push(t2);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T3).IsArray && t3 != null) {
-					Array asArray = (Array)(object)t3;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t3 != null) {
+					if (IsArrayNotBuffer<T3>()) {
+						Array asArray = (Array)(object)t3;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T3>()) {
+						IList asList = (IList)t3;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t3);
+						argN++;
+					}
 				} else {
-					State.Push(t3);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T4).IsArray && t4 != null) {
-					Array asArray = (Array)(object)t4;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t4 != null) {
+					if (IsArrayNotBuffer<T4>()) {
+						Array asArray = (Array)(object)t4;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T4>()) {
+						IList asList = (IList)t4;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t4);
+						argN++;
+					}
 				} else {
-					State.Push(t4);
+					State.PushNil();
 					argN++;
 				}
-				State.Call(argN, returnCount);
+				State.Call(argN, LuauState.LUA_MULTRET);
+				int returnCount = State.GetTop() - oldTop;
 
 				TReturn? retval;
-				if (isTupleType) {
+				if (ValueTupleAccessor.IsValueTupleType(typeof(TReturn))) {
 					State.TryToManyObjectsTuple(-returnCount, out retval);
+				} else if (typeof(TReturn).IsArray) {
+					Array result = Array.CreateInstanceFromArrayType(typeof(TReturn), returnCount);
+					State.TryToManyObjectsArray(-returnCount, ref result, allowUnsafePartialCommit: true);
+					retval = (TReturn)(object)result;
+				// No ImmutableArray here. No way to do it nongenerically, want to avoid reflection
 				} else {
 					State.TryToObject(-1, out retval);
 				}
@@ -309,36 +473,72 @@ namespace Luau.API.Types {
 			try {
 				PushToStack();
 				int argN = 0;
-				if (typeof(T1).IsArray && t1 != null) {
-					Array asArray = (Array)(object)t1;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t1 != null) {
+					if (IsArrayNotBuffer<T1>()) {
+						Array asArray = (Array)(object)t1;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T1>()) {
+						IList asList = (IList)t1;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t1);
+						argN++;
+					}
 				} else {
-					State.Push(t1);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T2).IsArray && t2 != null) {
-					Array asArray = (Array)(object)t2;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t2 != null) {
+					if (IsArrayNotBuffer<T2>()) {
+						Array asArray = (Array)(object)t2;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T2>()) {
+						IList asList = (IList)t2;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t2);
+						argN++;
+					}
 				} else {
-					State.Push(t2);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T3).IsArray && t3 != null) {
-					Array asArray = (Array)(object)t3;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t3 != null) {
+					if (IsArrayNotBuffer<T3>()) {
+						Array asArray = (Array)(object)t3;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T3>()) {
+						IList asList = (IList)t3;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t3);
+						argN++;
+					}
 				} else {
-					State.Push(t3);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T4).IsArray && t4 != null) {
-					Array asArray = (Array)(object)t4;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t4 != null) {
+					if (IsArrayNotBuffer<T4>()) {
+						Array asArray = (Array)(object)t4;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T4>()) {
+						IList asList = (IList)t4;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t4);
+						argN++;
+					}
 				} else {
-					State.Push(t4);
+					State.PushNil();
 					argN++;
 				}
 				State.Call(argN, 0);
@@ -356,56 +556,105 @@ namespace Luau.API.Types {
 			ObjectDisposedException.ThrowIf(!IsValid, this);
 			State.EnterLock();
 			try {
-				bool isTupleType = ValueTupleAccessor.IsValueTupleType(typeof(TReturn));
-				int returnCount = isTupleType ? ValueTupleAccessor.GetValueTupleSize(typeof(TReturn)) : 1;
-
+				int oldTop = State.GetTop();
 				PushToStack();
 				int argN = 0;
-				if (typeof(T1).IsArray && t1 != null) {
-					Array asArray = (Array)(object)t1;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t1 != null) {
+					if (IsArrayNotBuffer<T1>()) {
+						Array asArray = (Array)(object)t1;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T1>()) {
+						IList asList = (IList)t1;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t1);
+						argN++;
+					}
 				} else {
-					State.Push(t1);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T2).IsArray && t2 != null) {
-					Array asArray = (Array)(object)t2;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t2 != null) {
+					if (IsArrayNotBuffer<T2>()) {
+						Array asArray = (Array)(object)t2;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T2>()) {
+						IList asList = (IList)t2;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t2);
+						argN++;
+					}
 				} else {
-					State.Push(t2);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T3).IsArray && t3 != null) {
-					Array asArray = (Array)(object)t3;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t3 != null) {
+					if (IsArrayNotBuffer<T3>()) {
+						Array asArray = (Array)(object)t3;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T3>()) {
+						IList asList = (IList)t3;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t3);
+						argN++;
+					}
 				} else {
-					State.Push(t3);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T4).IsArray && t4 != null) {
-					Array asArray = (Array)(object)t4;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t4 != null) {
+					if (IsArrayNotBuffer<T4>()) {
+						Array asArray = (Array)(object)t4;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T4>()) {
+						IList asList = (IList)t4;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t4);
+						argN++;
+					}
 				} else {
-					State.Push(t4);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T5).IsArray && t5 != null) {
-					Array asArray = (Array)(object)t5;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t5 != null) {
+					if (IsArrayNotBuffer<T5>()) {
+						Array asArray = (Array)(object)t5;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T5>()) {
+						IList asList = (IList)t5;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t5);
+						argN++;
+					}
 				} else {
-					State.Push(t5);
+					State.PushNil();
 					argN++;
 				}
-				State.Call(argN, returnCount);
+				State.Call(argN, LuauState.LUA_MULTRET);
+				int returnCount = State.GetTop() - oldTop;
 
 				TReturn? retval;
-				if (isTupleType) {
+				if (ValueTupleAccessor.IsValueTupleType(typeof(TReturn))) {
 					State.TryToManyObjectsTuple(-returnCount, out retval);
+				} else if (typeof(TReturn).IsArray) {
+					Array result = Array.CreateInstanceFromArrayType(typeof(TReturn), returnCount);
+					State.TryToManyObjectsArray(-returnCount, ref result, allowUnsafePartialCommit: true);
+					retval = (TReturn)(object)result;
+				// No ImmutableArray here. No way to do it nongenerically, want to avoid reflection
 				} else {
 					State.TryToObject(-1, out retval);
 				}
@@ -426,44 +675,89 @@ namespace Luau.API.Types {
 			try {
 				PushToStack();
 				int argN = 0;
-				if (typeof(T1).IsArray && t1 != null) {
-					Array asArray = (Array)(object)t1;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t1 != null) {
+					if (IsArrayNotBuffer<T1>()) {
+						Array asArray = (Array)(object)t1;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T1>()) {
+						IList asList = (IList)t1;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t1);
+						argN++;
+					}
 				} else {
-					State.Push(t1);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T2).IsArray && t2 != null) {
-					Array asArray = (Array)(object)t2;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t2 != null) {
+					if (IsArrayNotBuffer<T2>()) {
+						Array asArray = (Array)(object)t2;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T2>()) {
+						IList asList = (IList)t2;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t2);
+						argN++;
+					}
 				} else {
-					State.Push(t2);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T3).IsArray && t3 != null) {
-					Array asArray = (Array)(object)t3;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t3 != null) {
+					if (IsArrayNotBuffer<T3>()) {
+						Array asArray = (Array)(object)t3;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T3>()) {
+						IList asList = (IList)t3;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t3);
+						argN++;
+					}
 				} else {
-					State.Push(t3);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T4).IsArray && t4 != null) {
-					Array asArray = (Array)(object)t4;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t4 != null) {
+					if (IsArrayNotBuffer<T4>()) {
+						Array asArray = (Array)(object)t4;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T4>()) {
+						IList asList = (IList)t4;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t4);
+						argN++;
+					}
 				} else {
-					State.Push(t4);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T5).IsArray && t5 != null) {
-					Array asArray = (Array)(object)t5;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t5 != null) {
+					if (IsArrayNotBuffer<T5>()) {
+						Array asArray = (Array)(object)t5;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T5>()) {
+						IList asList = (IList)t5;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t5);
+						argN++;
+					}
 				} else {
-					State.Push(t5);
+					State.PushNil();
 					argN++;
 				}
 				State.Call(argN, 0);
@@ -481,64 +775,122 @@ namespace Luau.API.Types {
 			ObjectDisposedException.ThrowIf(!IsValid, this);
 			State.EnterLock();
 			try {
-				bool isTupleType = ValueTupleAccessor.IsValueTupleType(typeof(TReturn));
-				int returnCount = isTupleType ? ValueTupleAccessor.GetValueTupleSize(typeof(TReturn)) : 1;
-
+				int oldTop = State.GetTop();
 				PushToStack();
 				int argN = 0;
-				if (typeof(T1).IsArray && t1 != null) {
-					Array asArray = (Array)(object)t1;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t1 != null) {
+					if (IsArrayNotBuffer<T1>()) {
+						Array asArray = (Array)(object)t1;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T1>()) {
+						IList asList = (IList)t1;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t1);
+						argN++;
+					}
 				} else {
-					State.Push(t1);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T2).IsArray && t2 != null) {
-					Array asArray = (Array)(object)t2;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t2 != null) {
+					if (IsArrayNotBuffer<T2>()) {
+						Array asArray = (Array)(object)t2;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T2>()) {
+						IList asList = (IList)t2;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t2);
+						argN++;
+					}
 				} else {
-					State.Push(t2);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T3).IsArray && t3 != null) {
-					Array asArray = (Array)(object)t3;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t3 != null) {
+					if (IsArrayNotBuffer<T3>()) {
+						Array asArray = (Array)(object)t3;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T3>()) {
+						IList asList = (IList)t3;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t3);
+						argN++;
+					}
 				} else {
-					State.Push(t3);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T4).IsArray && t4 != null) {
-					Array asArray = (Array)(object)t4;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t4 != null) {
+					if (IsArrayNotBuffer<T4>()) {
+						Array asArray = (Array)(object)t4;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T4>()) {
+						IList asList = (IList)t4;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t4);
+						argN++;
+					}
 				} else {
-					State.Push(t4);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T5).IsArray && t5 != null) {
-					Array asArray = (Array)(object)t5;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t5 != null) {
+					if (IsArrayNotBuffer<T5>()) {
+						Array asArray = (Array)(object)t5;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T5>()) {
+						IList asList = (IList)t5;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t5);
+						argN++;
+					}
 				} else {
-					State.Push(t5);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T6).IsArray && t6 != null) {
-					Array asArray = (Array)(object)t6;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t6 != null) {
+					if (IsArrayNotBuffer<T6>()) {
+						Array asArray = (Array)(object)t6;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T6>()) {
+						IList asList = (IList)t6;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t6);
+						argN++;
+					}
 				} else {
-					State.Push(t6);
+					State.PushNil();
 					argN++;
 				}
-				State.Call(argN, returnCount);
+				State.Call(argN, LuauState.LUA_MULTRET);
+				int returnCount = State.GetTop() - oldTop;
 
 				TReturn? retval;
-				if (isTupleType) {
+				if (ValueTupleAccessor.IsValueTupleType(typeof(TReturn))) {
 					State.TryToManyObjectsTuple(-returnCount, out retval);
+				} else if (typeof(TReturn).IsArray) {
+					Array result = Array.CreateInstanceFromArrayType(typeof(TReturn), returnCount);
+					State.TryToManyObjectsArray(-returnCount, ref result, allowUnsafePartialCommit: true);
+					retval = (TReturn)(object)result;
+				// No ImmutableArray here. No way to do it nongenerically, want to avoid reflection
 				} else {
 					State.TryToObject(-1, out retval);
 				}
@@ -559,52 +911,106 @@ namespace Luau.API.Types {
 			try {
 				PushToStack();
 				int argN = 0;
-				if (typeof(T1).IsArray && t1 != null) {
-					Array asArray = (Array)(object)t1;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t1 != null) {
+					if (IsArrayNotBuffer<T1>()) {
+						Array asArray = (Array)(object)t1;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T1>()) {
+						IList asList = (IList)t1;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t1);
+						argN++;
+					}
 				} else {
-					State.Push(t1);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T2).IsArray && t2 != null) {
-					Array asArray = (Array)(object)t2;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t2 != null) {
+					if (IsArrayNotBuffer<T2>()) {
+						Array asArray = (Array)(object)t2;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T2>()) {
+						IList asList = (IList)t2;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t2);
+						argN++;
+					}
 				} else {
-					State.Push(t2);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T3).IsArray && t3 != null) {
-					Array asArray = (Array)(object)t3;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t3 != null) {
+					if (IsArrayNotBuffer<T3>()) {
+						Array asArray = (Array)(object)t3;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T3>()) {
+						IList asList = (IList)t3;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t3);
+						argN++;
+					}
 				} else {
-					State.Push(t3);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T4).IsArray && t4 != null) {
-					Array asArray = (Array)(object)t4;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t4 != null) {
+					if (IsArrayNotBuffer<T4>()) {
+						Array asArray = (Array)(object)t4;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T4>()) {
+						IList asList = (IList)t4;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t4);
+						argN++;
+					}
 				} else {
-					State.Push(t4);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T5).IsArray && t5 != null) {
-					Array asArray = (Array)(object)t5;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t5 != null) {
+					if (IsArrayNotBuffer<T5>()) {
+						Array asArray = (Array)(object)t5;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T5>()) {
+						IList asList = (IList)t5;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t5);
+						argN++;
+					}
 				} else {
-					State.Push(t5);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T6).IsArray && t6 != null) {
-					Array asArray = (Array)(object)t6;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t6 != null) {
+					if (IsArrayNotBuffer<T6>()) {
+						Array asArray = (Array)(object)t6;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T6>()) {
+						IList asList = (IList)t6;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t6);
+						argN++;
+					}
 				} else {
-					State.Push(t6);
+					State.PushNil();
 					argN++;
 				}
 				State.Call(argN, 0);
@@ -622,72 +1028,139 @@ namespace Luau.API.Types {
 			ObjectDisposedException.ThrowIf(!IsValid, this);
 			State.EnterLock();
 			try {
-				bool isTupleType = ValueTupleAccessor.IsValueTupleType(typeof(TReturn));
-				int returnCount = isTupleType ? ValueTupleAccessor.GetValueTupleSize(typeof(TReturn)) : 1;
-
+				int oldTop = State.GetTop();
 				PushToStack();
 				int argN = 0;
-				if (typeof(T1).IsArray && t1 != null) {
-					Array asArray = (Array)(object)t1;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t1 != null) {
+					if (IsArrayNotBuffer<T1>()) {
+						Array asArray = (Array)(object)t1;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T1>()) {
+						IList asList = (IList)t1;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t1);
+						argN++;
+					}
 				} else {
-					State.Push(t1);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T2).IsArray && t2 != null) {
-					Array asArray = (Array)(object)t2;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t2 != null) {
+					if (IsArrayNotBuffer<T2>()) {
+						Array asArray = (Array)(object)t2;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T2>()) {
+						IList asList = (IList)t2;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t2);
+						argN++;
+					}
 				} else {
-					State.Push(t2);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T3).IsArray && t3 != null) {
-					Array asArray = (Array)(object)t3;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t3 != null) {
+					if (IsArrayNotBuffer<T3>()) {
+						Array asArray = (Array)(object)t3;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T3>()) {
+						IList asList = (IList)t3;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t3);
+						argN++;
+					}
 				} else {
-					State.Push(t3);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T4).IsArray && t4 != null) {
-					Array asArray = (Array)(object)t4;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t4 != null) {
+					if (IsArrayNotBuffer<T4>()) {
+						Array asArray = (Array)(object)t4;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T4>()) {
+						IList asList = (IList)t4;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t4);
+						argN++;
+					}
 				} else {
-					State.Push(t4);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T5).IsArray && t5 != null) {
-					Array asArray = (Array)(object)t5;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t5 != null) {
+					if (IsArrayNotBuffer<T5>()) {
+						Array asArray = (Array)(object)t5;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T5>()) {
+						IList asList = (IList)t5;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t5);
+						argN++;
+					}
 				} else {
-					State.Push(t5);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T6).IsArray && t6 != null) {
-					Array asArray = (Array)(object)t6;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t6 != null) {
+					if (IsArrayNotBuffer<T6>()) {
+						Array asArray = (Array)(object)t6;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T6>()) {
+						IList asList = (IList)t6;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t6);
+						argN++;
+					}
 				} else {
-					State.Push(t6);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T7).IsArray && t7 != null) {
-					Array asArray = (Array)(object)t7;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t7 != null) {
+					if (IsArrayNotBuffer<T7>()) {
+						Array asArray = (Array)(object)t7;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T7>()) {
+						IList asList = (IList)t7;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t7);
+						argN++;
+					}
 				} else {
-					State.Push(t7);
+					State.PushNil();
 					argN++;
 				}
-				State.Call(argN, returnCount);
+				State.Call(argN, LuauState.LUA_MULTRET);
+				int returnCount = State.GetTop() - oldTop;
 
 				TReturn? retval;
-				if (isTupleType) {
+				if (ValueTupleAccessor.IsValueTupleType(typeof(TReturn))) {
 					State.TryToManyObjectsTuple(-returnCount, out retval);
+				} else if (typeof(TReturn).IsArray) {
+					Array result = Array.CreateInstanceFromArrayType(typeof(TReturn), returnCount);
+					State.TryToManyObjectsArray(-returnCount, ref result, allowUnsafePartialCommit: true);
+					retval = (TReturn)(object)result;
+				// No ImmutableArray here. No way to do it nongenerically, want to avoid reflection
 				} else {
 					State.TryToObject(-1, out retval);
 				}
@@ -708,60 +1181,123 @@ namespace Luau.API.Types {
 			try {
 				PushToStack();
 				int argN = 0;
-				if (typeof(T1).IsArray && t1 != null) {
-					Array asArray = (Array)(object)t1;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t1 != null) {
+					if (IsArrayNotBuffer<T1>()) {
+						Array asArray = (Array)(object)t1;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T1>()) {
+						IList asList = (IList)t1;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t1);
+						argN++;
+					}
 				} else {
-					State.Push(t1);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T2).IsArray && t2 != null) {
-					Array asArray = (Array)(object)t2;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t2 != null) {
+					if (IsArrayNotBuffer<T2>()) {
+						Array asArray = (Array)(object)t2;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T2>()) {
+						IList asList = (IList)t2;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t2);
+						argN++;
+					}
 				} else {
-					State.Push(t2);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T3).IsArray && t3 != null) {
-					Array asArray = (Array)(object)t3;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t3 != null) {
+					if (IsArrayNotBuffer<T3>()) {
+						Array asArray = (Array)(object)t3;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T3>()) {
+						IList asList = (IList)t3;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t3);
+						argN++;
+					}
 				} else {
-					State.Push(t3);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T4).IsArray && t4 != null) {
-					Array asArray = (Array)(object)t4;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t4 != null) {
+					if (IsArrayNotBuffer<T4>()) {
+						Array asArray = (Array)(object)t4;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T4>()) {
+						IList asList = (IList)t4;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t4);
+						argN++;
+					}
 				} else {
-					State.Push(t4);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T5).IsArray && t5 != null) {
-					Array asArray = (Array)(object)t5;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t5 != null) {
+					if (IsArrayNotBuffer<T5>()) {
+						Array asArray = (Array)(object)t5;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T5>()) {
+						IList asList = (IList)t5;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t5);
+						argN++;
+					}
 				} else {
-					State.Push(t5);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T6).IsArray && t6 != null) {
-					Array asArray = (Array)(object)t6;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t6 != null) {
+					if (IsArrayNotBuffer<T6>()) {
+						Array asArray = (Array)(object)t6;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T6>()) {
+						IList asList = (IList)t6;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t6);
+						argN++;
+					}
 				} else {
-					State.Push(t6);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T7).IsArray && t7 != null) {
-					Array asArray = (Array)(object)t7;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t7 != null) {
+					if (IsArrayNotBuffer<T7>()) {
+						Array asArray = (Array)(object)t7;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T7>()) {
+						IList asList = (IList)t7;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t7);
+						argN++;
+					}
 				} else {
-					State.Push(t7);
+					State.PushNil();
 					argN++;
 				}
 				State.Call(argN, 0);
@@ -779,80 +1315,156 @@ namespace Luau.API.Types {
 			ObjectDisposedException.ThrowIf(!IsValid, this);
 			State.EnterLock();
 			try {
-				bool isTupleType = ValueTupleAccessor.IsValueTupleType(typeof(TReturn));
-				int returnCount = isTupleType ? ValueTupleAccessor.GetValueTupleSize(typeof(TReturn)) : 1;
-
+				int oldTop = State.GetTop();
 				PushToStack();
 				int argN = 0;
-				if (typeof(T1).IsArray && t1 != null) {
-					Array asArray = (Array)(object)t1;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t1 != null) {
+					if (IsArrayNotBuffer<T1>()) {
+						Array asArray = (Array)(object)t1;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T1>()) {
+						IList asList = (IList)t1;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t1);
+						argN++;
+					}
 				} else {
-					State.Push(t1);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T2).IsArray && t2 != null) {
-					Array asArray = (Array)(object)t2;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t2 != null) {
+					if (IsArrayNotBuffer<T2>()) {
+						Array asArray = (Array)(object)t2;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T2>()) {
+						IList asList = (IList)t2;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t2);
+						argN++;
+					}
 				} else {
-					State.Push(t2);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T3).IsArray && t3 != null) {
-					Array asArray = (Array)(object)t3;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t3 != null) {
+					if (IsArrayNotBuffer<T3>()) {
+						Array asArray = (Array)(object)t3;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T3>()) {
+						IList asList = (IList)t3;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t3);
+						argN++;
+					}
 				} else {
-					State.Push(t3);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T4).IsArray && t4 != null) {
-					Array asArray = (Array)(object)t4;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t4 != null) {
+					if (IsArrayNotBuffer<T4>()) {
+						Array asArray = (Array)(object)t4;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T4>()) {
+						IList asList = (IList)t4;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t4);
+						argN++;
+					}
 				} else {
-					State.Push(t4);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T5).IsArray && t5 != null) {
-					Array asArray = (Array)(object)t5;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t5 != null) {
+					if (IsArrayNotBuffer<T5>()) {
+						Array asArray = (Array)(object)t5;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T5>()) {
+						IList asList = (IList)t5;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t5);
+						argN++;
+					}
 				} else {
-					State.Push(t5);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T6).IsArray && t6 != null) {
-					Array asArray = (Array)(object)t6;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t6 != null) {
+					if (IsArrayNotBuffer<T6>()) {
+						Array asArray = (Array)(object)t6;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T6>()) {
+						IList asList = (IList)t6;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t6);
+						argN++;
+					}
 				} else {
-					State.Push(t6);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T7).IsArray && t7 != null) {
-					Array asArray = (Array)(object)t7;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t7 != null) {
+					if (IsArrayNotBuffer<T7>()) {
+						Array asArray = (Array)(object)t7;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T7>()) {
+						IList asList = (IList)t7;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t7);
+						argN++;
+					}
 				} else {
-					State.Push(t7);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T8).IsArray && t8 != null) {
-					Array asArray = (Array)(object)t8;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t8 != null) {
+					if (IsArrayNotBuffer<T8>()) {
+						Array asArray = (Array)(object)t8;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T8>()) {
+						IList asList = (IList)t8;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t8);
+						argN++;
+					}
 				} else {
-					State.Push(t8);
+					State.PushNil();
 					argN++;
 				}
-				State.Call(argN, returnCount);
+				State.Call(argN, LuauState.LUA_MULTRET);
+				int returnCount = State.GetTop() - oldTop;
 
 				TReturn? retval;
-				if (isTupleType) {
+				if (ValueTupleAccessor.IsValueTupleType(typeof(TReturn))) {
 					State.TryToManyObjectsTuple(-returnCount, out retval);
+				} else if (typeof(TReturn).IsArray) {
+					Array result = Array.CreateInstanceFromArrayType(typeof(TReturn), returnCount);
+					State.TryToManyObjectsArray(-returnCount, ref result, allowUnsafePartialCommit: true);
+					retval = (TReturn)(object)result;
+				// No ImmutableArray here. No way to do it nongenerically, want to avoid reflection
 				} else {
 					State.TryToObject(-1, out retval);
 				}
@@ -873,68 +1485,140 @@ namespace Luau.API.Types {
 			try {
 				PushToStack();
 				int argN = 0;
-				if (typeof(T1).IsArray && t1 != null) {
-					Array asArray = (Array)(object)t1;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t1 != null) {
+					if (IsArrayNotBuffer<T1>()) {
+						Array asArray = (Array)(object)t1;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T1>()) {
+						IList asList = (IList)t1;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t1);
+						argN++;
+					}
 				} else {
-					State.Push(t1);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T2).IsArray && t2 != null) {
-					Array asArray = (Array)(object)t2;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t2 != null) {
+					if (IsArrayNotBuffer<T2>()) {
+						Array asArray = (Array)(object)t2;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T2>()) {
+						IList asList = (IList)t2;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t2);
+						argN++;
+					}
 				} else {
-					State.Push(t2);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T3).IsArray && t3 != null) {
-					Array asArray = (Array)(object)t3;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t3 != null) {
+					if (IsArrayNotBuffer<T3>()) {
+						Array asArray = (Array)(object)t3;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T3>()) {
+						IList asList = (IList)t3;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t3);
+						argN++;
+					}
 				} else {
-					State.Push(t3);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T4).IsArray && t4 != null) {
-					Array asArray = (Array)(object)t4;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t4 != null) {
+					if (IsArrayNotBuffer<T4>()) {
+						Array asArray = (Array)(object)t4;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T4>()) {
+						IList asList = (IList)t4;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t4);
+						argN++;
+					}
 				} else {
-					State.Push(t4);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T5).IsArray && t5 != null) {
-					Array asArray = (Array)(object)t5;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t5 != null) {
+					if (IsArrayNotBuffer<T5>()) {
+						Array asArray = (Array)(object)t5;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T5>()) {
+						IList asList = (IList)t5;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t5);
+						argN++;
+					}
 				} else {
-					State.Push(t5);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T6).IsArray && t6 != null) {
-					Array asArray = (Array)(object)t6;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t6 != null) {
+					if (IsArrayNotBuffer<T6>()) {
+						Array asArray = (Array)(object)t6;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T6>()) {
+						IList asList = (IList)t6;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t6);
+						argN++;
+					}
 				} else {
-					State.Push(t6);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T7).IsArray && t7 != null) {
-					Array asArray = (Array)(object)t7;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t7 != null) {
+					if (IsArrayNotBuffer<T7>()) {
+						Array asArray = (Array)(object)t7;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T7>()) {
+						IList asList = (IList)t7;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t7);
+						argN++;
+					}
 				} else {
-					State.Push(t7);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T8).IsArray && t8 != null) {
-					Array asArray = (Array)(object)t8;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t8 != null) {
+					if (IsArrayNotBuffer<T8>()) {
+						Array asArray = (Array)(object)t8;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T8>()) {
+						IList asList = (IList)t8;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t8);
+						argN++;
+					}
 				} else {
-					State.Push(t8);
+					State.PushNil();
 					argN++;
 				}
 				State.Call(argN, 0);
@@ -952,88 +1636,173 @@ namespace Luau.API.Types {
 			ObjectDisposedException.ThrowIf(!IsValid, this);
 			State.EnterLock();
 			try {
-				bool isTupleType = ValueTupleAccessor.IsValueTupleType(typeof(TReturn));
-				int returnCount = isTupleType ? ValueTupleAccessor.GetValueTupleSize(typeof(TReturn)) : 1;
-
+				int oldTop = State.GetTop();
 				PushToStack();
 				int argN = 0;
-				if (typeof(T1).IsArray && t1 != null) {
-					Array asArray = (Array)(object)t1;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t1 != null) {
+					if (IsArrayNotBuffer<T1>()) {
+						Array asArray = (Array)(object)t1;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T1>()) {
+						IList asList = (IList)t1;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t1);
+						argN++;
+					}
 				} else {
-					State.Push(t1);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T2).IsArray && t2 != null) {
-					Array asArray = (Array)(object)t2;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t2 != null) {
+					if (IsArrayNotBuffer<T2>()) {
+						Array asArray = (Array)(object)t2;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T2>()) {
+						IList asList = (IList)t2;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t2);
+						argN++;
+					}
 				} else {
-					State.Push(t2);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T3).IsArray && t3 != null) {
-					Array asArray = (Array)(object)t3;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t3 != null) {
+					if (IsArrayNotBuffer<T3>()) {
+						Array asArray = (Array)(object)t3;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T3>()) {
+						IList asList = (IList)t3;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t3);
+						argN++;
+					}
 				} else {
-					State.Push(t3);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T4).IsArray && t4 != null) {
-					Array asArray = (Array)(object)t4;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t4 != null) {
+					if (IsArrayNotBuffer<T4>()) {
+						Array asArray = (Array)(object)t4;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T4>()) {
+						IList asList = (IList)t4;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t4);
+						argN++;
+					}
 				} else {
-					State.Push(t4);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T5).IsArray && t5 != null) {
-					Array asArray = (Array)(object)t5;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t5 != null) {
+					if (IsArrayNotBuffer<T5>()) {
+						Array asArray = (Array)(object)t5;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T5>()) {
+						IList asList = (IList)t5;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t5);
+						argN++;
+					}
 				} else {
-					State.Push(t5);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T6).IsArray && t6 != null) {
-					Array asArray = (Array)(object)t6;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t6 != null) {
+					if (IsArrayNotBuffer<T6>()) {
+						Array asArray = (Array)(object)t6;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T6>()) {
+						IList asList = (IList)t6;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t6);
+						argN++;
+					}
 				} else {
-					State.Push(t6);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T7).IsArray && t7 != null) {
-					Array asArray = (Array)(object)t7;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t7 != null) {
+					if (IsArrayNotBuffer<T7>()) {
+						Array asArray = (Array)(object)t7;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T7>()) {
+						IList asList = (IList)t7;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t7);
+						argN++;
+					}
 				} else {
-					State.Push(t7);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T8).IsArray && t8 != null) {
-					Array asArray = (Array)(object)t8;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t8 != null) {
+					if (IsArrayNotBuffer<T8>()) {
+						Array asArray = (Array)(object)t8;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T8>()) {
+						IList asList = (IList)t8;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t8);
+						argN++;
+					}
 				} else {
-					State.Push(t8);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T9).IsArray && t9 != null) {
-					Array asArray = (Array)(object)t9;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t9 != null) {
+					if (IsArrayNotBuffer<T9>()) {
+						Array asArray = (Array)(object)t9;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T9>()) {
+						IList asList = (IList)t9;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t9);
+						argN++;
+					}
 				} else {
-					State.Push(t9);
+					State.PushNil();
 					argN++;
 				}
-				State.Call(argN, returnCount);
+				State.Call(argN, LuauState.LUA_MULTRET);
+				int returnCount = State.GetTop() - oldTop;
 
 				TReturn? retval;
-				if (isTupleType) {
+				if (ValueTupleAccessor.IsValueTupleType(typeof(TReturn))) {
 					State.TryToManyObjectsTuple(-returnCount, out retval);
+				} else if (typeof(TReturn).IsArray) {
+					Array result = Array.CreateInstanceFromArrayType(typeof(TReturn), returnCount);
+					State.TryToManyObjectsArray(-returnCount, ref result, allowUnsafePartialCommit: true);
+					retval = (TReturn)(object)result;
+				// No ImmutableArray here. No way to do it nongenerically, want to avoid reflection
 				} else {
 					State.TryToObject(-1, out retval);
 				}
@@ -1054,76 +1823,157 @@ namespace Luau.API.Types {
 			try {
 				PushToStack();
 				int argN = 0;
-				if (typeof(T1).IsArray && t1 != null) {
-					Array asArray = (Array)(object)t1;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t1 != null) {
+					if (IsArrayNotBuffer<T1>()) {
+						Array asArray = (Array)(object)t1;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T1>()) {
+						IList asList = (IList)t1;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t1);
+						argN++;
+					}
 				} else {
-					State.Push(t1);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T2).IsArray && t2 != null) {
-					Array asArray = (Array)(object)t2;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t2 != null) {
+					if (IsArrayNotBuffer<T2>()) {
+						Array asArray = (Array)(object)t2;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T2>()) {
+						IList asList = (IList)t2;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t2);
+						argN++;
+					}
 				} else {
-					State.Push(t2);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T3).IsArray && t3 != null) {
-					Array asArray = (Array)(object)t3;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t3 != null) {
+					if (IsArrayNotBuffer<T3>()) {
+						Array asArray = (Array)(object)t3;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T3>()) {
+						IList asList = (IList)t3;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t3);
+						argN++;
+					}
 				} else {
-					State.Push(t3);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T4).IsArray && t4 != null) {
-					Array asArray = (Array)(object)t4;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t4 != null) {
+					if (IsArrayNotBuffer<T4>()) {
+						Array asArray = (Array)(object)t4;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T4>()) {
+						IList asList = (IList)t4;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t4);
+						argN++;
+					}
 				} else {
-					State.Push(t4);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T5).IsArray && t5 != null) {
-					Array asArray = (Array)(object)t5;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t5 != null) {
+					if (IsArrayNotBuffer<T5>()) {
+						Array asArray = (Array)(object)t5;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T5>()) {
+						IList asList = (IList)t5;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t5);
+						argN++;
+					}
 				} else {
-					State.Push(t5);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T6).IsArray && t6 != null) {
-					Array asArray = (Array)(object)t6;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t6 != null) {
+					if (IsArrayNotBuffer<T6>()) {
+						Array asArray = (Array)(object)t6;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T6>()) {
+						IList asList = (IList)t6;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t6);
+						argN++;
+					}
 				} else {
-					State.Push(t6);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T7).IsArray && t7 != null) {
-					Array asArray = (Array)(object)t7;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t7 != null) {
+					if (IsArrayNotBuffer<T7>()) {
+						Array asArray = (Array)(object)t7;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T7>()) {
+						IList asList = (IList)t7;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t7);
+						argN++;
+					}
 				} else {
-					State.Push(t7);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T8).IsArray && t8 != null) {
-					Array asArray = (Array)(object)t8;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t8 != null) {
+					if (IsArrayNotBuffer<T8>()) {
+						Array asArray = (Array)(object)t8;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T8>()) {
+						IList asList = (IList)t8;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t8);
+						argN++;
+					}
 				} else {
-					State.Push(t8);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T9).IsArray && t9 != null) {
-					Array asArray = (Array)(object)t9;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t9 != null) {
+					if (IsArrayNotBuffer<T9>()) {
+						Array asArray = (Array)(object)t9;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T9>()) {
+						IList asList = (IList)t9;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t9);
+						argN++;
+					}
 				} else {
-					State.Push(t9);
+					State.PushNil();
 					argN++;
 				}
 				State.Call(argN, 0);
@@ -1141,96 +1991,190 @@ namespace Luau.API.Types {
 			ObjectDisposedException.ThrowIf(!IsValid, this);
 			State.EnterLock();
 			try {
-				bool isTupleType = ValueTupleAccessor.IsValueTupleType(typeof(TReturn));
-				int returnCount = isTupleType ? ValueTupleAccessor.GetValueTupleSize(typeof(TReturn)) : 1;
-
+				int oldTop = State.GetTop();
 				PushToStack();
 				int argN = 0;
-				if (typeof(T1).IsArray && t1 != null) {
-					Array asArray = (Array)(object)t1;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t1 != null) {
+					if (IsArrayNotBuffer<T1>()) {
+						Array asArray = (Array)(object)t1;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T1>()) {
+						IList asList = (IList)t1;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t1);
+						argN++;
+					}
 				} else {
-					State.Push(t1);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T2).IsArray && t2 != null) {
-					Array asArray = (Array)(object)t2;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t2 != null) {
+					if (IsArrayNotBuffer<T2>()) {
+						Array asArray = (Array)(object)t2;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T2>()) {
+						IList asList = (IList)t2;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t2);
+						argN++;
+					}
 				} else {
-					State.Push(t2);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T3).IsArray && t3 != null) {
-					Array asArray = (Array)(object)t3;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t3 != null) {
+					if (IsArrayNotBuffer<T3>()) {
+						Array asArray = (Array)(object)t3;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T3>()) {
+						IList asList = (IList)t3;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t3);
+						argN++;
+					}
 				} else {
-					State.Push(t3);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T4).IsArray && t4 != null) {
-					Array asArray = (Array)(object)t4;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t4 != null) {
+					if (IsArrayNotBuffer<T4>()) {
+						Array asArray = (Array)(object)t4;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T4>()) {
+						IList asList = (IList)t4;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t4);
+						argN++;
+					}
 				} else {
-					State.Push(t4);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T5).IsArray && t5 != null) {
-					Array asArray = (Array)(object)t5;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t5 != null) {
+					if (IsArrayNotBuffer<T5>()) {
+						Array asArray = (Array)(object)t5;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T5>()) {
+						IList asList = (IList)t5;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t5);
+						argN++;
+					}
 				} else {
-					State.Push(t5);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T6).IsArray && t6 != null) {
-					Array asArray = (Array)(object)t6;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t6 != null) {
+					if (IsArrayNotBuffer<T6>()) {
+						Array asArray = (Array)(object)t6;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T6>()) {
+						IList asList = (IList)t6;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t6);
+						argN++;
+					}
 				} else {
-					State.Push(t6);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T7).IsArray && t7 != null) {
-					Array asArray = (Array)(object)t7;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t7 != null) {
+					if (IsArrayNotBuffer<T7>()) {
+						Array asArray = (Array)(object)t7;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T7>()) {
+						IList asList = (IList)t7;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t7);
+						argN++;
+					}
 				} else {
-					State.Push(t7);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T8).IsArray && t8 != null) {
-					Array asArray = (Array)(object)t8;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t8 != null) {
+					if (IsArrayNotBuffer<T8>()) {
+						Array asArray = (Array)(object)t8;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T8>()) {
+						IList asList = (IList)t8;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t8);
+						argN++;
+					}
 				} else {
-					State.Push(t8);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T9).IsArray && t9 != null) {
-					Array asArray = (Array)(object)t9;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t9 != null) {
+					if (IsArrayNotBuffer<T9>()) {
+						Array asArray = (Array)(object)t9;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T9>()) {
+						IList asList = (IList)t9;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t9);
+						argN++;
+					}
 				} else {
-					State.Push(t9);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T10).IsArray && t10 != null) {
-					Array asArray = (Array)(object)t10;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t10 != null) {
+					if (IsArrayNotBuffer<T10>()) {
+						Array asArray = (Array)(object)t10;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T10>()) {
+						IList asList = (IList)t10;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t10);
+						argN++;
+					}
 				} else {
-					State.Push(t10);
+					State.PushNil();
 					argN++;
 				}
-				State.Call(argN, returnCount);
+				State.Call(argN, LuauState.LUA_MULTRET);
+				int returnCount = State.GetTop() - oldTop;
 
 				TReturn? retval;
-				if (isTupleType) {
+				if (ValueTupleAccessor.IsValueTupleType(typeof(TReturn))) {
 					State.TryToManyObjectsTuple(-returnCount, out retval);
+				} else if (typeof(TReturn).IsArray) {
+					Array result = Array.CreateInstanceFromArrayType(typeof(TReturn), returnCount);
+					State.TryToManyObjectsArray(-returnCount, ref result, allowUnsafePartialCommit: true);
+					retval = (TReturn)(object)result;
+				// No ImmutableArray here. No way to do it nongenerically, want to avoid reflection
 				} else {
 					State.TryToObject(-1, out retval);
 				}
@@ -1251,84 +2195,174 @@ namespace Luau.API.Types {
 			try {
 				PushToStack();
 				int argN = 0;
-				if (typeof(T1).IsArray && t1 != null) {
-					Array asArray = (Array)(object)t1;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t1 != null) {
+					if (IsArrayNotBuffer<T1>()) {
+						Array asArray = (Array)(object)t1;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T1>()) {
+						IList asList = (IList)t1;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t1);
+						argN++;
+					}
 				} else {
-					State.Push(t1);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T2).IsArray && t2 != null) {
-					Array asArray = (Array)(object)t2;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t2 != null) {
+					if (IsArrayNotBuffer<T2>()) {
+						Array asArray = (Array)(object)t2;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T2>()) {
+						IList asList = (IList)t2;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t2);
+						argN++;
+					}
 				} else {
-					State.Push(t2);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T3).IsArray && t3 != null) {
-					Array asArray = (Array)(object)t3;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t3 != null) {
+					if (IsArrayNotBuffer<T3>()) {
+						Array asArray = (Array)(object)t3;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T3>()) {
+						IList asList = (IList)t3;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t3);
+						argN++;
+					}
 				} else {
-					State.Push(t3);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T4).IsArray && t4 != null) {
-					Array asArray = (Array)(object)t4;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t4 != null) {
+					if (IsArrayNotBuffer<T4>()) {
+						Array asArray = (Array)(object)t4;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T4>()) {
+						IList asList = (IList)t4;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t4);
+						argN++;
+					}
 				} else {
-					State.Push(t4);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T5).IsArray && t5 != null) {
-					Array asArray = (Array)(object)t5;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t5 != null) {
+					if (IsArrayNotBuffer<T5>()) {
+						Array asArray = (Array)(object)t5;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T5>()) {
+						IList asList = (IList)t5;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t5);
+						argN++;
+					}
 				} else {
-					State.Push(t5);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T6).IsArray && t6 != null) {
-					Array asArray = (Array)(object)t6;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t6 != null) {
+					if (IsArrayNotBuffer<T6>()) {
+						Array asArray = (Array)(object)t6;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T6>()) {
+						IList asList = (IList)t6;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t6);
+						argN++;
+					}
 				} else {
-					State.Push(t6);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T7).IsArray && t7 != null) {
-					Array asArray = (Array)(object)t7;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t7 != null) {
+					if (IsArrayNotBuffer<T7>()) {
+						Array asArray = (Array)(object)t7;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T7>()) {
+						IList asList = (IList)t7;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t7);
+						argN++;
+					}
 				} else {
-					State.Push(t7);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T8).IsArray && t8 != null) {
-					Array asArray = (Array)(object)t8;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t8 != null) {
+					if (IsArrayNotBuffer<T8>()) {
+						Array asArray = (Array)(object)t8;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T8>()) {
+						IList asList = (IList)t8;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t8);
+						argN++;
+					}
 				} else {
-					State.Push(t8);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T9).IsArray && t9 != null) {
-					Array asArray = (Array)(object)t9;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t9 != null) {
+					if (IsArrayNotBuffer<T9>()) {
+						Array asArray = (Array)(object)t9;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T9>()) {
+						IList asList = (IList)t9;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t9);
+						argN++;
+					}
 				} else {
-					State.Push(t9);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T10).IsArray && t10 != null) {
-					Array asArray = (Array)(object)t10;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t10 != null) {
+					if (IsArrayNotBuffer<T10>()) {
+						Array asArray = (Array)(object)t10;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T10>()) {
+						IList asList = (IList)t10;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t10);
+						argN++;
+					}
 				} else {
-					State.Push(t10);
+					State.PushNil();
 					argN++;
 				}
 				State.Call(argN, 0);
@@ -1346,104 +2380,207 @@ namespace Luau.API.Types {
 			ObjectDisposedException.ThrowIf(!IsValid, this);
 			State.EnterLock();
 			try {
-				bool isTupleType = ValueTupleAccessor.IsValueTupleType(typeof(TReturn));
-				int returnCount = isTupleType ? ValueTupleAccessor.GetValueTupleSize(typeof(TReturn)) : 1;
-
+				int oldTop = State.GetTop();
 				PushToStack();
 				int argN = 0;
-				if (typeof(T1).IsArray && t1 != null) {
-					Array asArray = (Array)(object)t1;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t1 != null) {
+					if (IsArrayNotBuffer<T1>()) {
+						Array asArray = (Array)(object)t1;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T1>()) {
+						IList asList = (IList)t1;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t1);
+						argN++;
+					}
 				} else {
-					State.Push(t1);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T2).IsArray && t2 != null) {
-					Array asArray = (Array)(object)t2;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t2 != null) {
+					if (IsArrayNotBuffer<T2>()) {
+						Array asArray = (Array)(object)t2;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T2>()) {
+						IList asList = (IList)t2;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t2);
+						argN++;
+					}
 				} else {
-					State.Push(t2);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T3).IsArray && t3 != null) {
-					Array asArray = (Array)(object)t3;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t3 != null) {
+					if (IsArrayNotBuffer<T3>()) {
+						Array asArray = (Array)(object)t3;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T3>()) {
+						IList asList = (IList)t3;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t3);
+						argN++;
+					}
 				} else {
-					State.Push(t3);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T4).IsArray && t4 != null) {
-					Array asArray = (Array)(object)t4;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t4 != null) {
+					if (IsArrayNotBuffer<T4>()) {
+						Array asArray = (Array)(object)t4;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T4>()) {
+						IList asList = (IList)t4;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t4);
+						argN++;
+					}
 				} else {
-					State.Push(t4);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T5).IsArray && t5 != null) {
-					Array asArray = (Array)(object)t5;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t5 != null) {
+					if (IsArrayNotBuffer<T5>()) {
+						Array asArray = (Array)(object)t5;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T5>()) {
+						IList asList = (IList)t5;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t5);
+						argN++;
+					}
 				} else {
-					State.Push(t5);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T6).IsArray && t6 != null) {
-					Array asArray = (Array)(object)t6;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t6 != null) {
+					if (IsArrayNotBuffer<T6>()) {
+						Array asArray = (Array)(object)t6;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T6>()) {
+						IList asList = (IList)t6;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t6);
+						argN++;
+					}
 				} else {
-					State.Push(t6);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T7).IsArray && t7 != null) {
-					Array asArray = (Array)(object)t7;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t7 != null) {
+					if (IsArrayNotBuffer<T7>()) {
+						Array asArray = (Array)(object)t7;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T7>()) {
+						IList asList = (IList)t7;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t7);
+						argN++;
+					}
 				} else {
-					State.Push(t7);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T8).IsArray && t8 != null) {
-					Array asArray = (Array)(object)t8;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t8 != null) {
+					if (IsArrayNotBuffer<T8>()) {
+						Array asArray = (Array)(object)t8;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T8>()) {
+						IList asList = (IList)t8;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t8);
+						argN++;
+					}
 				} else {
-					State.Push(t8);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T9).IsArray && t9 != null) {
-					Array asArray = (Array)(object)t9;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t9 != null) {
+					if (IsArrayNotBuffer<T9>()) {
+						Array asArray = (Array)(object)t9;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T9>()) {
+						IList asList = (IList)t9;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t9);
+						argN++;
+					}
 				} else {
-					State.Push(t9);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T10).IsArray && t10 != null) {
-					Array asArray = (Array)(object)t10;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t10 != null) {
+					if (IsArrayNotBuffer<T10>()) {
+						Array asArray = (Array)(object)t10;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T10>()) {
+						IList asList = (IList)t10;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t10);
+						argN++;
+					}
 				} else {
-					State.Push(t10);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T11).IsArray && t11 != null) {
-					Array asArray = (Array)(object)t11;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t11 != null) {
+					if (IsArrayNotBuffer<T11>()) {
+						Array asArray = (Array)(object)t11;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T11>()) {
+						IList asList = (IList)t11;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t11);
+						argN++;
+					}
 				} else {
-					State.Push(t11);
+					State.PushNil();
 					argN++;
 				}
-				State.Call(argN, returnCount);
+				State.Call(argN, LuauState.LUA_MULTRET);
+				int returnCount = State.GetTop() - oldTop;
 
 				TReturn? retval;
-				if (isTupleType) {
+				if (ValueTupleAccessor.IsValueTupleType(typeof(TReturn))) {
 					State.TryToManyObjectsTuple(-returnCount, out retval);
+				} else if (typeof(TReturn).IsArray) {
+					Array result = Array.CreateInstanceFromArrayType(typeof(TReturn), returnCount);
+					State.TryToManyObjectsArray(-returnCount, ref result, allowUnsafePartialCommit: true);
+					retval = (TReturn)(object)result;
+				// No ImmutableArray here. No way to do it nongenerically, want to avoid reflection
 				} else {
 					State.TryToObject(-1, out retval);
 				}
@@ -1464,92 +2601,191 @@ namespace Luau.API.Types {
 			try {
 				PushToStack();
 				int argN = 0;
-				if (typeof(T1).IsArray && t1 != null) {
-					Array asArray = (Array)(object)t1;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t1 != null) {
+					if (IsArrayNotBuffer<T1>()) {
+						Array asArray = (Array)(object)t1;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T1>()) {
+						IList asList = (IList)t1;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t1);
+						argN++;
+					}
 				} else {
-					State.Push(t1);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T2).IsArray && t2 != null) {
-					Array asArray = (Array)(object)t2;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t2 != null) {
+					if (IsArrayNotBuffer<T2>()) {
+						Array asArray = (Array)(object)t2;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T2>()) {
+						IList asList = (IList)t2;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t2);
+						argN++;
+					}
 				} else {
-					State.Push(t2);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T3).IsArray && t3 != null) {
-					Array asArray = (Array)(object)t3;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t3 != null) {
+					if (IsArrayNotBuffer<T3>()) {
+						Array asArray = (Array)(object)t3;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T3>()) {
+						IList asList = (IList)t3;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t3);
+						argN++;
+					}
 				} else {
-					State.Push(t3);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T4).IsArray && t4 != null) {
-					Array asArray = (Array)(object)t4;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t4 != null) {
+					if (IsArrayNotBuffer<T4>()) {
+						Array asArray = (Array)(object)t4;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T4>()) {
+						IList asList = (IList)t4;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t4);
+						argN++;
+					}
 				} else {
-					State.Push(t4);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T5).IsArray && t5 != null) {
-					Array asArray = (Array)(object)t5;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t5 != null) {
+					if (IsArrayNotBuffer<T5>()) {
+						Array asArray = (Array)(object)t5;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T5>()) {
+						IList asList = (IList)t5;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t5);
+						argN++;
+					}
 				} else {
-					State.Push(t5);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T6).IsArray && t6 != null) {
-					Array asArray = (Array)(object)t6;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t6 != null) {
+					if (IsArrayNotBuffer<T6>()) {
+						Array asArray = (Array)(object)t6;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T6>()) {
+						IList asList = (IList)t6;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t6);
+						argN++;
+					}
 				} else {
-					State.Push(t6);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T7).IsArray && t7 != null) {
-					Array asArray = (Array)(object)t7;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t7 != null) {
+					if (IsArrayNotBuffer<T7>()) {
+						Array asArray = (Array)(object)t7;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T7>()) {
+						IList asList = (IList)t7;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t7);
+						argN++;
+					}
 				} else {
-					State.Push(t7);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T8).IsArray && t8 != null) {
-					Array asArray = (Array)(object)t8;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t8 != null) {
+					if (IsArrayNotBuffer<T8>()) {
+						Array asArray = (Array)(object)t8;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T8>()) {
+						IList asList = (IList)t8;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t8);
+						argN++;
+					}
 				} else {
-					State.Push(t8);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T9).IsArray && t9 != null) {
-					Array asArray = (Array)(object)t9;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t9 != null) {
+					if (IsArrayNotBuffer<T9>()) {
+						Array asArray = (Array)(object)t9;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T9>()) {
+						IList asList = (IList)t9;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t9);
+						argN++;
+					}
 				} else {
-					State.Push(t9);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T10).IsArray && t10 != null) {
-					Array asArray = (Array)(object)t10;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t10 != null) {
+					if (IsArrayNotBuffer<T10>()) {
+						Array asArray = (Array)(object)t10;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T10>()) {
+						IList asList = (IList)t10;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t10);
+						argN++;
+					}
 				} else {
-					State.Push(t10);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T11).IsArray && t11 != null) {
-					Array asArray = (Array)(object)t11;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t11 != null) {
+					if (IsArrayNotBuffer<T11>()) {
+						Array asArray = (Array)(object)t11;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T11>()) {
+						IList asList = (IList)t11;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t11);
+						argN++;
+					}
 				} else {
-					State.Push(t11);
+					State.PushNil();
 					argN++;
 				}
 				State.Call(argN, 0);
@@ -1567,112 +2803,224 @@ namespace Luau.API.Types {
 			ObjectDisposedException.ThrowIf(!IsValid, this);
 			State.EnterLock();
 			try {
-				bool isTupleType = ValueTupleAccessor.IsValueTupleType(typeof(TReturn));
-				int returnCount = isTupleType ? ValueTupleAccessor.GetValueTupleSize(typeof(TReturn)) : 1;
-
+				int oldTop = State.GetTop();
 				PushToStack();
 				int argN = 0;
-				if (typeof(T1).IsArray && t1 != null) {
-					Array asArray = (Array)(object)t1;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t1 != null) {
+					if (IsArrayNotBuffer<T1>()) {
+						Array asArray = (Array)(object)t1;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T1>()) {
+						IList asList = (IList)t1;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t1);
+						argN++;
+					}
 				} else {
-					State.Push(t1);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T2).IsArray && t2 != null) {
-					Array asArray = (Array)(object)t2;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t2 != null) {
+					if (IsArrayNotBuffer<T2>()) {
+						Array asArray = (Array)(object)t2;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T2>()) {
+						IList asList = (IList)t2;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t2);
+						argN++;
+					}
 				} else {
-					State.Push(t2);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T3).IsArray && t3 != null) {
-					Array asArray = (Array)(object)t3;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t3 != null) {
+					if (IsArrayNotBuffer<T3>()) {
+						Array asArray = (Array)(object)t3;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T3>()) {
+						IList asList = (IList)t3;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t3);
+						argN++;
+					}
 				} else {
-					State.Push(t3);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T4).IsArray && t4 != null) {
-					Array asArray = (Array)(object)t4;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t4 != null) {
+					if (IsArrayNotBuffer<T4>()) {
+						Array asArray = (Array)(object)t4;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T4>()) {
+						IList asList = (IList)t4;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t4);
+						argN++;
+					}
 				} else {
-					State.Push(t4);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T5).IsArray && t5 != null) {
-					Array asArray = (Array)(object)t5;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t5 != null) {
+					if (IsArrayNotBuffer<T5>()) {
+						Array asArray = (Array)(object)t5;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T5>()) {
+						IList asList = (IList)t5;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t5);
+						argN++;
+					}
 				} else {
-					State.Push(t5);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T6).IsArray && t6 != null) {
-					Array asArray = (Array)(object)t6;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t6 != null) {
+					if (IsArrayNotBuffer<T6>()) {
+						Array asArray = (Array)(object)t6;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T6>()) {
+						IList asList = (IList)t6;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t6);
+						argN++;
+					}
 				} else {
-					State.Push(t6);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T7).IsArray && t7 != null) {
-					Array asArray = (Array)(object)t7;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t7 != null) {
+					if (IsArrayNotBuffer<T7>()) {
+						Array asArray = (Array)(object)t7;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T7>()) {
+						IList asList = (IList)t7;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t7);
+						argN++;
+					}
 				} else {
-					State.Push(t7);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T8).IsArray && t8 != null) {
-					Array asArray = (Array)(object)t8;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t8 != null) {
+					if (IsArrayNotBuffer<T8>()) {
+						Array asArray = (Array)(object)t8;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T8>()) {
+						IList asList = (IList)t8;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t8);
+						argN++;
+					}
 				} else {
-					State.Push(t8);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T9).IsArray && t9 != null) {
-					Array asArray = (Array)(object)t9;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t9 != null) {
+					if (IsArrayNotBuffer<T9>()) {
+						Array asArray = (Array)(object)t9;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T9>()) {
+						IList asList = (IList)t9;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t9);
+						argN++;
+					}
 				} else {
-					State.Push(t9);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T10).IsArray && t10 != null) {
-					Array asArray = (Array)(object)t10;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t10 != null) {
+					if (IsArrayNotBuffer<T10>()) {
+						Array asArray = (Array)(object)t10;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T10>()) {
+						IList asList = (IList)t10;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t10);
+						argN++;
+					}
 				} else {
-					State.Push(t10);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T11).IsArray && t11 != null) {
-					Array asArray = (Array)(object)t11;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t11 != null) {
+					if (IsArrayNotBuffer<T11>()) {
+						Array asArray = (Array)(object)t11;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T11>()) {
+						IList asList = (IList)t11;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t11);
+						argN++;
+					}
 				} else {
-					State.Push(t11);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T12).IsArray && t12 != null) {
-					Array asArray = (Array)(object)t12;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t12 != null) {
+					if (IsArrayNotBuffer<T12>()) {
+						Array asArray = (Array)(object)t12;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T12>()) {
+						IList asList = (IList)t12;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t12);
+						argN++;
+					}
 				} else {
-					State.Push(t12);
+					State.PushNil();
 					argN++;
 				}
-				State.Call(argN, returnCount);
+				State.Call(argN, LuauState.LUA_MULTRET);
+				int returnCount = State.GetTop() - oldTop;
 
 				TReturn? retval;
-				if (isTupleType) {
+				if (ValueTupleAccessor.IsValueTupleType(typeof(TReturn))) {
 					State.TryToManyObjectsTuple(-returnCount, out retval);
+				} else if (typeof(TReturn).IsArray) {
+					Array result = Array.CreateInstanceFromArrayType(typeof(TReturn), returnCount);
+					State.TryToManyObjectsArray(-returnCount, ref result, allowUnsafePartialCommit: true);
+					retval = (TReturn)(object)result;
+				// No ImmutableArray here. No way to do it nongenerically, want to avoid reflection
 				} else {
 					State.TryToObject(-1, out retval);
 				}
@@ -1693,100 +3041,208 @@ namespace Luau.API.Types {
 			try {
 				PushToStack();
 				int argN = 0;
-				if (typeof(T1).IsArray && t1 != null) {
-					Array asArray = (Array)(object)t1;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t1 != null) {
+					if (IsArrayNotBuffer<T1>()) {
+						Array asArray = (Array)(object)t1;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T1>()) {
+						IList asList = (IList)t1;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t1);
+						argN++;
+					}
 				} else {
-					State.Push(t1);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T2).IsArray && t2 != null) {
-					Array asArray = (Array)(object)t2;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t2 != null) {
+					if (IsArrayNotBuffer<T2>()) {
+						Array asArray = (Array)(object)t2;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T2>()) {
+						IList asList = (IList)t2;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t2);
+						argN++;
+					}
 				} else {
-					State.Push(t2);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T3).IsArray && t3 != null) {
-					Array asArray = (Array)(object)t3;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t3 != null) {
+					if (IsArrayNotBuffer<T3>()) {
+						Array asArray = (Array)(object)t3;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T3>()) {
+						IList asList = (IList)t3;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t3);
+						argN++;
+					}
 				} else {
-					State.Push(t3);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T4).IsArray && t4 != null) {
-					Array asArray = (Array)(object)t4;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t4 != null) {
+					if (IsArrayNotBuffer<T4>()) {
+						Array asArray = (Array)(object)t4;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T4>()) {
+						IList asList = (IList)t4;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t4);
+						argN++;
+					}
 				} else {
-					State.Push(t4);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T5).IsArray && t5 != null) {
-					Array asArray = (Array)(object)t5;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t5 != null) {
+					if (IsArrayNotBuffer<T5>()) {
+						Array asArray = (Array)(object)t5;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T5>()) {
+						IList asList = (IList)t5;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t5);
+						argN++;
+					}
 				} else {
-					State.Push(t5);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T6).IsArray && t6 != null) {
-					Array asArray = (Array)(object)t6;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t6 != null) {
+					if (IsArrayNotBuffer<T6>()) {
+						Array asArray = (Array)(object)t6;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T6>()) {
+						IList asList = (IList)t6;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t6);
+						argN++;
+					}
 				} else {
-					State.Push(t6);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T7).IsArray && t7 != null) {
-					Array asArray = (Array)(object)t7;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t7 != null) {
+					if (IsArrayNotBuffer<T7>()) {
+						Array asArray = (Array)(object)t7;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T7>()) {
+						IList asList = (IList)t7;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t7);
+						argN++;
+					}
 				} else {
-					State.Push(t7);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T8).IsArray && t8 != null) {
-					Array asArray = (Array)(object)t8;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t8 != null) {
+					if (IsArrayNotBuffer<T8>()) {
+						Array asArray = (Array)(object)t8;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T8>()) {
+						IList asList = (IList)t8;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t8);
+						argN++;
+					}
 				} else {
-					State.Push(t8);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T9).IsArray && t9 != null) {
-					Array asArray = (Array)(object)t9;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t9 != null) {
+					if (IsArrayNotBuffer<T9>()) {
+						Array asArray = (Array)(object)t9;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T9>()) {
+						IList asList = (IList)t9;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t9);
+						argN++;
+					}
 				} else {
-					State.Push(t9);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T10).IsArray && t10 != null) {
-					Array asArray = (Array)(object)t10;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t10 != null) {
+					if (IsArrayNotBuffer<T10>()) {
+						Array asArray = (Array)(object)t10;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T10>()) {
+						IList asList = (IList)t10;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t10);
+						argN++;
+					}
 				} else {
-					State.Push(t10);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T11).IsArray && t11 != null) {
-					Array asArray = (Array)(object)t11;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t11 != null) {
+					if (IsArrayNotBuffer<T11>()) {
+						Array asArray = (Array)(object)t11;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T11>()) {
+						IList asList = (IList)t11;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t11);
+						argN++;
+					}
 				} else {
-					State.Push(t11);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T12).IsArray && t12 != null) {
-					Array asArray = (Array)(object)t12;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t12 != null) {
+					if (IsArrayNotBuffer<T12>()) {
+						Array asArray = (Array)(object)t12;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T12>()) {
+						IList asList = (IList)t12;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t12);
+						argN++;
+					}
 				} else {
-					State.Push(t12);
+					State.PushNil();
 					argN++;
 				}
 				State.Call(argN, 0);
@@ -1804,120 +3260,241 @@ namespace Luau.API.Types {
 			ObjectDisposedException.ThrowIf(!IsValid, this);
 			State.EnterLock();
 			try {
-				bool isTupleType = ValueTupleAccessor.IsValueTupleType(typeof(TReturn));
-				int returnCount = isTupleType ? ValueTupleAccessor.GetValueTupleSize(typeof(TReturn)) : 1;
-
+				int oldTop = State.GetTop();
 				PushToStack();
 				int argN = 0;
-				if (typeof(T1).IsArray && t1 != null) {
-					Array asArray = (Array)(object)t1;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t1 != null) {
+					if (IsArrayNotBuffer<T1>()) {
+						Array asArray = (Array)(object)t1;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T1>()) {
+						IList asList = (IList)t1;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t1);
+						argN++;
+					}
 				} else {
-					State.Push(t1);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T2).IsArray && t2 != null) {
-					Array asArray = (Array)(object)t2;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t2 != null) {
+					if (IsArrayNotBuffer<T2>()) {
+						Array asArray = (Array)(object)t2;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T2>()) {
+						IList asList = (IList)t2;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t2);
+						argN++;
+					}
 				} else {
-					State.Push(t2);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T3).IsArray && t3 != null) {
-					Array asArray = (Array)(object)t3;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t3 != null) {
+					if (IsArrayNotBuffer<T3>()) {
+						Array asArray = (Array)(object)t3;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T3>()) {
+						IList asList = (IList)t3;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t3);
+						argN++;
+					}
 				} else {
-					State.Push(t3);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T4).IsArray && t4 != null) {
-					Array asArray = (Array)(object)t4;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t4 != null) {
+					if (IsArrayNotBuffer<T4>()) {
+						Array asArray = (Array)(object)t4;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T4>()) {
+						IList asList = (IList)t4;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t4);
+						argN++;
+					}
 				} else {
-					State.Push(t4);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T5).IsArray && t5 != null) {
-					Array asArray = (Array)(object)t5;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t5 != null) {
+					if (IsArrayNotBuffer<T5>()) {
+						Array asArray = (Array)(object)t5;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T5>()) {
+						IList asList = (IList)t5;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t5);
+						argN++;
+					}
 				} else {
-					State.Push(t5);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T6).IsArray && t6 != null) {
-					Array asArray = (Array)(object)t6;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t6 != null) {
+					if (IsArrayNotBuffer<T6>()) {
+						Array asArray = (Array)(object)t6;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T6>()) {
+						IList asList = (IList)t6;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t6);
+						argN++;
+					}
 				} else {
-					State.Push(t6);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T7).IsArray && t7 != null) {
-					Array asArray = (Array)(object)t7;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t7 != null) {
+					if (IsArrayNotBuffer<T7>()) {
+						Array asArray = (Array)(object)t7;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T7>()) {
+						IList asList = (IList)t7;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t7);
+						argN++;
+					}
 				} else {
-					State.Push(t7);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T8).IsArray && t8 != null) {
-					Array asArray = (Array)(object)t8;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t8 != null) {
+					if (IsArrayNotBuffer<T8>()) {
+						Array asArray = (Array)(object)t8;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T8>()) {
+						IList asList = (IList)t8;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t8);
+						argN++;
+					}
 				} else {
-					State.Push(t8);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T9).IsArray && t9 != null) {
-					Array asArray = (Array)(object)t9;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t9 != null) {
+					if (IsArrayNotBuffer<T9>()) {
+						Array asArray = (Array)(object)t9;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T9>()) {
+						IList asList = (IList)t9;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t9);
+						argN++;
+					}
 				} else {
-					State.Push(t9);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T10).IsArray && t10 != null) {
-					Array asArray = (Array)(object)t10;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t10 != null) {
+					if (IsArrayNotBuffer<T10>()) {
+						Array asArray = (Array)(object)t10;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T10>()) {
+						IList asList = (IList)t10;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t10);
+						argN++;
+					}
 				} else {
-					State.Push(t10);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T11).IsArray && t11 != null) {
-					Array asArray = (Array)(object)t11;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t11 != null) {
+					if (IsArrayNotBuffer<T11>()) {
+						Array asArray = (Array)(object)t11;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T11>()) {
+						IList asList = (IList)t11;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t11);
+						argN++;
+					}
 				} else {
-					State.Push(t11);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T12).IsArray && t12 != null) {
-					Array asArray = (Array)(object)t12;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t12 != null) {
+					if (IsArrayNotBuffer<T12>()) {
+						Array asArray = (Array)(object)t12;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T12>()) {
+						IList asList = (IList)t12;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t12);
+						argN++;
+					}
 				} else {
-					State.Push(t12);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T13).IsArray && t13 != null) {
-					Array asArray = (Array)(object)t13;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t13 != null) {
+					if (IsArrayNotBuffer<T13>()) {
+						Array asArray = (Array)(object)t13;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T13>()) {
+						IList asList = (IList)t13;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t13);
+						argN++;
+					}
 				} else {
-					State.Push(t13);
+					State.PushNil();
 					argN++;
 				}
-				State.Call(argN, returnCount);
+				State.Call(argN, LuauState.LUA_MULTRET);
+				int returnCount = State.GetTop() - oldTop;
 
 				TReturn? retval;
-				if (isTupleType) {
+				if (ValueTupleAccessor.IsValueTupleType(typeof(TReturn))) {
 					State.TryToManyObjectsTuple(-returnCount, out retval);
+				} else if (typeof(TReturn).IsArray) {
+					Array result = Array.CreateInstanceFromArrayType(typeof(TReturn), returnCount);
+					State.TryToManyObjectsArray(-returnCount, ref result, allowUnsafePartialCommit: true);
+					retval = (TReturn)(object)result;
+				// No ImmutableArray here. No way to do it nongenerically, want to avoid reflection
 				} else {
 					State.TryToObject(-1, out retval);
 				}
@@ -1938,108 +3515,225 @@ namespace Luau.API.Types {
 			try {
 				PushToStack();
 				int argN = 0;
-				if (typeof(T1).IsArray && t1 != null) {
-					Array asArray = (Array)(object)t1;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t1 != null) {
+					if (IsArrayNotBuffer<T1>()) {
+						Array asArray = (Array)(object)t1;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T1>()) {
+						IList asList = (IList)t1;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t1);
+						argN++;
+					}
 				} else {
-					State.Push(t1);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T2).IsArray && t2 != null) {
-					Array asArray = (Array)(object)t2;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t2 != null) {
+					if (IsArrayNotBuffer<T2>()) {
+						Array asArray = (Array)(object)t2;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T2>()) {
+						IList asList = (IList)t2;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t2);
+						argN++;
+					}
 				} else {
-					State.Push(t2);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T3).IsArray && t3 != null) {
-					Array asArray = (Array)(object)t3;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t3 != null) {
+					if (IsArrayNotBuffer<T3>()) {
+						Array asArray = (Array)(object)t3;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T3>()) {
+						IList asList = (IList)t3;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t3);
+						argN++;
+					}
 				} else {
-					State.Push(t3);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T4).IsArray && t4 != null) {
-					Array asArray = (Array)(object)t4;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t4 != null) {
+					if (IsArrayNotBuffer<T4>()) {
+						Array asArray = (Array)(object)t4;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T4>()) {
+						IList asList = (IList)t4;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t4);
+						argN++;
+					}
 				} else {
-					State.Push(t4);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T5).IsArray && t5 != null) {
-					Array asArray = (Array)(object)t5;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t5 != null) {
+					if (IsArrayNotBuffer<T5>()) {
+						Array asArray = (Array)(object)t5;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T5>()) {
+						IList asList = (IList)t5;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t5);
+						argN++;
+					}
 				} else {
-					State.Push(t5);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T6).IsArray && t6 != null) {
-					Array asArray = (Array)(object)t6;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t6 != null) {
+					if (IsArrayNotBuffer<T6>()) {
+						Array asArray = (Array)(object)t6;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T6>()) {
+						IList asList = (IList)t6;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t6);
+						argN++;
+					}
 				} else {
-					State.Push(t6);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T7).IsArray && t7 != null) {
-					Array asArray = (Array)(object)t7;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t7 != null) {
+					if (IsArrayNotBuffer<T7>()) {
+						Array asArray = (Array)(object)t7;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T7>()) {
+						IList asList = (IList)t7;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t7);
+						argN++;
+					}
 				} else {
-					State.Push(t7);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T8).IsArray && t8 != null) {
-					Array asArray = (Array)(object)t8;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t8 != null) {
+					if (IsArrayNotBuffer<T8>()) {
+						Array asArray = (Array)(object)t8;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T8>()) {
+						IList asList = (IList)t8;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t8);
+						argN++;
+					}
 				} else {
-					State.Push(t8);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T9).IsArray && t9 != null) {
-					Array asArray = (Array)(object)t9;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t9 != null) {
+					if (IsArrayNotBuffer<T9>()) {
+						Array asArray = (Array)(object)t9;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T9>()) {
+						IList asList = (IList)t9;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t9);
+						argN++;
+					}
 				} else {
-					State.Push(t9);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T10).IsArray && t10 != null) {
-					Array asArray = (Array)(object)t10;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t10 != null) {
+					if (IsArrayNotBuffer<T10>()) {
+						Array asArray = (Array)(object)t10;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T10>()) {
+						IList asList = (IList)t10;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t10);
+						argN++;
+					}
 				} else {
-					State.Push(t10);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T11).IsArray && t11 != null) {
-					Array asArray = (Array)(object)t11;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t11 != null) {
+					if (IsArrayNotBuffer<T11>()) {
+						Array asArray = (Array)(object)t11;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T11>()) {
+						IList asList = (IList)t11;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t11);
+						argN++;
+					}
 				} else {
-					State.Push(t11);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T12).IsArray && t12 != null) {
-					Array asArray = (Array)(object)t12;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t12 != null) {
+					if (IsArrayNotBuffer<T12>()) {
+						Array asArray = (Array)(object)t12;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T12>()) {
+						IList asList = (IList)t12;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t12);
+						argN++;
+					}
 				} else {
-					State.Push(t12);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T13).IsArray && t13 != null) {
-					Array asArray = (Array)(object)t13;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t13 != null) {
+					if (IsArrayNotBuffer<T13>()) {
+						Array asArray = (Array)(object)t13;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T13>()) {
+						IList asList = (IList)t13;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t13);
+						argN++;
+					}
 				} else {
-					State.Push(t13);
+					State.PushNil();
 					argN++;
 				}
 				State.Call(argN, 0);
@@ -2057,128 +3751,258 @@ namespace Luau.API.Types {
 			ObjectDisposedException.ThrowIf(!IsValid, this);
 			State.EnterLock();
 			try {
-				bool isTupleType = ValueTupleAccessor.IsValueTupleType(typeof(TReturn));
-				int returnCount = isTupleType ? ValueTupleAccessor.GetValueTupleSize(typeof(TReturn)) : 1;
-
+				int oldTop = State.GetTop();
 				PushToStack();
 				int argN = 0;
-				if (typeof(T1).IsArray && t1 != null) {
-					Array asArray = (Array)(object)t1;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t1 != null) {
+					if (IsArrayNotBuffer<T1>()) {
+						Array asArray = (Array)(object)t1;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T1>()) {
+						IList asList = (IList)t1;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t1);
+						argN++;
+					}
 				} else {
-					State.Push(t1);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T2).IsArray && t2 != null) {
-					Array asArray = (Array)(object)t2;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t2 != null) {
+					if (IsArrayNotBuffer<T2>()) {
+						Array asArray = (Array)(object)t2;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T2>()) {
+						IList asList = (IList)t2;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t2);
+						argN++;
+					}
 				} else {
-					State.Push(t2);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T3).IsArray && t3 != null) {
-					Array asArray = (Array)(object)t3;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t3 != null) {
+					if (IsArrayNotBuffer<T3>()) {
+						Array asArray = (Array)(object)t3;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T3>()) {
+						IList asList = (IList)t3;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t3);
+						argN++;
+					}
 				} else {
-					State.Push(t3);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T4).IsArray && t4 != null) {
-					Array asArray = (Array)(object)t4;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t4 != null) {
+					if (IsArrayNotBuffer<T4>()) {
+						Array asArray = (Array)(object)t4;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T4>()) {
+						IList asList = (IList)t4;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t4);
+						argN++;
+					}
 				} else {
-					State.Push(t4);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T5).IsArray && t5 != null) {
-					Array asArray = (Array)(object)t5;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t5 != null) {
+					if (IsArrayNotBuffer<T5>()) {
+						Array asArray = (Array)(object)t5;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T5>()) {
+						IList asList = (IList)t5;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t5);
+						argN++;
+					}
 				} else {
-					State.Push(t5);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T6).IsArray && t6 != null) {
-					Array asArray = (Array)(object)t6;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t6 != null) {
+					if (IsArrayNotBuffer<T6>()) {
+						Array asArray = (Array)(object)t6;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T6>()) {
+						IList asList = (IList)t6;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t6);
+						argN++;
+					}
 				} else {
-					State.Push(t6);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T7).IsArray && t7 != null) {
-					Array asArray = (Array)(object)t7;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t7 != null) {
+					if (IsArrayNotBuffer<T7>()) {
+						Array asArray = (Array)(object)t7;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T7>()) {
+						IList asList = (IList)t7;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t7);
+						argN++;
+					}
 				} else {
-					State.Push(t7);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T8).IsArray && t8 != null) {
-					Array asArray = (Array)(object)t8;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t8 != null) {
+					if (IsArrayNotBuffer<T8>()) {
+						Array asArray = (Array)(object)t8;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T8>()) {
+						IList asList = (IList)t8;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t8);
+						argN++;
+					}
 				} else {
-					State.Push(t8);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T9).IsArray && t9 != null) {
-					Array asArray = (Array)(object)t9;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t9 != null) {
+					if (IsArrayNotBuffer<T9>()) {
+						Array asArray = (Array)(object)t9;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T9>()) {
+						IList asList = (IList)t9;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t9);
+						argN++;
+					}
 				} else {
-					State.Push(t9);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T10).IsArray && t10 != null) {
-					Array asArray = (Array)(object)t10;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t10 != null) {
+					if (IsArrayNotBuffer<T10>()) {
+						Array asArray = (Array)(object)t10;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T10>()) {
+						IList asList = (IList)t10;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t10);
+						argN++;
+					}
 				} else {
-					State.Push(t10);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T11).IsArray && t11 != null) {
-					Array asArray = (Array)(object)t11;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t11 != null) {
+					if (IsArrayNotBuffer<T11>()) {
+						Array asArray = (Array)(object)t11;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T11>()) {
+						IList asList = (IList)t11;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t11);
+						argN++;
+					}
 				} else {
-					State.Push(t11);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T12).IsArray && t12 != null) {
-					Array asArray = (Array)(object)t12;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t12 != null) {
+					if (IsArrayNotBuffer<T12>()) {
+						Array asArray = (Array)(object)t12;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T12>()) {
+						IList asList = (IList)t12;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t12);
+						argN++;
+					}
 				} else {
-					State.Push(t12);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T13).IsArray && t13 != null) {
-					Array asArray = (Array)(object)t13;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t13 != null) {
+					if (IsArrayNotBuffer<T13>()) {
+						Array asArray = (Array)(object)t13;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T13>()) {
+						IList asList = (IList)t13;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t13);
+						argN++;
+					}
 				} else {
-					State.Push(t13);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T14).IsArray && t14 != null) {
-					Array asArray = (Array)(object)t14;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t14 != null) {
+					if (IsArrayNotBuffer<T14>()) {
+						Array asArray = (Array)(object)t14;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T14>()) {
+						IList asList = (IList)t14;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t14);
+						argN++;
+					}
 				} else {
-					State.Push(t14);
+					State.PushNil();
 					argN++;
 				}
-				State.Call(argN, returnCount);
+				State.Call(argN, LuauState.LUA_MULTRET);
+				int returnCount = State.GetTop() - oldTop;
 
 				TReturn? retval;
-				if (isTupleType) {
+				if (ValueTupleAccessor.IsValueTupleType(typeof(TReturn))) {
 					State.TryToManyObjectsTuple(-returnCount, out retval);
+				} else if (typeof(TReturn).IsArray) {
+					Array result = Array.CreateInstanceFromArrayType(typeof(TReturn), returnCount);
+					State.TryToManyObjectsArray(-returnCount, ref result, allowUnsafePartialCommit: true);
+					retval = (TReturn)(object)result;
+				// No ImmutableArray here. No way to do it nongenerically, want to avoid reflection
 				} else {
 					State.TryToObject(-1, out retval);
 				}
@@ -2199,116 +4023,242 @@ namespace Luau.API.Types {
 			try {
 				PushToStack();
 				int argN = 0;
-				if (typeof(T1).IsArray && t1 != null) {
-					Array asArray = (Array)(object)t1;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t1 != null) {
+					if (IsArrayNotBuffer<T1>()) {
+						Array asArray = (Array)(object)t1;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T1>()) {
+						IList asList = (IList)t1;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t1);
+						argN++;
+					}
 				} else {
-					State.Push(t1);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T2).IsArray && t2 != null) {
-					Array asArray = (Array)(object)t2;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t2 != null) {
+					if (IsArrayNotBuffer<T2>()) {
+						Array asArray = (Array)(object)t2;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T2>()) {
+						IList asList = (IList)t2;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t2);
+						argN++;
+					}
 				} else {
-					State.Push(t2);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T3).IsArray && t3 != null) {
-					Array asArray = (Array)(object)t3;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t3 != null) {
+					if (IsArrayNotBuffer<T3>()) {
+						Array asArray = (Array)(object)t3;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T3>()) {
+						IList asList = (IList)t3;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t3);
+						argN++;
+					}
 				} else {
-					State.Push(t3);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T4).IsArray && t4 != null) {
-					Array asArray = (Array)(object)t4;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t4 != null) {
+					if (IsArrayNotBuffer<T4>()) {
+						Array asArray = (Array)(object)t4;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T4>()) {
+						IList asList = (IList)t4;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t4);
+						argN++;
+					}
 				} else {
-					State.Push(t4);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T5).IsArray && t5 != null) {
-					Array asArray = (Array)(object)t5;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t5 != null) {
+					if (IsArrayNotBuffer<T5>()) {
+						Array asArray = (Array)(object)t5;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T5>()) {
+						IList asList = (IList)t5;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t5);
+						argN++;
+					}
 				} else {
-					State.Push(t5);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T6).IsArray && t6 != null) {
-					Array asArray = (Array)(object)t6;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t6 != null) {
+					if (IsArrayNotBuffer<T6>()) {
+						Array asArray = (Array)(object)t6;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T6>()) {
+						IList asList = (IList)t6;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t6);
+						argN++;
+					}
 				} else {
-					State.Push(t6);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T7).IsArray && t7 != null) {
-					Array asArray = (Array)(object)t7;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t7 != null) {
+					if (IsArrayNotBuffer<T7>()) {
+						Array asArray = (Array)(object)t7;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T7>()) {
+						IList asList = (IList)t7;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t7);
+						argN++;
+					}
 				} else {
-					State.Push(t7);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T8).IsArray && t8 != null) {
-					Array asArray = (Array)(object)t8;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t8 != null) {
+					if (IsArrayNotBuffer<T8>()) {
+						Array asArray = (Array)(object)t8;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T8>()) {
+						IList asList = (IList)t8;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t8);
+						argN++;
+					}
 				} else {
-					State.Push(t8);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T9).IsArray && t9 != null) {
-					Array asArray = (Array)(object)t9;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t9 != null) {
+					if (IsArrayNotBuffer<T9>()) {
+						Array asArray = (Array)(object)t9;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T9>()) {
+						IList asList = (IList)t9;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t9);
+						argN++;
+					}
 				} else {
-					State.Push(t9);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T10).IsArray && t10 != null) {
-					Array asArray = (Array)(object)t10;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t10 != null) {
+					if (IsArrayNotBuffer<T10>()) {
+						Array asArray = (Array)(object)t10;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T10>()) {
+						IList asList = (IList)t10;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t10);
+						argN++;
+					}
 				} else {
-					State.Push(t10);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T11).IsArray && t11 != null) {
-					Array asArray = (Array)(object)t11;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t11 != null) {
+					if (IsArrayNotBuffer<T11>()) {
+						Array asArray = (Array)(object)t11;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T11>()) {
+						IList asList = (IList)t11;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t11);
+						argN++;
+					}
 				} else {
-					State.Push(t11);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T12).IsArray && t12 != null) {
-					Array asArray = (Array)(object)t12;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t12 != null) {
+					if (IsArrayNotBuffer<T12>()) {
+						Array asArray = (Array)(object)t12;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T12>()) {
+						IList asList = (IList)t12;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t12);
+						argN++;
+					}
 				} else {
-					State.Push(t12);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T13).IsArray && t13 != null) {
-					Array asArray = (Array)(object)t13;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t13 != null) {
+					if (IsArrayNotBuffer<T13>()) {
+						Array asArray = (Array)(object)t13;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T13>()) {
+						IList asList = (IList)t13;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t13);
+						argN++;
+					}
 				} else {
-					State.Push(t13);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T14).IsArray && t14 != null) {
-					Array asArray = (Array)(object)t14;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t14 != null) {
+					if (IsArrayNotBuffer<T14>()) {
+						Array asArray = (Array)(object)t14;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T14>()) {
+						IList asList = (IList)t14;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t14);
+						argN++;
+					}
 				} else {
-					State.Push(t14);
+					State.PushNil();
 					argN++;
 				}
 				State.Call(argN, 0);
@@ -2326,136 +4276,275 @@ namespace Luau.API.Types {
 			ObjectDisposedException.ThrowIf(!IsValid, this);
 			State.EnterLock();
 			try {
-				bool isTupleType = ValueTupleAccessor.IsValueTupleType(typeof(TReturn));
-				int returnCount = isTupleType ? ValueTupleAccessor.GetValueTupleSize(typeof(TReturn)) : 1;
-
+				int oldTop = State.GetTop();
 				PushToStack();
 				int argN = 0;
-				if (typeof(T1).IsArray && t1 != null) {
-					Array asArray = (Array)(object)t1;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t1 != null) {
+					if (IsArrayNotBuffer<T1>()) {
+						Array asArray = (Array)(object)t1;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T1>()) {
+						IList asList = (IList)t1;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t1);
+						argN++;
+					}
 				} else {
-					State.Push(t1);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T2).IsArray && t2 != null) {
-					Array asArray = (Array)(object)t2;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t2 != null) {
+					if (IsArrayNotBuffer<T2>()) {
+						Array asArray = (Array)(object)t2;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T2>()) {
+						IList asList = (IList)t2;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t2);
+						argN++;
+					}
 				} else {
-					State.Push(t2);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T3).IsArray && t3 != null) {
-					Array asArray = (Array)(object)t3;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t3 != null) {
+					if (IsArrayNotBuffer<T3>()) {
+						Array asArray = (Array)(object)t3;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T3>()) {
+						IList asList = (IList)t3;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t3);
+						argN++;
+					}
 				} else {
-					State.Push(t3);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T4).IsArray && t4 != null) {
-					Array asArray = (Array)(object)t4;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t4 != null) {
+					if (IsArrayNotBuffer<T4>()) {
+						Array asArray = (Array)(object)t4;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T4>()) {
+						IList asList = (IList)t4;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t4);
+						argN++;
+					}
 				} else {
-					State.Push(t4);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T5).IsArray && t5 != null) {
-					Array asArray = (Array)(object)t5;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t5 != null) {
+					if (IsArrayNotBuffer<T5>()) {
+						Array asArray = (Array)(object)t5;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T5>()) {
+						IList asList = (IList)t5;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t5);
+						argN++;
+					}
 				} else {
-					State.Push(t5);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T6).IsArray && t6 != null) {
-					Array asArray = (Array)(object)t6;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t6 != null) {
+					if (IsArrayNotBuffer<T6>()) {
+						Array asArray = (Array)(object)t6;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T6>()) {
+						IList asList = (IList)t6;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t6);
+						argN++;
+					}
 				} else {
-					State.Push(t6);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T7).IsArray && t7 != null) {
-					Array asArray = (Array)(object)t7;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t7 != null) {
+					if (IsArrayNotBuffer<T7>()) {
+						Array asArray = (Array)(object)t7;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T7>()) {
+						IList asList = (IList)t7;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t7);
+						argN++;
+					}
 				} else {
-					State.Push(t7);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T8).IsArray && t8 != null) {
-					Array asArray = (Array)(object)t8;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t8 != null) {
+					if (IsArrayNotBuffer<T8>()) {
+						Array asArray = (Array)(object)t8;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T8>()) {
+						IList asList = (IList)t8;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t8);
+						argN++;
+					}
 				} else {
-					State.Push(t8);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T9).IsArray && t9 != null) {
-					Array asArray = (Array)(object)t9;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t9 != null) {
+					if (IsArrayNotBuffer<T9>()) {
+						Array asArray = (Array)(object)t9;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T9>()) {
+						IList asList = (IList)t9;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t9);
+						argN++;
+					}
 				} else {
-					State.Push(t9);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T10).IsArray && t10 != null) {
-					Array asArray = (Array)(object)t10;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t10 != null) {
+					if (IsArrayNotBuffer<T10>()) {
+						Array asArray = (Array)(object)t10;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T10>()) {
+						IList asList = (IList)t10;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t10);
+						argN++;
+					}
 				} else {
-					State.Push(t10);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T11).IsArray && t11 != null) {
-					Array asArray = (Array)(object)t11;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t11 != null) {
+					if (IsArrayNotBuffer<T11>()) {
+						Array asArray = (Array)(object)t11;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T11>()) {
+						IList asList = (IList)t11;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t11);
+						argN++;
+					}
 				} else {
-					State.Push(t11);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T12).IsArray && t12 != null) {
-					Array asArray = (Array)(object)t12;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t12 != null) {
+					if (IsArrayNotBuffer<T12>()) {
+						Array asArray = (Array)(object)t12;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T12>()) {
+						IList asList = (IList)t12;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t12);
+						argN++;
+					}
 				} else {
-					State.Push(t12);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T13).IsArray && t13 != null) {
-					Array asArray = (Array)(object)t13;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t13 != null) {
+					if (IsArrayNotBuffer<T13>()) {
+						Array asArray = (Array)(object)t13;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T13>()) {
+						IList asList = (IList)t13;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t13);
+						argN++;
+					}
 				} else {
-					State.Push(t13);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T14).IsArray && t14 != null) {
-					Array asArray = (Array)(object)t14;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t14 != null) {
+					if (IsArrayNotBuffer<T14>()) {
+						Array asArray = (Array)(object)t14;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T14>()) {
+						IList asList = (IList)t14;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t14);
+						argN++;
+					}
 				} else {
-					State.Push(t14);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T15).IsArray && t15 != null) {
-					Array asArray = (Array)(object)t15;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t15 != null) {
+					if (IsArrayNotBuffer<T15>()) {
+						Array asArray = (Array)(object)t15;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T15>()) {
+						IList asList = (IList)t15;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t15);
+						argN++;
+					}
 				} else {
-					State.Push(t15);
+					State.PushNil();
 					argN++;
 				}
-				State.Call(argN, returnCount);
+				State.Call(argN, LuauState.LUA_MULTRET);
+				int returnCount = State.GetTop() - oldTop;
 
 				TReturn? retval;
-				if (isTupleType) {
+				if (ValueTupleAccessor.IsValueTupleType(typeof(TReturn))) {
 					State.TryToManyObjectsTuple(-returnCount, out retval);
+				} else if (typeof(TReturn).IsArray) {
+					Array result = Array.CreateInstanceFromArrayType(typeof(TReturn), returnCount);
+					State.TryToManyObjectsArray(-returnCount, ref result, allowUnsafePartialCommit: true);
+					retval = (TReturn)(object)result;
+				// No ImmutableArray here. No way to do it nongenerically, want to avoid reflection
 				} else {
 					State.TryToObject(-1, out retval);
 				}
@@ -2476,124 +4565,259 @@ namespace Luau.API.Types {
 			try {
 				PushToStack();
 				int argN = 0;
-				if (typeof(T1).IsArray && t1 != null) {
-					Array asArray = (Array)(object)t1;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t1 != null) {
+					if (IsArrayNotBuffer<T1>()) {
+						Array asArray = (Array)(object)t1;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T1>()) {
+						IList asList = (IList)t1;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t1);
+						argN++;
+					}
 				} else {
-					State.Push(t1);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T2).IsArray && t2 != null) {
-					Array asArray = (Array)(object)t2;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t2 != null) {
+					if (IsArrayNotBuffer<T2>()) {
+						Array asArray = (Array)(object)t2;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T2>()) {
+						IList asList = (IList)t2;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t2);
+						argN++;
+					}
 				} else {
-					State.Push(t2);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T3).IsArray && t3 != null) {
-					Array asArray = (Array)(object)t3;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t3 != null) {
+					if (IsArrayNotBuffer<T3>()) {
+						Array asArray = (Array)(object)t3;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T3>()) {
+						IList asList = (IList)t3;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t3);
+						argN++;
+					}
 				} else {
-					State.Push(t3);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T4).IsArray && t4 != null) {
-					Array asArray = (Array)(object)t4;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t4 != null) {
+					if (IsArrayNotBuffer<T4>()) {
+						Array asArray = (Array)(object)t4;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T4>()) {
+						IList asList = (IList)t4;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t4);
+						argN++;
+					}
 				} else {
-					State.Push(t4);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T5).IsArray && t5 != null) {
-					Array asArray = (Array)(object)t5;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t5 != null) {
+					if (IsArrayNotBuffer<T5>()) {
+						Array asArray = (Array)(object)t5;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T5>()) {
+						IList asList = (IList)t5;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t5);
+						argN++;
+					}
 				} else {
-					State.Push(t5);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T6).IsArray && t6 != null) {
-					Array asArray = (Array)(object)t6;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t6 != null) {
+					if (IsArrayNotBuffer<T6>()) {
+						Array asArray = (Array)(object)t6;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T6>()) {
+						IList asList = (IList)t6;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t6);
+						argN++;
+					}
 				} else {
-					State.Push(t6);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T7).IsArray && t7 != null) {
-					Array asArray = (Array)(object)t7;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t7 != null) {
+					if (IsArrayNotBuffer<T7>()) {
+						Array asArray = (Array)(object)t7;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T7>()) {
+						IList asList = (IList)t7;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t7);
+						argN++;
+					}
 				} else {
-					State.Push(t7);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T8).IsArray && t8 != null) {
-					Array asArray = (Array)(object)t8;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t8 != null) {
+					if (IsArrayNotBuffer<T8>()) {
+						Array asArray = (Array)(object)t8;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T8>()) {
+						IList asList = (IList)t8;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t8);
+						argN++;
+					}
 				} else {
-					State.Push(t8);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T9).IsArray && t9 != null) {
-					Array asArray = (Array)(object)t9;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t9 != null) {
+					if (IsArrayNotBuffer<T9>()) {
+						Array asArray = (Array)(object)t9;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T9>()) {
+						IList asList = (IList)t9;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t9);
+						argN++;
+					}
 				} else {
-					State.Push(t9);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T10).IsArray && t10 != null) {
-					Array asArray = (Array)(object)t10;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t10 != null) {
+					if (IsArrayNotBuffer<T10>()) {
+						Array asArray = (Array)(object)t10;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T10>()) {
+						IList asList = (IList)t10;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t10);
+						argN++;
+					}
 				} else {
-					State.Push(t10);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T11).IsArray && t11 != null) {
-					Array asArray = (Array)(object)t11;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t11 != null) {
+					if (IsArrayNotBuffer<T11>()) {
+						Array asArray = (Array)(object)t11;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T11>()) {
+						IList asList = (IList)t11;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t11);
+						argN++;
+					}
 				} else {
-					State.Push(t11);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T12).IsArray && t12 != null) {
-					Array asArray = (Array)(object)t12;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t12 != null) {
+					if (IsArrayNotBuffer<T12>()) {
+						Array asArray = (Array)(object)t12;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T12>()) {
+						IList asList = (IList)t12;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t12);
+						argN++;
+					}
 				} else {
-					State.Push(t12);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T13).IsArray && t13 != null) {
-					Array asArray = (Array)(object)t13;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t13 != null) {
+					if (IsArrayNotBuffer<T13>()) {
+						Array asArray = (Array)(object)t13;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T13>()) {
+						IList asList = (IList)t13;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t13);
+						argN++;
+					}
 				} else {
-					State.Push(t13);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T14).IsArray && t14 != null) {
-					Array asArray = (Array)(object)t14;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t14 != null) {
+					if (IsArrayNotBuffer<T14>()) {
+						Array asArray = (Array)(object)t14;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T14>()) {
+						IList asList = (IList)t14;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t14);
+						argN++;
+					}
 				} else {
-					State.Push(t14);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T15).IsArray && t15 != null) {
-					Array asArray = (Array)(object)t15;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t15 != null) {
+					if (IsArrayNotBuffer<T15>()) {
+						Array asArray = (Array)(object)t15;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T15>()) {
+						IList asList = (IList)t15;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t15);
+						argN++;
+					}
 				} else {
-					State.Push(t15);
+					State.PushNil();
 					argN++;
 				}
 				State.Call(argN, 0);
@@ -2611,144 +4835,292 @@ namespace Luau.API.Types {
 			ObjectDisposedException.ThrowIf(!IsValid, this);
 			State.EnterLock();
 			try {
-				bool isTupleType = ValueTupleAccessor.IsValueTupleType(typeof(TReturn));
-				int returnCount = isTupleType ? ValueTupleAccessor.GetValueTupleSize(typeof(TReturn)) : 1;
-
+				int oldTop = State.GetTop();
 				PushToStack();
 				int argN = 0;
-				if (typeof(T1).IsArray && t1 != null) {
-					Array asArray = (Array)(object)t1;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t1 != null) {
+					if (IsArrayNotBuffer<T1>()) {
+						Array asArray = (Array)(object)t1;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T1>()) {
+						IList asList = (IList)t1;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t1);
+						argN++;
+					}
 				} else {
-					State.Push(t1);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T2).IsArray && t2 != null) {
-					Array asArray = (Array)(object)t2;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t2 != null) {
+					if (IsArrayNotBuffer<T2>()) {
+						Array asArray = (Array)(object)t2;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T2>()) {
+						IList asList = (IList)t2;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t2);
+						argN++;
+					}
 				} else {
-					State.Push(t2);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T3).IsArray && t3 != null) {
-					Array asArray = (Array)(object)t3;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t3 != null) {
+					if (IsArrayNotBuffer<T3>()) {
+						Array asArray = (Array)(object)t3;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T3>()) {
+						IList asList = (IList)t3;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t3);
+						argN++;
+					}
 				} else {
-					State.Push(t3);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T4).IsArray && t4 != null) {
-					Array asArray = (Array)(object)t4;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t4 != null) {
+					if (IsArrayNotBuffer<T4>()) {
+						Array asArray = (Array)(object)t4;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T4>()) {
+						IList asList = (IList)t4;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t4);
+						argN++;
+					}
 				} else {
-					State.Push(t4);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T5).IsArray && t5 != null) {
-					Array asArray = (Array)(object)t5;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t5 != null) {
+					if (IsArrayNotBuffer<T5>()) {
+						Array asArray = (Array)(object)t5;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T5>()) {
+						IList asList = (IList)t5;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t5);
+						argN++;
+					}
 				} else {
-					State.Push(t5);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T6).IsArray && t6 != null) {
-					Array asArray = (Array)(object)t6;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t6 != null) {
+					if (IsArrayNotBuffer<T6>()) {
+						Array asArray = (Array)(object)t6;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T6>()) {
+						IList asList = (IList)t6;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t6);
+						argN++;
+					}
 				} else {
-					State.Push(t6);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T7).IsArray && t7 != null) {
-					Array asArray = (Array)(object)t7;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t7 != null) {
+					if (IsArrayNotBuffer<T7>()) {
+						Array asArray = (Array)(object)t7;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T7>()) {
+						IList asList = (IList)t7;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t7);
+						argN++;
+					}
 				} else {
-					State.Push(t7);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T8).IsArray && t8 != null) {
-					Array asArray = (Array)(object)t8;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t8 != null) {
+					if (IsArrayNotBuffer<T8>()) {
+						Array asArray = (Array)(object)t8;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T8>()) {
+						IList asList = (IList)t8;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t8);
+						argN++;
+					}
 				} else {
-					State.Push(t8);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T9).IsArray && t9 != null) {
-					Array asArray = (Array)(object)t9;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t9 != null) {
+					if (IsArrayNotBuffer<T9>()) {
+						Array asArray = (Array)(object)t9;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T9>()) {
+						IList asList = (IList)t9;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t9);
+						argN++;
+					}
 				} else {
-					State.Push(t9);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T10).IsArray && t10 != null) {
-					Array asArray = (Array)(object)t10;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t10 != null) {
+					if (IsArrayNotBuffer<T10>()) {
+						Array asArray = (Array)(object)t10;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T10>()) {
+						IList asList = (IList)t10;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t10);
+						argN++;
+					}
 				} else {
-					State.Push(t10);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T11).IsArray && t11 != null) {
-					Array asArray = (Array)(object)t11;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t11 != null) {
+					if (IsArrayNotBuffer<T11>()) {
+						Array asArray = (Array)(object)t11;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T11>()) {
+						IList asList = (IList)t11;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t11);
+						argN++;
+					}
 				} else {
-					State.Push(t11);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T12).IsArray && t12 != null) {
-					Array asArray = (Array)(object)t12;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t12 != null) {
+					if (IsArrayNotBuffer<T12>()) {
+						Array asArray = (Array)(object)t12;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T12>()) {
+						IList asList = (IList)t12;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t12);
+						argN++;
+					}
 				} else {
-					State.Push(t12);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T13).IsArray && t13 != null) {
-					Array asArray = (Array)(object)t13;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t13 != null) {
+					if (IsArrayNotBuffer<T13>()) {
+						Array asArray = (Array)(object)t13;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T13>()) {
+						IList asList = (IList)t13;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t13);
+						argN++;
+					}
 				} else {
-					State.Push(t13);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T14).IsArray && t14 != null) {
-					Array asArray = (Array)(object)t14;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t14 != null) {
+					if (IsArrayNotBuffer<T14>()) {
+						Array asArray = (Array)(object)t14;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T14>()) {
+						IList asList = (IList)t14;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t14);
+						argN++;
+					}
 				} else {
-					State.Push(t14);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T15).IsArray && t15 != null) {
-					Array asArray = (Array)(object)t15;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t15 != null) {
+					if (IsArrayNotBuffer<T15>()) {
+						Array asArray = (Array)(object)t15;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T15>()) {
+						IList asList = (IList)t15;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t15);
+						argN++;
+					}
 				} else {
-					State.Push(t15);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T16).IsArray && t16 != null) {
-					Array asArray = (Array)(object)t16;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t16 != null) {
+					if (IsArrayNotBuffer<T16>()) {
+						Array asArray = (Array)(object)t16;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T16>()) {
+						IList asList = (IList)t16;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t16);
+						argN++;
+					}
 				} else {
-					State.Push(t16);
+					State.PushNil();
 					argN++;
 				}
-				State.Call(argN, returnCount);
+				State.Call(argN, LuauState.LUA_MULTRET);
+				int returnCount = State.GetTop() - oldTop;
 
 				TReturn? retval;
-				if (isTupleType) {
+				if (ValueTupleAccessor.IsValueTupleType(typeof(TReturn))) {
 					State.TryToManyObjectsTuple(-returnCount, out retval);
+				} else if (typeof(TReturn).IsArray) {
+					Array result = Array.CreateInstanceFromArrayType(typeof(TReturn), returnCount);
+					State.TryToManyObjectsArray(-returnCount, ref result, allowUnsafePartialCommit: true);
+					retval = (TReturn)(object)result;
+				// No ImmutableArray here. No way to do it nongenerically, want to avoid reflection
 				} else {
 					State.TryToObject(-1, out retval);
 				}
@@ -2769,132 +5141,276 @@ namespace Luau.API.Types {
 			try {
 				PushToStack();
 				int argN = 0;
-				if (typeof(T1).IsArray && t1 != null) {
-					Array asArray = (Array)(object)t1;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t1 != null) {
+					if (IsArrayNotBuffer<T1>()) {
+						Array asArray = (Array)(object)t1;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T1>()) {
+						IList asList = (IList)t1;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t1);
+						argN++;
+					}
 				} else {
-					State.Push(t1);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T2).IsArray && t2 != null) {
-					Array asArray = (Array)(object)t2;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t2 != null) {
+					if (IsArrayNotBuffer<T2>()) {
+						Array asArray = (Array)(object)t2;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T2>()) {
+						IList asList = (IList)t2;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t2);
+						argN++;
+					}
 				} else {
-					State.Push(t2);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T3).IsArray && t3 != null) {
-					Array asArray = (Array)(object)t3;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t3 != null) {
+					if (IsArrayNotBuffer<T3>()) {
+						Array asArray = (Array)(object)t3;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T3>()) {
+						IList asList = (IList)t3;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t3);
+						argN++;
+					}
 				} else {
-					State.Push(t3);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T4).IsArray && t4 != null) {
-					Array asArray = (Array)(object)t4;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t4 != null) {
+					if (IsArrayNotBuffer<T4>()) {
+						Array asArray = (Array)(object)t4;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T4>()) {
+						IList asList = (IList)t4;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t4);
+						argN++;
+					}
 				} else {
-					State.Push(t4);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T5).IsArray && t5 != null) {
-					Array asArray = (Array)(object)t5;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t5 != null) {
+					if (IsArrayNotBuffer<T5>()) {
+						Array asArray = (Array)(object)t5;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T5>()) {
+						IList asList = (IList)t5;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t5);
+						argN++;
+					}
 				} else {
-					State.Push(t5);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T6).IsArray && t6 != null) {
-					Array asArray = (Array)(object)t6;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t6 != null) {
+					if (IsArrayNotBuffer<T6>()) {
+						Array asArray = (Array)(object)t6;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T6>()) {
+						IList asList = (IList)t6;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t6);
+						argN++;
+					}
 				} else {
-					State.Push(t6);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T7).IsArray && t7 != null) {
-					Array asArray = (Array)(object)t7;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t7 != null) {
+					if (IsArrayNotBuffer<T7>()) {
+						Array asArray = (Array)(object)t7;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T7>()) {
+						IList asList = (IList)t7;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t7);
+						argN++;
+					}
 				} else {
-					State.Push(t7);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T8).IsArray && t8 != null) {
-					Array asArray = (Array)(object)t8;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t8 != null) {
+					if (IsArrayNotBuffer<T8>()) {
+						Array asArray = (Array)(object)t8;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T8>()) {
+						IList asList = (IList)t8;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t8);
+						argN++;
+					}
 				} else {
-					State.Push(t8);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T9).IsArray && t9 != null) {
-					Array asArray = (Array)(object)t9;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t9 != null) {
+					if (IsArrayNotBuffer<T9>()) {
+						Array asArray = (Array)(object)t9;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T9>()) {
+						IList asList = (IList)t9;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t9);
+						argN++;
+					}
 				} else {
-					State.Push(t9);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T10).IsArray && t10 != null) {
-					Array asArray = (Array)(object)t10;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t10 != null) {
+					if (IsArrayNotBuffer<T10>()) {
+						Array asArray = (Array)(object)t10;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T10>()) {
+						IList asList = (IList)t10;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t10);
+						argN++;
+					}
 				} else {
-					State.Push(t10);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T11).IsArray && t11 != null) {
-					Array asArray = (Array)(object)t11;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t11 != null) {
+					if (IsArrayNotBuffer<T11>()) {
+						Array asArray = (Array)(object)t11;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T11>()) {
+						IList asList = (IList)t11;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t11);
+						argN++;
+					}
 				} else {
-					State.Push(t11);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T12).IsArray && t12 != null) {
-					Array asArray = (Array)(object)t12;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t12 != null) {
+					if (IsArrayNotBuffer<T12>()) {
+						Array asArray = (Array)(object)t12;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T12>()) {
+						IList asList = (IList)t12;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t12);
+						argN++;
+					}
 				} else {
-					State.Push(t12);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T13).IsArray && t13 != null) {
-					Array asArray = (Array)(object)t13;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t13 != null) {
+					if (IsArrayNotBuffer<T13>()) {
+						Array asArray = (Array)(object)t13;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T13>()) {
+						IList asList = (IList)t13;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t13);
+						argN++;
+					}
 				} else {
-					State.Push(t13);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T14).IsArray && t14 != null) {
-					Array asArray = (Array)(object)t14;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t14 != null) {
+					if (IsArrayNotBuffer<T14>()) {
+						Array asArray = (Array)(object)t14;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T14>()) {
+						IList asList = (IList)t14;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t14);
+						argN++;
+					}
 				} else {
-					State.Push(t14);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T15).IsArray && t15 != null) {
-					Array asArray = (Array)(object)t15;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t15 != null) {
+					if (IsArrayNotBuffer<T15>()) {
+						Array asArray = (Array)(object)t15;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T15>()) {
+						IList asList = (IList)t15;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t15);
+						argN++;
+					}
 				} else {
-					State.Push(t15);
+					State.PushNil();
 					argN++;
 				}
-				if (typeof(T16).IsArray && t16 != null) {
-					Array asArray = (Array)(object)t16;
-					State.PushArray(asArray, false);
-					argN += asArray.Length;
+				if (t16 != null) {
+					if (IsArrayNotBuffer<T16>()) {
+						Array asArray = (Array)(object)t16;
+						State.PushArray(asArray, false);
+						argN += asArray.Length;
+					} else if (IsImmutableArrayNotBuffer<T16>()) {
+						IList asList = (IList)t16;
+						State.PushArray(asList, false);
+						argN += asList.Count;
+					} else {
+						State.Push(t16);
+						argN++;
+					}
 				} else {
-					State.Push(t16);
+					State.PushNil();
 					argN++;
 				}
 				State.Call(argN, 0);
