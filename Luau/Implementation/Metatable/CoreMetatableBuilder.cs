@@ -363,7 +363,7 @@ namespace Luau.Implementation.Metatable {
 					if (!state.IsInteger(1)) {
 						return state.Error($"Invalid type for parameter 'value' (expected integer, got {state.RichTypeNameOf(1)}).");
 					}
-					state.Push(Enum.ToObject(type, state.ToIntegerImplicit(1)));
+					state.Push(Enum.ToObject(type, state.ToIntegerExplicit(1)));
 					return 1;
 				} else {
 					if (!LuauState.MemberAccessMarshals.Any(marshal => marshal.IsTypeAllowed(type))) {

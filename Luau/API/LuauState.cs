@@ -31,6 +31,7 @@ using Luau.API.Debugging;
 using Luau.API.Delegates;
 using Luau.API.Types;
 using Luau.Implementation;
+using Luau.Implementation.Libraries;
 using Luau.Implementation.Metatable;
 using Luau.Implementation.Wrapper;
 using Luau.Implementation.Wrapper.TypeManagement;
@@ -272,6 +273,11 @@ namespace Luau.API {
 				}
 			}
 		} = default; // Explicitly set to default to trigger the setter.
+
+		/// <summary>
+		/// The pointer of this <see cref="LuauState"/>.
+		/// </summary>
+		public nint Handle => (ssize_t)_state;
 		
 		static LuauState() {
 			int maxUserdataTags = 0;
@@ -430,6 +436,9 @@ namespace Luau.API {
 
 			state.PushCFunctionPtr(&_PackArgs, "packargs", 0);
 			state.SetGlobal("packargs");
+
+			BitLibraries.CreateLibraryTable(state);
+			state.SetGlobal("bit64");
 		}
 
 
@@ -1514,23 +1523,15 @@ namespace Luau.API {
 				}
 				if (a == b) return;
 
-				/*
-				if (a == top) {
-					Insert(indexB);
-				} else if (b == top) {
-					Insert(indexA);
-				} else {
-				*/
-					if (!CheckStack(2)) {
-						throw new LuauStatusException(LuauStatus.ErrorAllocFailed, "Unable to allocate the necessary number of stack slots for the swap operation.", null);
-					}
+				if (!CheckStack(2)) {
+					throw new LuauStatusException(LuauStatus.ErrorAllocFailed, "Unable to allocate the necessary number of stack slots for the swap operation.", null);
+				}
 
-					// n.b. using Insert is not a fast path because it requires shifting the stack. This does not.
-					PushValue(a);
-					PushValue(b);
-					Replace(a);
-					Replace(b);
-				//}
+				// n.b. using Insert is not a fast path because it requires shifting the stack. This does not.
+				PushValue(a);
+				PushValue(b);
+				Replace(a);
+				Replace(b);
 			}
 		}
 
@@ -1561,32 +1562,22 @@ namespace Luau.API {
 		}
 
 		/// <summary>
-		/// Copy values between different threads <em>of the same global state</em>.
-		/// Copies the value at <paramref name="index"/> in this state, and pushes it to the top of the 
-		/// <paramref name="destination"/> state's stack.
+		/// The same as <see cref="PushValue(int)"/>, but this pushes the value onto the top of the <paramref name="destination"/>'s
+		/// stack instead of to this state's stack.
 		/// <para/>
-		/// This is effectively the same as <see cref="PushValue(int)"/>, but pushes onto the other state.
-		/// <para/>
-		/// If you need to move more than one value, consider pushing all values onto the top of this state's stack and
-		/// then using <see cref="XMove"/> instead, which will perform significantly better.
+		/// This locks both this state and the destination state.
 		/// </summary>
-		/// <remarks>
-		/// By default, all <see cref="LuauState"/>s are created under <see cref="GlobalState"/>, so all top level scripts
-		/// can transfer values amongst themselves. However, pay attention to any hierarchies!
-		/// </remarks>
 		/// <param name="destination">The state which will receive values from this state's stack.</param>
-		/// <param name="index">The index of the value on this state's stack to push onto the other state's stack.</param>
-		public void XCopy(LuauState destination, int index) {
-			lock (_stateLock) {
-				if (IsNoValue(index)) throw new ArgumentOutOfRangeException(nameof(index), $"Cannot copy a value that does not exist (stack index {index} is beyond the bounds of this stack).");
-
+		/// <param name="index">The index of the element on this state's stack to push to the top of the other state.</param>
+		public void XPushValue(LuauState destination, int index) {
+			if (destination == this) {
 				PushValue(index);
-				if (destination == this) return; // All we needed to do was the above.
+			}
 
-				// Otherwise, we do need to complete the move.
+			lock (_stateLock) {
 				destination.EnterLock();
 				try {
-					NativeBindings.lua_xmove(_state, destination._state, 1);
+					NativeBindings.lua_xpush(_state, destination._state, index);
 				} finally {
 					destination.ExitLock();
 				}
@@ -1624,10 +1615,8 @@ namespace Luau.API {
 					selfIndex = this.AbsoluteIndex(selfIndex);
 					otherIndex = other.AbsoluteIndex(otherIndex);
 
-					this.PushValue(selfIndex);
-					this.XMove(other, 1);
-					other.PushValue(otherIndex);
-					other.XMove(this, 1);
+					this.XPushValue(other, selfIndex);
+					other.XPushValue(this, otherIndex);
 					this.Replace(selfIndex);
 					other.Replace(otherIndex);
 				} finally {
@@ -3559,19 +3548,6 @@ namespace Luau.API {
 		#endregion
 
 		#region Debugging
-
-		/// <summary>
-		/// Returns the line number of the currently running code at the provided stack depth, 
-		/// where 0 is here, and increasing values go up function calls. Typically, you'll want to use
-		/// a value of 1 for the <paramref name="stackDepth"/> to get the caller.
-		/// </summary>
-		/// <param name="stackDepth"></param>
-		/// <returns></returns>
-		public int GetCurrentLineNumber(int stackDepth) {
-			lock (_stateLock) {
-				return NativeBindings.xan_getLineNumber(_state, stackDepth);
-			}
-		}
 
 		/// <summary>
 		/// The same as calling <see cref="GetDebugInfo(int, LuauDebugInfoKind, LuauDebugInfo?)"/> with its <c>what</c> parameter set to

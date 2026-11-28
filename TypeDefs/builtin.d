@@ -92,8 +92,7 @@ declare function tostringbase(value: any): string
 --- or the userdata's type when no `__tostring` metamethod is available.
 declare function tostring(value: any): string
 
---- An upgraded version of Lua's `tostring` which handles functions, tables, and userdata values significantly better, such as by printing the function's name,
---- or the userdata's type when no `__tostring` metamethod is available.
+--- A function which converts a number or string into an integer. Like `tonumber`, the provided string can be an integer, or can begin with `0x` or `0X` to provide a hex value.
 declare function tointeger(value: (integer | string | number)): integer
 
 -- A hack function that allows iterating over varargs. Highly unsafe, intentionally dangerous.
@@ -112,54 +111,22 @@ declare function isNumberSafe(value: integer): boolean
 --- Represents a running script. This will be null if the running program is not part of a `LuauScript` in C#.
 declare script: LuauScript?
 
-
-
---[[
-declare extern type Type with
-	function IsA(self, type: Type): boolean
-	function __index(self, key: string): any
-	function __newindex(self, key: string, value: any): ()
-	function __call(self, ...: any): Instance
-	function __tostring(self): string
-end
-
-declare extern type TypeEnum with
-	function IsA(self, type: Type): boolean
-	function __index(self,key: string): Enum
-	function __tostring(self): string
-end
-
-declare extern type Instance extends Type with
-	function TryCastTo(self, type: Type, checkedArithmetic: boolean?): (boolean, Instance?)
-	function CastTo(self, type: Type, checkedArithmetic: boolean?): Instance
-	function GetType(self): Type
-	function __eq(self, other: any): boolean
-	function __lt(self, other: any): boolean
-	function __le(self, other: any): boolean
-	function __add(self, other: any): any
-	function __sub(self, other: any): any
-	function __mul(self, other: any): any
-	function __div(self, other: any): any
-	function __mod(self, other: any): any
-	function __unm(self, other: any): any
-	function __pow(self, other: any): any
-	function __concat(self, other: any): any
-end
-
-declare extern type Enum extends Instance with
-	Name: string?
-	function Combine(self, ...:Enum): Enum
-	function Remove(self, ...:Enum): Enum
-	function Mask(self, ...:Enum): Enum
-	function HasAnyOf(self, ...:Enum): boolean
-	function HasAllOf(self, ...:Enum): boolean
-	function HasNoneOf(self, ...:Enum): boolean
-end
-
-declare extern type LuauScript with 
-	Name: string
-	IsLive: boolean
-	Path: string?
-	function GetExecutingScript(self): LuauScript
-end
---]]
+--- The same as `bit32`, but for 64 bit values (`integer`).
+type numeral = integer | number
+declare bit64: {
+	arshift: (x: numeral, disp: numeral) -> numeral,
+	band: (...numeral) -> numeral,
+	bnot: (x: numeral) -> numeral,
+	bor: (...numeral) -> numeral,
+	btest: (...numeral) -> boolean,
+	bxor: (...numeral) -> numeral,
+	byteswap: (x: numeral) -> numeral,
+	countlz: (n: numeral) -> number,
+	countrz: (n: numeral) -> number,
+	extract: (n: numeral, field: numeral | number, width: numeral) -> numeral,
+	replace: (n: numeral, v: numeral, field: numeral | number, width: numeral) -> numeral,
+	lrotate: (x: numeral, disp: numeral) -> numeral,
+	lshift: (x: numeral, disp: numeral) -> numeral,
+	rrotate: (x: numeral, disp: numeral) -> numeral,
+	rshift: (x: numeral, disp: numeral) -> numeral
+}

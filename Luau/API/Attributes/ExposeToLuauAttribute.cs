@@ -26,16 +26,10 @@ namespace Luau.Implementation.Attributes {
 	[AttributeUsage(AttributeTargets.Class | AttributeTargets.Struct | AttributeTargets.Enum | AttributeTargets.Interface | AttributeTargets.Method | AttributeTargets.Property | AttributeTargets.Field | AttributeTargets.Event | AttributeTargets.Constructor, AllowMultiple = false, Inherited = false)]
 	public sealed class ExposeToLuauAttribute : Attribute {
 
-#if ALLOW_LIMITING_ITERATORS
 		/// <summary>
-		/// <strong>Used when this attribute is on a <see langword="class"/> or <see langword="struct"/>.</strong> Ignored otherwise.
-		/// <para/>
-		/// If the decorated type implements the non-generic <see cref="IEnumerable"/> interface, this informs Luau that it is allowed
-		/// to access it using the <c>__iter</c> metamethod.
+		/// The replacement name of the member, or <see langword="null"/> to use its normal name.
 		/// </summary>
-		public bool ExposeIterator { get; init; }
-#endif
-
+		public string? NameOverride { get; }
 
 		/// <summary>
 		/// <strong>Used when this attribute is on a <see cref="PropertyInfo"/>.</strong> Ignored otherwise.
@@ -86,6 +80,16 @@ namespace Luau.Implementation.Attributes {
 		/// Default: <c>-1</c> (<see langword="true"/> for <see langword="set"/>, <see langword="false"/> for <see langword="init"/>)
 		/// </value>
 		private int _allowPropertySetter = -1;
+
+		/// <inheritdoc cref="ExposeToLuauAttribute"/>
+		public ExposeToLuauAttribute() { }
+
+		/// <inheritdoc cref="ExposeToLuauAttribute"/>
+		/// <param name="nameOverride">When defined, this will be the exposed name of this member in Luau.
+		/// <strong>This does not work for class, struct, interface, enum declarations, nor constructors.</strong></param>
+		public ExposeToLuauAttribute(string nameOverride) {
+			NameOverride = nameOverride;
+		}
 
 		/// <summary>
 		/// Returns the appropriate <see cref="bool"/> value given <see cref="_allowPropertySetter"/> and the given <paramref name="property"/>.

@@ -6,8 +6,6 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Xml.Linq;
 
-using Godot;
-
 using Luau.API.Access;
 using Luau.API.Compiler;
 using Luau.API.Types;

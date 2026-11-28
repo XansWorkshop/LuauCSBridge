@@ -311,16 +311,6 @@ namespace Luau.API.Access {
 				return null;
 			}
 
-#if ALLOW_LIMITING_ITERATORS
-			/// <inheritdoc/>
-			public override bool OnCheckingIteratorCompatibility(Type declaringType) {
-				// Should not be too expensive? TODO: TEST!
-				ExposeToLuauAttribute? expose = declaringType.GetCustomAttribute<ExposeToLuauAttribute>(true);
-				if (expose == null) return false;
-				return expose.ExposeIterator;
-			}
-#endif
-
 			/// <inheritdoc/>
 			public override MemberInfo? OnMemberGet(Type declaringType, string name, out RejectionReason rejectionReason) {
 				if (!_cachedMembers.TryGetValue(declaringType, out Dictionary<string, (MemberInfo? member, bool allowGet, bool allowSet, RejectionReason rejectionReason)>? collection)) {
@@ -364,11 +354,11 @@ namespace Luau.API.Access {
 					// (This is a failure path anyway, and expensive code before an error is fine)
 					return null;
 				}
-				foreach (MemberInfo mbr in declaringType.GetMembers(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance)) {
+				foreach (MemberInfo mbr in declaringType.GetMembers(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance | BindingFlags.FlattenHierarchy)) {
 					if (mbr is MethodInfo or PropertyInfo or EventInfo or FieldInfo) {
 						ExposeToLuauAttribute? mbrExpose = mbr.GetCustomAttribute<ExposeToLuauAttribute>(true);
 						if (mbrExpose == null) continue;
-						if (mbr.Name != name) continue;
+						if ((mbrExpose.NameOverride ?? mbr.Name) != name) continue;
 						if (mbr is MethodInfo method) {
 							if (method.IsStatic) {
 								const ExposeToLuauAttribute.Handling MTD_IS_CTOR = ExposeToLuauAttribute.Handling.SupplementalConstructor;
@@ -446,11 +436,11 @@ namespace Luau.API.Access {
 					// (This is a failure path anyway, and expensive code before an error is fine)
 					return null;
 				}
-				foreach (MemberInfo mbr in declaringType.GetMembers(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance)) {
+				foreach (MemberInfo mbr in declaringType.GetMembers(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance | BindingFlags.FlattenHierarchy)) {
 					if (mbr is MethodInfo or PropertyInfo or EventInfo or FieldInfo) {
 						ExposeToLuauAttribute? mbrExpose = mbr.GetCustomAttribute<ExposeToLuauAttribute>(true);
 						if (mbrExpose == null) continue;
-						if (mbr.Name != name) continue;
+						if ((mbrExpose.NameOverride ?? mbr.Name) != name) continue;
 
 						if (mbr is PropertyInfo property) {
 							bool canSet = mbrExpose.ComputeAllowPropertySetter(property);

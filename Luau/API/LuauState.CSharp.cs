@@ -275,7 +275,7 @@ namespace Luau.API {
 						if (storedType == LuauType.Number) {
 							result = UnmanagedHacks.ObjectAs<T>(ToNumberExplicit(index));
 						} else {
-							result = UnmanagedHacks.ObjectAs<T>(ToIntegerImplicit(index));
+							result = UnmanagedHacks.ObjectAs<T>(ToIntegerExplicit(index));
 						}
 						return storedType;
 					}

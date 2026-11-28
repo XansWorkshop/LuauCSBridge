@@ -72,6 +72,8 @@ for ordinal, name, value in EnumType do
 end
 ```
 
+***
+
 ## Type: `Instance`
 
 `Instance` represents an instance of a C# class or struct, and is represented by `userdata`.
@@ -114,7 +116,59 @@ All metamethods are implemented, except for `__len`, but not all are supported. 
 
 `__call` is defined but cannot be used, as it is for constructors, so it only works on the type itself, not on an instance.
 
-## Type: `EventHandle`
+***
+
+## Type: `Enum` (extends `Instance`)
+
+Enums are basically "named numbers" with an associated type. They can exist in two forms, integral, or flags. Flags can be combined together to form new combinations of values, integrals always represent a single value.
+
+### Property: `string? Name`
+
+The name of this value. If this is a combination of flags, the name is `nil`. Using `tostring` on an Enum returns this, but on flags it will return a specially formatted string which includes all flag values.
+
+### Property: `integer Value`
+
+The raw value of this enum as a 64 bit signed integer.
+
+### Function: `Enum Combine(...Enum)`
+
+The same as a logical OR `|` operator. Implemented as `this | value1 | value2 | ... | valueN`. Combines all the flag(s) of the enum this is called on with the flags provided as arguments.
+
+Only functions if the enum is a Flags type enum.
+
+### Function: `Enum Mask(...Enum)`
+
+The same as a logical AND `&` operator. Implemented as `this & (value1 | value2 | ... | valueN)`. Returns only the flag(s) of the enum this is called on, which are also among those that were provided as arguments. If a flag is only on this enum, or only in the arguments, but not in both, then it is not included in the result.
+
+Only functions if the enum is a Flags type enum.
+
+### Function: `Enum Without(...Enum)`
+
+The same as a logical AND NOT operator. Implemented as `this & ~(value1 | value2 | ... | valueN)`. Returns only the flag(s) of the enum this is called on, which are **not** among those that were provided as arguments. Any flags which are not in the arguments are allowed to stay and are part of the return value.
+
+Only functions if the enum is a Flags type enum.
+
+### Function: `boolean HasAnyOf(...Enum)`
+
+The same as a nonzero check. Implemented as `(this & (value1 | value2 | ... | valueN)) != 0`. Returns `true` if the enum this is called on has *any* of the *individual* flags that can be found among the arguments. It does not matter how many match, just that at least one does.
+
+Only functions if the enum is a Flags type enum.
+
+### Function: `boolean HasAllOf(...Enum)`
+
+The same as an equality check. Implemented as `(this & (value1 | value2 | ... | valueN)) == (value1 | value2 | ... | valueN)`. Returns `true` if the enum this is called on has *all* of the individual flags that can be found among the arguments.
+
+Only functions if the enum is a Flags type enum.
+
+### Function: `boolean HasNoneOf(...Enum)`
+
+The same as a zero check. Implemented as `(this & (value1 | value2 | ... | valueN)) == 0`. Returns `true` if the enum this is called on has *none* of the individual flags that can be found among the arguments.
+
+Only functions if the enum is a Flags type enum.
+
+***
+
+## Type: `EventHandle` (extends `Instance`)
 
 Returned when accessing an `event` from a C# type.
 
@@ -122,7 +176,9 @@ Returned when accessing an `event` from a C# type.
 
 Associates the provided Luau function to the C# event such that when it is fired, the callback is called. Ideally it should match the signature (arguments) of the C# event, but it does not have to.
 
-## Type: `EventConnection`
+***
+
+## Type: `EventConnection` (extends `Instance`)
 
 Returned when calling `:Connect()` on an `EventHandle`. Represents a subscription to an event.
 
@@ -134,7 +190,9 @@ If `true`, this represents a live event connection. If `false`, this object is g
 
 Disconnects this event handler, preventing it from being invoked when the event is fired. If this is called on an already-disconnected event, an error is raised.
 
-## Type: `CustomEvent`
+***
+
+## Type: `CustomEvent` (extends `Instance`)
 
 Used for custom `EventHandle` implementations.
 

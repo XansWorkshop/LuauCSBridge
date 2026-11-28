@@ -7,8 +7,6 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
 
-using Godot;
-
 using Luau.API.Compiler;
 using Luau.Native;
 

@@ -75,7 +75,9 @@ Any C# type is technically supported, but some have special handling to make the
 
 ## Parameter Conversion
 
-The system **does not** support overloading methods. However, it **does** support methods with default parameters. In cases where `nil` should be allowed, the `[AllowNil]` attribute can be added to parameters, otherwise `nil` values passed into a method (or values that are forgotten) will raise an error.
+The system **does not** support overloading methods. However, it **does** support methods with default parameters. In cases where `nil` should be allowed, the `[AllowNil]` attribute can be added to parameters, otherwise `nil` values passed into a method (or values that are forgotten) will raise an error, unless they have a default value, in which case the default value will be assumed.
+
+**Generic method parameters are not supported unless a constructed generic method is pushed to the Luau stack.** There is interest in making "erased generic" methods work, wherein the type parameter `T` is assumed to be its constraint (i.e. if I have `where T : Enum` then it just assumes `T = Enum`. This is the same technique Java uses in type erasure of its generics).
 
 ### Luau-Specific Types
 
@@ -83,7 +85,7 @@ C# methods can also accept some special parameters. `StrongFunctionReference`, `
 
 ### VarArgs
 
-A C# method can have its final parameter set to `params T?[] whateverNameHere` to accept varargs, optionally restricting the type if `T` is not `object` from Luau. In this case, all remaining method arguments that are available from the Luau stack 
+A C# method can have its final parameter set to `params T?[] whateverNameHere` to accept varargs, optionally restricting the type if `T` is not `object` from Luau. In this case, all remaining method arguments that are available from the Luau stack are included in this array.
 
 ## Return Value Conversion
 
@@ -166,7 +168,7 @@ Additionally, the supplemental API allows casting types. Applicable cast operato
 
 ## Supplemental / Built-In API
 
-> ![NOTE]
+> [!NOTE]
 > For more information on the built-in API, see the [API.md](API.md) page.
 
 The system offers several custom API members, and improvements over base Luau.
@@ -207,11 +209,11 @@ As mentioned above, `OnLogWarning` is an event. An accompanying `warn` function 
 
 ### `isNumberSafe`
 
-`isNumberSafe` accepts a `number` and returns `true` if the number can be accurately represented as an integer, which by extension checks if the absolute value is less than or equal to `2^53`.
+`isNumberSafe` accepts an `integer` and returns `true` if the value can be accurately represented as an `number`, which by extension checks if the absolute value is less than or equal to `2^53` (beyond this point, `double` is unable to accurately represent all integer values).
 
 ### `packargs`
 
-`packargs` is an alternative to `table.pack` which does the same thing, but instead of adding an `n` key, this implements the `__len` metamethod so that `#tbl` returns the number of varargs, even if there's trailing nil values.
+`packargs` is an alternative to `table.pack` which does the same thing, but instead of adding an `n` key, this implements the `__len` metamethod so that `#tbl` *always* returns the number of varargs.
 
 ### No `getfenv()`/`setfenv()`
 

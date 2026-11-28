@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.Globalization;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -294,7 +295,14 @@ namespace Luau.API {
 
 				} else if (state.IsString(1)) {
 					string text = state.ToStringImplicit(1)!;
-					if (long.TryParse(text, out long value)) {
+					bool success;
+					long value;
+					if (text.StartsWith("0x", StringComparison.OrdinalIgnoreCase) && text.Length > 2) {
+						success = long.TryParse(text.AsSpan(2), NumberStyles.HexNumber, null, out value);
+					} else {
+						success = long.TryParse(text, NumberStyles.AllowLeadingWhite | NumberStyles.AllowTrailingWhite, null, out value);
+					}
+					if (success) {
 						state.PushInteger(value);
 					} else {
 						state.PushNil();
@@ -322,7 +330,7 @@ namespace Luau.API {
 				const long MAX_SAFE = 1 << 53;
 				const long MIN_SAFE = -MAX_SAFE;
 				state.AssertIsInteger("value", 1, false);
-				long value = state.ToIntegerImplicit(1);
+				long value = state.ToIntegerExplicit(1);
 				state.PushBoolean(value >= MIN_SAFE && value <= MAX_SAFE);
 				return 1;
 			} finally {
@@ -389,7 +397,7 @@ namespace Luau.API {
 				using LuauState state = new LuauState(L);
 				state.EnterLock();
 				try {
-					long argN = state.ToIntegerImplicit(1);
+					long argN = state.ToIntegerExplicit(1);
 					double ordinal = state.ToNumberImplicit(2);
 					// So - We have two arguments from this function, then below that is this function, for the current iterator call.
 					// Then, below that is the same thing again, due to the initial iterator call (so it has the initial args as pushed by _Args).
