@@ -226,7 +226,9 @@ namespace Luau.API.Access {
 #endif
 
 		/// <summary>
-		/// A helper class which implements the built-in attributes (like <see cref="ExposeToLuauAttribute"/>) for one or more assemblies.
+		/// An implementation of <see cref="MemberAccessMarshal"/> which uses <see cref="ExposeToLuauAttribute"/> to automatically determine access.
+		/// This is the suggested implementation as it is the most convenient and most generally appliable. Typically, you should only ever use a custom
+		/// implementation of <see cref="MemberAccessMarshal"/> if you need extraordinary handling of certain classes.
 		/// </summary>
 		public sealed class ByAttribute : MemberAccessMarshal {
 
@@ -449,7 +451,7 @@ namespace Luau.API.Access {
 								collection[name] = (property, mbrExpose.AllowPropertyGetter, canSet, rejectionReason);
 								return null;
 							}
-							collection[name] = (mbr, true, true, RejectionReason.None);
+							collection[name] = (mbr, mbrExpose.AllowPropertyGetter, true, RejectionReason.None);
 							rejectionReason = RejectionReason.None;
 							return mbr;
 						} else if (mbr is FieldInfo) {
