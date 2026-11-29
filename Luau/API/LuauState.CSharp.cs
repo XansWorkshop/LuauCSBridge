@@ -1901,6 +1901,9 @@ namespace Luau.API {
 					}
 					InvokeLog(Current, LogKind.Error, message, debugInfo);
 				} catch { }
+
+				// And perhaps the most vital thing here:
+				// Raise an error in the current state! This will allow C# exceptions to terminate it.
 				NativeBindings.luaL_errorL(Current._state, message);
 			}
 		}

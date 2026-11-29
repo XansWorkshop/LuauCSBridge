@@ -66,7 +66,9 @@ namespace Luau.Implementation.Wrapper {
 				CompileAdapter(builder.GetILGenerator(), method, parameters);
 			}
 			try {
-				return CACHE[method.MetadataToken] = dyn.CreateDelegate<LuauCFunction>();
+				LuauCFunction result = CACHE[method.MetadataToken] = dyn.CreateDelegate<LuauCFunction>();
+				DynamicMethodCleaner.DestroyILGenerator(dyn);
+				return result;
 			} catch {
 #if GENERATE_DEBUGGING_ASSEMBLY
 				_ = DYNAMIC_TYPE.CreateType();

@@ -50,6 +50,12 @@ namespace Luau.API {
 	/// <para/>
 	/// It is strongly recommended to use <see cref="LuauScript"/> when loading programs, rather than directly instantiating a state and using
 	/// <see cref="CompileAndLoad(string, string, CompilerOptions?)"/>.
+	/// <para/>
+	/// <strong>Note for exception handling:</strong> When a Luau exception occurs, it will be intercepted by this system for error logging
+	/// (see <see cref="OnLogAny"/>/<see cref="OnLogError"/>) before being thrown as an <see cref="SEHException"/>. On the flip side, if a C# exception
+	/// is thrown while Luau is executing an adapted C# method, it is fatal to the Luau state (as in, it calls <c>luaL_errorL</c> to trigger a fault and 
+	/// stop the state's execution). This way, it is possible to safely use C# exceptions during execution of Luau code, and they will behave just as if 
+	/// you called <see cref="Error(string)"/>.
 	/// </summary>
 	public unsafe sealed partial class LuauState : IDisposable, IEquatable<LuauState> {
 
@@ -3740,15 +3746,16 @@ namespace Luau.API {
 		#region Core
 
 		/// <summary>
-		/// Enters the state lock, preventing other threads from running any operations.
-		/// Use this when doing a lot of stuff in a row.
+		/// Locks this <see cref="LuauState"/> to prevent multithreaded access. Typically intended to be used
+		/// immediately before a <see langword="try"/>/<see langword="finally"/> block.
 		/// </summary>
 		public void EnterLock() {
 			_stateLock.Enter();
 		}
 
 		/// <summary>
-		/// Exits the state lock, allowing other threads to run operations.
+		/// Exits the state lock, allowing other threads to run operations. Typically intended to be used
+		/// inside of a <see langword="finally"/> block.
 		/// </summary>
 		public void ExitLock() {
 			_stateLock.Exit();
