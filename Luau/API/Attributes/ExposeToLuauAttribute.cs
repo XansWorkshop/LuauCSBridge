@@ -9,7 +9,7 @@ using System.Collections;
 using Luau.API;
 using Luau.API.Access;
 
-namespace Luau.Implementation.Attributes {
+namespace Luau.API.Attributes {
 
 	/// <summary>
 	/// <admonition type="danger">

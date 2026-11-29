@@ -7,9 +7,9 @@ using System.Text;
 using System.Xml.Linq;
 
 using Luau.API.Access;
+using Luau.API.Attributes;
 using Luau.API.Compiler;
 using Luau.API.Types;
-using Luau.Implementation.Attributes;
 using Luau.Native;
 
 namespace Luau.API {

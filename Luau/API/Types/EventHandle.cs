@@ -7,7 +7,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 
 using Luau.API.Access;
-using Luau.Implementation.Attributes;
+using Luau.API.Attributes;
 using Luau.Native;
 
 namespace Luau.API.Types {

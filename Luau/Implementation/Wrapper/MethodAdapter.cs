@@ -13,7 +13,6 @@ using Luau.API;
 using Luau.API.Access;
 using Luau.API.Attributes;
 using Luau.API.Delegates;
-using Luau.Implementation.Attributes;
 using Luau.Implementation.Wrapper.IL;
 using Luau.Native;
 

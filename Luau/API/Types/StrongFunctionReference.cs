@@ -9,7 +9,6 @@ using System.Text;
 
 using Luau.API.Access;
 using Luau.API.Delegates;
-using Luau.Implementation.Attributes;
 using Luau.Implementation.Wrapper;
 using Luau.Implementation.Wrapper.IL;
 

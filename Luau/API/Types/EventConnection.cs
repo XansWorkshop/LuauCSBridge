@@ -7,8 +7,8 @@ using System.Text;
 using System.Threading;
 
 using Luau.API.Access;
+using Luau.API.Attributes;
 using Luau.API.Delegates;
-using Luau.Implementation.Attributes;
 using Luau.Implementation.Wrapper;
 using Luau.Implementation.Wrapper.TypeManagement;
 

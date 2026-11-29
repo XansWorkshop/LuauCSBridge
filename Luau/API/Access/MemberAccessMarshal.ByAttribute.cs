@@ -4,7 +4,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 
-using Luau.Implementation.Attributes;
+using Luau.API.Attributes;
 
 namespace Luau.API.Access {
 

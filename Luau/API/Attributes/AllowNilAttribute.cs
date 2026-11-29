@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Text;
 
-namespace Luau.Implementation.Attributes {
+namespace Luau.API.Attributes {
 
 	/// <summary>
 	/// This indicates to the Luau translation layer that <c>nil</c> is a valid option for this parameter. This is identical to giving the parameter

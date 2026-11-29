@@ -4,8 +4,8 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
 
+using Luau.API.Attributes;
 using Luau.API.Delegates;
-using Luau.Implementation.Attributes;
 
 namespace Luau.API.Types {
 
