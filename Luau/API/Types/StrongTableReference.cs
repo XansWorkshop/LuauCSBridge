@@ -6,6 +6,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics.X86;
 using System.Text;
 using System.Xml;
@@ -85,9 +86,13 @@ namespace Luau.API.Types {
 
 		/// <summary>
 		/// Access this table as you might in Luau. This will use <c>__index</c> and <c>__newindex</c> where applicable.
+		/// <para/>
+		/// It is valid to set <see langword="null"/> - this will remove the value from the table.
 		/// </summary>
-		/// <param name="key"></param>
+		/// <param name="key">The object to index the table with. Can be any Luau-compatible object, but <see cref="string"/> and <see cref="int"/> are the best options.</param>
 		/// <returns></returns>
+		/// <exception cref="InvalidOperationException">The table is read-only.</exception>
+		/// <exception cref="SEHException">An error occurs within the Luau VM.</exception>
 		public object? this[object key] {
 			get {
 				ObjectDisposedException.ThrowIf(_state == null, this);
@@ -118,6 +123,11 @@ namespace Luau.API.Types {
 					if (!_state.CheckStack(3)) throw _state.EError("Stack overflow!");
 
 					_state.GetRef(_ref);
+					if (_state.GetTableReadOnly(-1)) {
+						_state.Pop();
+						throw new InvalidOperationException("This table is read-only.");
+					}
+
 					if (key is string stringKey) {
 						_state.Push(value);
 						_state.SetField(-2, stringKey);
@@ -137,7 +147,8 @@ namespace Luau.API.Types {
 		/// <summary>
 		/// Similar to <see cref="this[object]"/> but this bypasses the <c>__index</c> metamethod.
 		/// </summary>
-		/// <param name="key"></param>
+		/// <param name="key">The object to index the table with. Can be any Luau-compatible object, but <see cref="string"/> and <see cref="int"/> are the best options.</param>
+		/// <exception cref="SEHException">An error occurs within the Luau VM.</exception>
 		public object? RawGet(object key) {
 			ObjectDisposedException.ThrowIf(_state == null, this);
 			_state.EnterLock();
@@ -167,8 +178,10 @@ namespace Luau.API.Types {
 		/// <summary>
 		/// Similar to <see cref="this[object]"/> but this bypasses the <c>__newindex</c> metamethod.
 		/// </summary>
-		/// <param name="key"></param>
-		/// <param name="value"></param>
+		/// <param name="key">The object to index the table with. Can be any Luau-compatible object, but <see cref="string"/> and <see cref="int"/> are the best options.</param>
+		/// <param name="value">The value to assign, or <see langword="null"/> to erase the value.</param>
+		/// <exception cref="InvalidOperationException">The table is read-only.</exception>
+		/// <exception cref="SEHException">An error occurs within the Luau VM.</exception>
 		public void RawSet(object key, object? value) {
 			ObjectDisposedException.ThrowIf(_state == null, this);
 			_state.EnterLock();
@@ -177,6 +190,11 @@ namespace Luau.API.Types {
 				if (!_state.CheckStack(3)) throw _state.EError("Stack overflow!");
 
 				_state.GetRef(_ref);
+				if (_state.GetTableReadOnly(-1)) {
+					_state.Pop();
+					throw new InvalidOperationException("This table is read-only.");
+				}
+
 				if (key is string stringKey) {
 					_state.Push(value);
 					_state.RawSetField(-2, stringKey);
@@ -200,7 +218,8 @@ namespace Luau.API.Types {
 		/// <summary>
 		/// Similar to <see cref="this[object]"/> but this bypasses the <c>__index</c> metamethod.
 		/// </summary>
-		/// <param name="key"></param>
+		/// <param name="key">The object to index the table with. Can be any Luau-compatible object, but <see cref="string"/> and <see cref="int"/> are the best options.</param>
+		/// <exception cref="SEHException">An error occurs within the Luau VM.</exception>
 		public T? RawGet<T>(object key) {
 			ObjectDisposedException.ThrowIf(_state == null, this);
 			_state.EnterLock();
@@ -230,8 +249,10 @@ namespace Luau.API.Types {
 		/// <summary>
 		/// Similar to <see cref="this[object]"/> but this bypasses the <c>__newindex</c> metamethod.
 		/// </summary>
-		/// <param name="key"></param>
-		/// <param name="value"></param>
+		/// <param name="key">The object to index the table with. Can be any Luau-compatible object, but <see cref="string"/> and <see cref="int"/> are the best options.</param>
+		/// <param name="value">The value to assign, or <see langword="null"/> to erase the value.</param>
+		/// <exception cref="InvalidOperationException">The table is read-only.</exception>
+		/// <exception cref="SEHException">An error occurs within the Luau VM.</exception>
 		public void RawSet<T>(object key, T? value) {
 			ObjectDisposedException.ThrowIf(_state == null, this);
 			_state.EnterLock();
@@ -240,6 +261,11 @@ namespace Luau.API.Types {
 				if (!_state.CheckStack(3)) throw _state.EError("Stack overflow!");
 
 				_state.GetRef(_ref);
+				if (_state.GetTableReadOnly(-1)) {
+					_state.Pop();
+					throw new InvalidOperationException("This table is read-only.");
+				}
+
 				if (key is string stringKey) {
 					_state.Push(value);
 					_state.RawSetField(-2, stringKey);
@@ -254,6 +280,110 @@ namespace Luau.API.Types {
 					_state.Push(value);
 					_state.RawSet(-3);
 				}
+			} finally {
+				_state.SetTop(originalTop);
+				_state.ExitLock();
+			}
+		}
+
+		/// <summary>
+		/// Accesses this table using <see cref="LuauState.RawGetField(int, string)"/>.
+		/// <para/>
+		/// This is the best method to use when reading string keys from a table. Bypasses <c>__index</c>.
+		/// </summary>
+		/// <param name="key">The string key of the field.</param>
+		public T? RawGetField<T>(string key) {
+			ObjectDisposedException.ThrowIf(_state == null, this);
+			ArgumentNullException.ThrowIfNull(key);
+
+			_state.EnterLock();
+			int originalTop = _state.GetTop();
+			try {
+				if (!_state.CheckStack(2)) throw _state.EError("Stack overflow!");
+				_state.GetRef(_ref);
+				_state.RawGetField(-1, key);
+				_state.TryToObject(-1, out T? result);
+				return result;
+			} finally {
+				_state.SetTop(originalTop);
+				_state.ExitLock();
+			}
+		}
+
+		/// <summary>
+		/// Accesses this table using <see cref="LuauState.RawSetField(int, string)"/>.
+		/// <para/>
+		/// This is the best method to use when writing string keys to a table. Bypasses <c>__newindex</c>.
+		/// </summary>
+		/// <param name="key">The string key of the field.</param>
+		/// <param name="value">The value to assign, or <see langword="null"/> to erase the value.</param>
+		public void RawSetField<T>(string key, T? value) {
+			ObjectDisposedException.ThrowIf(_state == null, this);
+			ArgumentNullException.ThrowIfNull(key);
+
+			_state.EnterLock();
+			int originalTop = _state.GetTop();
+			try {
+				if (!_state.CheckStack(2)) throw _state.EError("Stack overflow!");
+				_state.GetRef(_ref);
+				if (_state.GetTableReadOnly(-1)) {
+					_state.Pop();
+					throw new InvalidOperationException("This table is read-only.");
+				}
+
+				_state.Push(value);
+				_state.RawSetField(-2, key);
+			} finally {
+				_state.SetTop(originalTop);
+				_state.ExitLock();
+			}
+		}
+
+		/// <summary>
+		/// Accesses this table using <see cref="LuauState.RawGetI(int, int)"/>.
+		/// <para/>
+		/// This is the best method to use when reading integer keys from a table. Bypasses <c>__index</c>.
+		/// </summary>
+		/// <param name="key">The integer key of the field.</param>
+		public T? RawGetI<T>(int key) {
+			ObjectDisposedException.ThrowIf(_state == null, this);
+
+			_state.EnterLock();
+			int originalTop = _state.GetTop();
+			try {
+				if (!_state.CheckStack(2)) throw _state.EError("Stack overflow!");
+				_state.GetRef(_ref);
+				_state.RawGetI(-1, key);
+				_state.TryToObject(-1, out T? result);
+				return result;
+			} finally {
+				_state.SetTop(originalTop);
+				_state.ExitLock();
+			}
+		}
+
+		/// <summary>
+		/// Accesses this table using <see cref="LuauState.RawSetI(int, int)"/>.
+		/// <para/>
+		/// This is the best method to use when writing integer keys to a table. Bypasses <c>__newindex</c>.
+		/// </summary>
+		/// <param name="key">The integer key of the field.</param>
+		/// <param name="value">The value to assign, or <see langword="null"/> to erase the value.</param>
+		public void RawSetI<T>(int key, T? value) {
+			ObjectDisposedException.ThrowIf(_state == null, this);
+
+			_state.EnterLock();
+			int originalTop = _state.GetTop();
+			try {
+				if (!_state.CheckStack(2)) throw _state.EError("Stack overflow!");
+				_state.GetRef(_ref);
+				if (_state.GetTableReadOnly(-1)) {
+					_state.Pop();
+					throw new InvalidOperationException("This table is read-only.");
+				}
+
+				_state.Push(value);
+				_state.RawSetI(-2, key);
 			} finally {
 				_state.SetTop(originalTop);
 				_state.ExitLock();
