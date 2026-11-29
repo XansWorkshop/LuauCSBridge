@@ -1353,7 +1353,7 @@ namespace Luau.API {
 				} catch {
 					// Revert the stack if it breaks. Also clean up the stack since we may have allocated a lot.
 					SetTop(top);
-					IssueGCCommand(LuauGCOperation.Collect);
+					IssueGCCommand(LuauGCCommand.Collect);
 				}
 			}
 		}
@@ -1403,7 +1403,7 @@ namespace Luau.API {
 				} catch {
 					// Revert the stack if it breaks. Also clean up the stack since we may have allocated a lot.
 					SetTop(top);
-					IssueGCCommand(LuauGCOperation.Collect);
+					IssueGCCommand(LuauGCCommand.Collect);
 				}
 			}
 		}

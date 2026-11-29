@@ -2,12 +2,14 @@ using System;
 using System.Collections.Generic;
 using System.Text;
 
+using Luau.Implementation.Metatable;
+
 namespace Luau.API.Access {
 
 	/// <summary>
-	/// Supported operator types.
+	/// Supported operator types in use by the <see cref="OperatorExposer"/>.
 	/// </summary>
-	public enum Operator {
+	internal enum Operator {
 
 		/// <summary>
 		/// Represents the <c>&#61;&#61;</c> operator, or <c>__eq</c> in Luau.

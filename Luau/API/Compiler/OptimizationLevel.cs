@@ -15,7 +15,7 @@ namespace Luau.API.Compiler {
 		None,
 
 		/// <summary>
-		/// Perform full optimization, but skip optimizations (like inlining) that would make debugging unfeasible.
+		/// Perform full optimization, but skip optimizations that are destructive to the code flow and which would make debugging difficult.
 		/// </summary>
 		Standard,
 

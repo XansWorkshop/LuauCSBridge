@@ -7,56 +7,38 @@ using Luau.API;
 namespace Luau.Native {
 
 	/// <summary>
-	/// Garbage Collector operations in Luau
+	/// Represents the commands that can be sent to Luau's garbage collector (GC). Used by <see cref="LuauState.IssueGCCommand(LuauGCCommand, int)"/>
 	/// </summary>
-	public enum LuauGCOperation {
+	public enum LuauGCCommand {
 		/// <summary>
 		/// Stops the garbage collector. Has no return value (it should be discarded), and no <c>parameter</c> (pass 0).
 		/// </summary>
-		/// <remarks>
-		/// This is used in <see cref="LuauState.IssueGCCommand(LuauGCOperation, int)"/>
-		/// </remarks>
 		Stop,
 
 		/// <summary>
 		/// Restarts the garbage collector. Has no return value (it should be discarded), and no <c>parameter</c> (pass 0).
 		/// </summary>
-		/// <remarks>
-		/// This is used in <see cref="LuauState.IssueGCCommand(LuauGCOperation, int)"/>
-		/// </remarks>
 		Restart,
 
 		/// <summary>
 		/// Performs a full garbage-collection cycle. Has no return value (it should be discarded), and no <c>parameter</c> (pass 0).
 		/// </summary>
-		/// <remarks>
-		/// This is used in <see cref="LuauState.IssueGCCommand(LuauGCOperation, int)"/>
-		/// </remarks>
 		Collect,
 
 		/// <summary>
 		/// Returns the current amount of memory (in kiB) in use by Luau. Has no <c>parameter</c> (pass 0).
 		/// </summary>
-		/// <remarks>
-		/// This is used in <see cref="LuauState.IssueGCCommand(LuauGCOperation, int)"/>
-		/// </remarks>
 		Count,
 
 		/// <summary>
 		/// Returns the remainder of dividing the current amount of bytes of memory in use by Lua by 1024. Has no <c>parameter</c> (pass 0).
 		/// Used in tandem with <see cref="Count"/> to get a more precise reading.
 		/// </summary>
-		/// <remarks>
-		/// This is used in <see cref="LuauState.IssueGCCommand(LuauGCOperation, int)"/>
-		/// </remarks>
 		Countb,
 
 		/// <summary>
 		/// Returns <c>1</c> if the garbage collector is active. Has no <c>parameter</c> (pass 0).
 		/// </summary>
-		/// <remarks>
-		/// This is used in <see cref="LuauState.IssueGCCommand(LuauGCOperation, int)"/>
-		/// </remarks>
 		IsRunning,
 
 		/// <summary>
@@ -66,9 +48,6 @@ namespace Luau.Native {
 		/// For crude analogy, consider this to be a kind of "nudge" to the GC, to encourage it to check up on everything and see if it might be a good idea to do something 
 		/// about the current memory landscape.
 		/// </summary>
-		/// <remarks>
-		/// This is used in <see cref="LuauState.IssueGCCommand(LuauGCOperation, int)"/>
-		/// </remarks>
 		Step,
 
 		/// <summary>
@@ -90,22 +69,17 @@ namespace Luau.Native {
 		/// </summary>
 		/// <remarks>
 		/// Returns the old step multiplier. The <c>parameter</c> is the percentage as an integer (i.e. 100% is <c>100</c>)
-		/// This is used in <see cref="LuauState.IssueGCCommand(LuauGCOperation, int)"/>
 		/// </remarks>
 		SetGoal,
 
 		/// <inheritdoc cref="SetGoal"/>
 		/// <remarks>
-		/// This is used in <see cref="LuauState.IssueGCCommand(LuauGCOperation, int)"/>
-		/// <para/>
 		/// Returns the old step size multiplier. The <c>parameter</c> is the percentage as an integer (i.e. 100% is <c>100</c>)
 		/// </remarks>
 		SetStepMultiplier,
 
 		/// <inheritdoc cref="SetGoal"/>
 		/// <remarks>
-		/// This is used in <see cref="LuauState.IssueGCCommand(LuauGCOperation, int)"/>
-		/// <para/>
 		/// Returns the old step size in kiB. <c>parameter</c> is also measured in kiB (#bytes / 2^10).
 		/// </remarks>
 		SetStepSize,
@@ -113,9 +87,6 @@ namespace Luau.Native {
 		/// <summary>
 		/// Return 1 if the GC is in a paused state. Making a GC step (<see cref="Step"/>) in a paused state will resume the GC.
 		/// </summary>
-		/// <remarks>
-		/// This is used in <see cref="LuauState.IssueGCCommand(LuauGCOperation, int)"/>
-		/// </remarks>
 		IsPaused
 	}
 }

@@ -10,7 +10,8 @@ namespace Luau.API.Compiler {
 	using unsafe lua_CompileConstant = void*;
 
 	/// <summary>
-	/// An opaque struct representing a constant in Luau.
+	/// An opaque struct representing a constant in Luau. This is used as part of an <see cref="OptimizedLibrary"/>'s setup
+	/// and can be used to declare what kind of value a constant in a library table is, guiding the compiler.
 	/// </summary>
 	[StructLayout(LayoutKind.Auto, Size = 8, Pack = 8)]
 	public readonly unsafe ref struct BytecodeConstantHandle {

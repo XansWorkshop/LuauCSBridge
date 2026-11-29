@@ -10,7 +10,13 @@ using Luau.API.Delegates;
 namespace Luau.API.Types {
 
 	/// <summary>
-	/// A special type which wraps an event that can be fired purely within Luau.
+	/// This type is primarily meant for Luau scripts to use, and is not nearly as useful in C# in most cases. It provides a default
+	/// implementation for an event that can be instantiated and fired by a Luau script.
+	/// <para/>
+	/// It is based on Roblox's <see href="https://create.roblox.com/docs/en-us/reference/engine/classes/BindableEvent">BindableEvent</see>
+	/// class, which has a nearly identical API. Unlike Roblox's variation, this allows improved access control via an alternate constructor
+	/// that can be used to disable the <see cref="Fire"/> method and instead return a <c>function</c> that fires the event. It also does
+	/// not have the same limitations.
 	/// </summary>
 	[ExposeToLuau]
 	public sealed class CustomEvent {

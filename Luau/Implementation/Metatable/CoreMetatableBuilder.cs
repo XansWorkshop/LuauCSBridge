@@ -227,6 +227,13 @@ namespace Luau.Implementation.Metatable {
 			using LuauState state = new LuauState(L);
 			state.EnterLock();
 			try {
+				Type? type = state.TypeOfUserdata(1);
+				if (type == null) return state.Error($"Unexpected value for parameter 'self' (object expected, got {state.RichTypeNameOf(1)})");
+
+				if (!LuauState.MemberAccessMarshals.Any(marshal => marshal.IsTypeAllowed(type))) {
+					return state.Error($"Type '{type}' is restricted. New instances cannot be created, and no properties nor functions are accessible.");
+				}
+
 				Operator @operator = (Operator)state.ToIntegerExplicit(LuauState.UpvalueIndex(1));
 				Func<LuauState, int> function = OperatorExposer.GetOperatorFrom(state, @operator);
 				return function(state);
@@ -240,6 +247,13 @@ namespace Luau.Implementation.Metatable {
 			using LuauState state = new LuauState(L);
 			state.EnterLock();
 			try {
+				Type? type = state.TypeOfUserdata(1);
+				if (type == null) return state.Error($"Unexpected value for parameter 'self' (object expected, got {state.RichTypeNameOf(1)})");
+
+				if (!LuauState.MemberAccessMarshals.Any(marshal => marshal.IsTypeAllowed(type))) {
+					return state.Error($"Type '{type}' is restricted. New instances cannot be created, and no properties nor functions are accessible.");
+				}
+
 				object? concat = default;
 				state.ToObjectOrLuauError("this", 1, ref concat);
 				state.TryToObject(2, out object? whatever);
@@ -259,6 +273,13 @@ namespace Luau.Implementation.Metatable {
 			using LuauState state = new LuauState(L);
 			state.EnterLock();
 			try {
+				Type? type = state.TypeOfUserdata(1);
+				if (type == null) return state.Error($"Unexpected value for parameter 'self' (object expected, got {state.RichTypeNameOf(1)})");
+
+				if (!LuauState.MemberAccessMarshals.Any(marshal => marshal.IsTypeAllowed(type))) {
+					return state.Error($"Type '{type}' is restricted. New instances cannot be created, and no properties nor functions are accessible.");
+				}
+
 				object? pow = default;
 				state.ToObjectOrLuauError("this", 1, ref pow);
 				state.TryToObject(2, out object? whatever);

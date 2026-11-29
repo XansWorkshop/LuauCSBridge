@@ -8,7 +8,7 @@ using Luau.Native;
 
 namespace Luau.API.Types {
 	/// <summary>
-	/// A highly advanced  enumerator-like type which iterates over a table using its <c>__iter</c> metamethod, or <c>next</c> if no metamethod
+	/// A highly advanced  enumerator-like type which iterates over a table using its <c>__iter</c> metamethod, or <c>next()</c> if no metamethod
 	/// is available. The result of this enumerator is a span over the objects that were returned by the iterator function, typically
 	/// two values, but Lua has no defined amount and so any number of values other than zero are allowed. The first value is never
 	/// <c>nil</c> (because that terminates the iterator instead of being returned).

@@ -9,13 +9,9 @@ using Luau.API.Types;
 namespace Luau.API {
 
 	/// <summary>
-	/// Common functions and globals to add to Luau.
+	/// A helper class used to convert tables to strings.
 	/// </summary>
 	public static partial class TableDumper {
-
-		//public static int Require(PLuaState L) {
-		//	using LuauState state = new LuauState(L);
-		//}
 
 		/// <summary>
 		/// Observes and prints the contents of the table at the specified <paramref name="index"/> on the Luau stack. 

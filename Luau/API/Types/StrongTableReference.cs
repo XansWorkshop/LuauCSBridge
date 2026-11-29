@@ -16,20 +16,17 @@ using Luau.Native;
 namespace Luau.API.Types {
 
 	/// <summary>
-	/// Represents a Luau table. Note that unlike other Luau objects, there is no data type in C# that can represent a table as
-	/// declared by the Luau VM (while <see cref="Dictionary{TKey, TValue}"/> does get close, it falls apart when you introduce metamethods
-	/// into the mix). For this reason, this is instead a handle, which keeps a reference to the <see cref="LuauState"/> that
-	/// declared the table, as well as a reference to the table itself.
+	/// Represents a Luau table. This table can be enumerated over or iterated over to access its values from C#, as well as modified
+	/// from C#.
 	/// <para/>
 	/// Disposing of this instance will free the reference to the table and to the <see cref="LuauState"/>. If this was the last thing
 	/// keeping the <see cref="LuauState"/> alive, it may allow the state to be closed.
 	/// <para/>
-	/// <strong>Note:</strong> Equality with <see cref="StrongTableReference"/> follows the same rules as it does in Luau, which follows the semantics
-	/// of <see cref="LuauState.Equal(int, int)"/> (most notably, the presence of <c>__eq</c> when the tables share a metatable will take precedence,
-	/// even if the tables are raw-equal). If a table has been disposed, it is equal to nothing, not even itself, similarly to <see cref="float.NaN"/> 
-	/// (with the notable exception of equality with <see langword="null"/> by reference still being correct).
+	/// This provides some operator overloads. These overloads make use of metamethods when applicable, for instance 
+	/// <see cref="Equals(StrongTableReference?)"/> will call the <c>__eq</c> metamethod in the same circumstances that Luau would use it.
+	/// The <c>__lt</c> and <c>__le</c> metamethods are also supported. Arithmetic overloads are not supported, however.
 	/// </summary>
-	public sealed class StrongTableReference : IDisposable, IEquatable<StrongTableReference>, IEnumerable<ReadOnlySpan<object?>> {
+	public sealed class StrongTableReference : IDisposable, IEquatable<StrongTableReference>, IComparable<StrongTableReference>, IEnumerable<ReadOnlySpan<object?>> {
 
 		private int _ref;
 
@@ -327,104 +324,6 @@ namespace Luau.API.Types {
 			}
 		}
 
-#if false
-
-		/// <summary>
-		/// Attempts to parse this table as a typed array. Returns <see langword="true"/> if successful.
-		/// </summary>
-		/// <param name="result">The resulting array, or <see langword="null"/> if conversion failed.</param>
-		/// <param name="technique">Determines the manner in which the table is enumerated to extract its values.</param>
-		/// <param name="flags">Determines how values read from the table are interpreted.</param>
-		/// <typeparam name="T"></typeparam>
-		public bool TryToArray<T>([NotNullWhen(true)] out T?[]? result, IterationTechnique technique = IterationTechnique.ForInt, IterationFlags flags = IterationFlags.AllowMismatchedReturnValueCount) {
-			ObjectDisposedException.ThrowIf(!IsValid, this);
-			if (!Enum.IsDefined(technique)) throw new InvalidEnumArgumentException(nameof(technique), (int)technique, typeof(IterationTechnique));
-
-			_state.EnterLock();
-			try {
-				bool interpretMismatchesAsDefault = flags.HasFlag(IterationFlags.MismatchedTypesReadAsDefault);
-				if (technique == IterationTechnique.ForInt) {
-					bool rawlen = flags.HasFlag(IterationFlags.Rawlen);
-					bool rawget = flags.HasFlag(IterationFlags.Rawget);
-
-					_state.GetRef(_ref);
-					int length = rawlen ? _state.ObjLen(-1) : _state.ObjLenOverridable(-1);
-					if (length == 0) {
-						result = [];
-						return true;
-					}
-
-					result = new T[length];
-					for (int i = 0; i < result.Length; i++) {
-						if (rawget) {
-							_state.RawGetI(-1, i + 1);
-						} else {
-							_state.PushInteger(i + 1);
-							_state.GetTable(-2);
-						}
-						if (!_state.TryToObject(-1, out T? toStore).HasValue) {
-							if (!interpretMismatchesAsDefault) {
-								result = default;
-								return false;
-							}
-						}
-						result[i] = toStore;
-					}
-					return true;
-				} else {
-					bool rawAccess = technique == IterationTechnique.Next;
-					using LuauIterator iterator = new LuauIterator(this, rawAccess);
-					List<T?> resultEarly = [];
-					bool isTupleType = ValueTupleAccessor.IsValueTupleType(typeof(T));
-					bool allowMismatchSize = flags.HasFlag(IterationFlags.AllowMismatchedReturnValueCount);
-					int tupleSize = ValueTupleAccessor.GetValueTupleSize(typeof(T));
-					while (iterator.MoveNext()) {
-						int valueCount = iterator.PushCurrent();
-
-#error *pretty sure* this is wrong because next() returns the ordinal in the first slot, and the value in the second slot. And __iter is the wild west.
-						if (isTupleType) {
-							if (tupleSize != valueCount && !allowMismatchSize) {
-								_state.Pop(valueCount);
-								result = null;
-								return false;
-							}
-
-							bool couldReadAllValuesStrictly = _state.TryToManyObjects(-valueCount, out T tuple, !interpretMismatchesAsDefault);
-							_state.Pop(valueCount);
-							if (!couldReadAllValuesStrictly) {
-								// This condition will never be met if interpretMismatchesAsDefault = true
-								result = null;
-								return false;
-							}
-							resultEarly.Add(tuple);
-						} else {
-							if (valueCount != 1 && !allowMismatchSize) {
-								_state.Pop(valueCount);
-								result = null;
-								return false;
-							}
-
-							bool typeMatches = _state.TryToObject(-valueCount, out T? value).HasValue;
-							_state.Pop(valueCount);
-							if (!typeMatches) {
-								if (!interpretMismatchesAsDefault) {
-									result = null;
-									return false;
-								}
-							}
-							resultEarly.Add(value);
-						}
-					}
-					result = resultEarly.ToArray();
-					return true;
-				}
-			} finally {
-				_state.ExitLock();
-			}
-		}
-
-#endif
-
 		/// <summary>
 		/// This is an alternative to <see cref="GetEnumerator(bool)"/>. In this iterator, the result values may be pushed onto the
 		/// Luau stack for interaction after calling <see cref="LuauIterator.MoveNext"/> via the <see cref="LuauIterator.PushCurrent"/> method.
@@ -513,6 +412,40 @@ namespace Luau.API.Types {
 		}
 
 		/// <summary>
+		/// Compares this table to the provided <paramref name="other"/> using <see cref="LuauState.LessThan(int, int)"/> and
+		/// its siblings to determine their ordering. This will invoke the <c>__lt</c> or <c>__le</c> metamethods when applicable
+		/// and available, but may fail otherwise.
+		/// </summary>
+		/// <param name="other"></param>
+		/// <returns></returns>
+		public int CompareTo(StrongTableReference? other) {
+			if (other is null || other._state == null) return 1;
+			if (_state == null) return -1;
+
+			_state.EnterLock();
+			try {
+				_state.CheckStack(2);
+				_state.GetRef(_ref);
+				_state.GetRef(other._ref);
+				if (_state.LessThan(-2, -1)) {
+					_state.Pop(2);
+					return -1;
+				} else if (_state.LessThanOrEqual(-2, -1)) {
+					// ^ Don't use equal. We need the semantics associated with comparison, which means using comparison metamethods.
+					// __eq is never involved when sorting stuff in Luau. That said, since we know it's not less than,
+					// this does mean it is equal:
+					_state.Pop(2);
+					return 0;
+				} else {
+					_state.Pop(2);
+					return 1;
+				}
+			} finally {
+				_state.ExitLock();
+			}
+		}
+
+		/// <summary>
 		/// The same as using <see cref="LuauState.RawEqual(int, int)"/> on this table and the other.
 		/// Raw equality is Luau's equivalent of C# reference equality.
 		/// </summary>
@@ -535,79 +468,82 @@ namespace Luau.API.Types {
 			}
 		}
 
-		/// <nodoc/>
+		/// <summary>
+		/// Compares if the <paramref name="left"/> table is equal to the <paramref name="right"/> table.
+		/// When available and applicable, this will use the <c>__eq</c> metamethod.
+		/// </summary>
+		/// <param name="left"></param>
+		/// <param name="right"></param>
+		/// <returns></returns>
 		public static bool operator ==(StrongTableReference? left, StrongTableReference? right) {
 			if (left is null && right is null) return true;
 			if (left is null || right is null) return false;
 			return left.Equals(right);
 		}
 
-		/// <nodoc/>
+		/// <summary>
+		/// Compares if the <paramref name="left"/> table is not equal to the <paramref name="right"/> table.
+		/// When available and applicable, this will use the <c>__eq</c> metamethod.
+		/// </summary>
+		/// <param name="left"></param>
+		/// <param name="right"></param>
+		/// <returns></returns>
 		public static bool operator !=(StrongTableReference? left, StrongTableReference? right) => !(left == right);
 
 		/// <summary>
-		/// Used to determine how to iterate this table.
+		/// Compares if the <paramref name="left"/> table is less than the <paramref name="right"/> table.
+		/// When available and applicable, this will use the <c>__lt</c> metamethod.
 		/// </summary>
-		public enum IterationTechnique {
-
-			/// <summary>
-			/// Represents a standard for loop with an incrementing number; <c><see langword="for"/> i = 1, #t <see langword="do"/></c>
-			/// </summary>
-			ForInt,
-
-			/// <summary>
-			/// Represents a for loop using the <c>next()</c> function.
-			/// <para/>
-			/// Note that when converting to an array, the keys are ignored entirely and the values are packed in sequence.
-			/// </summary>
-			Next,
-
-			/// <summary>
-			/// Represents a for loop using the <c>__iter</c> metamethod. If the metamethod is not available, this falls back to <see cref="Next"/>.
-			/// <para/>
-			/// Note that when converting to an array, the keys are ignored entirely and the values are packed in sequence.
-			/// </summary>
-			IterMetamethod
-
+		/// <param name="left"></param>
+		/// <param name="right"></param>
+		/// <returns></returns>
+		public static bool operator <(StrongTableReference left, StrongTableReference right) {
+			return left is null ? right is not null : left.CompareTo(right) < 0;
 		}
 
 		/// <summary>
-		/// Flags which modify the rules of conversion.
+		/// Compares if the <paramref name="left"/> table is less than or equal to the <paramref name="right"/> table.
+		/// When available and applicable, this will use the <c>__le</c> metamethod, or the <c>__lt</c> metamethod otherwise.
 		/// </summary>
-		public enum IterationFlags { 
+		/// <param name="left"></param>
+		/// <param name="right"></param>
+		/// <returns></returns>
+		public static bool operator <=(StrongTableReference left, StrongTableReference right) {
+			return left is null || left.CompareTo(right) <= 0;
+		}
 
-			/// <summary>
-			/// No unique flags.
-			/// </summary>
-			None,
+		/// <summary>
+		/// Compares if the <paramref name="left"/> table is greater than the <paramref name="right"/> table.
+		/// When available and applicable, this will use the <c>__lt</c> metamethod.
+		/// </summary>
+		/// <remarks>
+		/// It is not a mistake that this greater than operator says it will use the <c>__le</c>/<c>__lt</c> metamethods.
+		/// Luau and base Lua both implement the greater than (or equal to) comparisons by using the less than comparisons.
+		/// With respect to float-like comparisons (think <see cref="float.NaN"/> equality), this is why it is especially vital
+		/// for tables to implement both <c>__lt</c> <em>and</em> <c>__le</c>.
+		/// </remarks>
+		/// <param name="left"></param>
+		/// <param name="right"></param>
+		/// <returns></returns>
+		public static bool operator >(StrongTableReference left, StrongTableReference right) {
+			return left is not null && left.CompareTo(right) > 0;
+		}
 
-			/// <summary>
-			/// Only works with <see cref="IterationTechnique.ForInt"/>; this changes the loop such that the length of the table
-			/// is acquired via <c><see langword="rawlen"/>(t)</c> rather than <c>#t</c>, bypassing the <c>__len</c> metamethod.
-			/// </summary>
-			Rawlen = 1 << 0,
-
-			/// <summary>
-			/// Only works with <see cref="IterationTechnique.ForInt"/>; this changes the loop such that the value in the table is
-			/// indexed as <c><see langword="rawget"/>(t, i)</c> instead of <c>t[i]</c>, bypassing the <c>__index</c> metamethod.
-			/// </summary>
-			Rawget = 1 << 1,
-
-			/// <summary>
-			/// Only works with <see cref="IterationTechnique.IterMetamethod"/>; if the iterator returns more or less than than the 
-			/// number of values that are available in the return type (i.e. the return type is a single value and the iterator returns
-			/// more than one value, or the return type is a <see cref="ValueTuple"/>-type but the iterator returns the wrong amount of
-			/// values), this will trim out any extra values, or substitute any missing values with <see langword="default"/>. Otherwise,
-			/// it will count as a failure.
-			/// </summary>
-			AllowMismatchedReturnValueCount = 1 << 2,
-
-			/// <summary>
-			/// If the iterator or table indexer returns a type that is not convertable to the desired table type, it will be stored
-			/// as <see langword="default"/>. Otherwise, it will count as a failure.
-			/// </summary>
-			MismatchedTypesReadAsDefault = 1 << 3
-
+		/// <summary>
+		/// Compares if the <paramref name="left"/> table is greater than or equal to the <paramref name="right"/> table.
+		/// When available and applicable, this will use the <c>__le</c> metamethod, or the <c>__lt</c> metamethod otherwise.
+		/// </summary>
+		/// <remarks>
+		/// It is not a mistake that this greater than operator says it will use the <c>__le</c>/<c>__lt</c> metamethods.
+		/// Luau and base Lua both implement the greater than (or equal to) comparisons by using the less than comparisons.
+		/// With respect to float-like comparisons (think <see cref="float.NaN"/> equality), this is why it is especially vital
+		/// for tables to implement both <c>__lt</c> <em>and</em> <c>__le</c>.
+		/// </remarks>
+		/// <param name="left"></param>
+		/// <param name="right"></param>
+		/// <returns></returns>
+		public static bool operator >=(StrongTableReference left, StrongTableReference right) {
+			return left is null ? right is null : left.CompareTo(right) >= 0;
 		}
 
 	}

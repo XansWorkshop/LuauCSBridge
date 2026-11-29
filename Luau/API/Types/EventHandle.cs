@@ -13,7 +13,13 @@ using Luau.Native;
 namespace Luau.API.Types {
 
 	/// <summary>
-	/// This is a wrapper around a C# event that enables the Lua API to subscribe to it and unsubscribe.
+	/// This is a wrapper around a C# event that enables the Lua API to subscribe to it and unsubscribe from it.
+	/// <para/>
+	/// When an <see cref="EventHandle"/> is exposed by <see cref="MemberAccessMarshal.OnMemberGet(Type, string, out RejectionReason)"/>,
+	/// this is the actual instance that gets passed to Luau when a script accesses the event like <c>someInstance.YourEventHere</c>.
+	/// For this reason, you typically do not need to create this unless you are manually returning the event reference from a C function.
+	/// <para/>
+	/// Likewise, you'll rarely need to accept this type as a parameter, unless for some reason you want to accept an event in a function.
 	/// <para/>
 	/// This follows a model similar to Roblox's <c>RBXScriptSignal</c>, wherein a <c>Connect</c> method subscribes
 	/// a Luau function and returns an <see cref="EventConnection"/> which is used to disconnect (unsubscribe) the

@@ -9,8 +9,11 @@ using System.Threading;
 namespace Luau.API {
 
 	/// <summary>
-	/// A block of data used by the C# system to associate managed values with a <see cref="LuauState"/>.
-	/// This occupies its thread data slot.
+	/// A block of data which associates information with a <see cref="LuauState"/>, and provides crucial internal functionality
+	/// used to assist in the tracking of which <see cref="LuauState"/> belongs to what unmanaged memory and <see cref="LuauScript"/>
+	/// (when applicable).
+	/// <para/>
+	/// This can be used to store custom data to a <see cref="LuauState"/>, since it occupies the <c>lua_State</c>'s user-defined thread data slot.
 	/// </summary>
 	public sealed class LuauCustomThreadData {
 
@@ -19,11 +22,6 @@ namespace Luau.API {
 		/// typically not be tampered with after being set.
 		/// </summary>
 		public string Name { get; set; } = string.Empty;
-
-		/// <summary>
-		/// Stores the string being printed.
-		/// </summary>
-		public StringBuilder PrintBuffer { get; } = new StringBuilder();
 
 		/// <summary>
 		/// The amount of things that hold a reference to a <see cref="LuauState"/>.

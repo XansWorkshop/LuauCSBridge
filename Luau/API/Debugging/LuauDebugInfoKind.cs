@@ -6,7 +6,10 @@ namespace Luau.API.Debugging {
 
 
 	/// <summary>
-	/// Used to select what kinds of debugging information is extracted.
+	/// Used to select which debug information is acquired in <see cref="LuauState.GetDebugInfo(int, LuauDebugInfoKind, LuauDebugInfo?)"/>.
+	/// In general, it is suggested that you gather as little as is necessary.
+	/// <para/>
+	/// All properties in <see cref="LuauDebugInfo"/> are documented to indicate which of these flags is necessary to acquire that property.
 	/// </summary>
 	public enum LuauDebugInfoKind {
 

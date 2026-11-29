@@ -12,12 +12,11 @@ using Luau.Native;
 namespace Luau.API.Access {
 
 	/// <summary>
-	/// The system responsible for determining which members are and are not accessible from Luau, and under what names they
-	/// are accessible under. This is used when a new type is encountered for the first time and its member lookup needs to be
-	/// constructed.
+	/// This type is responsible for managing and controlling access to C# members/types from Luau. All attempts to access the members of a type must
+	/// go through the instance(s) of this class that were passed to the <see cref="LuauCSBridgeLoader"/>.
 	/// <para/>
-	/// It is possible for multiple of these to be chained together. All of them are iterated through, with earlier registrations
-	/// having an earlier opportunity to handle a type.
+	/// Multiple instances of this type can be included in the initializer. They are queried in order, and so long as at least one of them indicates
+	/// that a member is accessible, then that member will be accessible.
 	/// </summary>
 	public abstract partial class MemberAccessMarshal {
 

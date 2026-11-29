@@ -15,9 +15,9 @@ using Luau.Implementation.Wrapper.IL;
 namespace Luau.API.Types {
 
 	/// <summary>
-	/// Represents a Luau function. Note that unlike other Luau objects, there is no data type in C# that can represent a function as
-	/// declared by the Luau VM. For this reason, this is instead a handle, which keeps a reference to the <see cref="LuauState"/> that
-	/// declared the function, as well as a reference to the function itself.
+	/// Represents a Luau function. This function can be kept alive by keeping this instance alive, and where desired, it is possible to
+	/// wrap an arbitrary C# <see langword="delegate"/> around this function so that it can be called from C# (or one of the <see cref="Call()"/>
+	/// or <see cref="CallReturning{TReturn}()"/> methods can be used).
 	/// <para/>
 	/// Disposing of this instance will free the reference to the function and to the <see cref="LuauState"/>. If this was the last thing
 	/// keeping the <see cref="LuauState"/> alive, it may allow the state to be closed. Note that explicit disposal will cause any delegates

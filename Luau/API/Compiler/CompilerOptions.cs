@@ -13,7 +13,7 @@ using Luau.Native;
 namespace Luau.API.Compiler {
 
 	/// <summary>
-	/// Options that change how the Luau compiler works. This is also used to provide it with optimized library references.
+	/// Options that change how the Luau compiler works as well as the information it has available to it.
 	/// <para/>
 	/// <strong>This type allocates unmanaged memory that is not cleaned until program exit.</strong> If possible, try to use
 	/// a shared <see cref="CompilerOptions"/> instance.

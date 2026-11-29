@@ -15,7 +15,7 @@ namespace Luau.API.Compiler {
 		Disabled,
 
 		/// <summary>
-		/// Basic debugging information is retained: Line info, and function names. Sufficient for basic backtraces.
+		/// Basic debugging information is retained: Line info, and function names. Sufficient for basic stack traces.
 		/// </summary>
 		Tracebacks,
 

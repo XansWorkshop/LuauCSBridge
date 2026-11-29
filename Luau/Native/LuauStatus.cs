@@ -6,7 +6,7 @@ using Luau.API;
 
 namespace Luau.Native {
 	/// <summary>
-	/// Represents the status of a lua load or call.
+	/// Represents the result of an attempt to load a Luau program, or to run a Luau program.
 	/// </summary>
 	public enum LuauStatus {
 		/// <summary>

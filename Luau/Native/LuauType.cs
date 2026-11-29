@@ -7,8 +7,9 @@ using Luau.API;
 using Luau.API.Types;
 
 namespace Luau.Native {
+
 	/// <summary>
-	/// Represents the valid data types in Lua.
+	/// Represents the types of values that can be stored in Luau.
 	/// </summary>
 	public enum LuauType {
 

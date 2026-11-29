@@ -15,9 +15,9 @@ using Luau.Implementation.Wrapper.TypeManagement;
 namespace Luau.API.Types {
 
 	/// <summary>
-	/// Represents a connection to a <see cref="EventHandle"/>. This connection allows disconnecting the event. It can be collected
-	/// or destroyed without disconnecting, which will intentionally leak it, removing any possible way to disconnect an event
-	/// handler in the process.
+	/// Represents a subscription to an event provided by <see cref="EventHandle"/>. This type is created in <see cref="EventHandle.Connect"/>
+	/// and provides the <see cref="Disconnect"/> method which is used to unsubscribe the event handler in question. This is an opaque type which
+	/// is intended to control which scripts have the ability to unsubscribe a handler to prevent unwanted interference.
 	/// </summary>
 	[ExposeToLuau]
 	public sealed class EventConnection {

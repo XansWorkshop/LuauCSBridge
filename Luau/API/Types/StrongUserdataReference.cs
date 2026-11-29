@@ -11,12 +11,18 @@ using Luau.Implementation.Wrapper.TypeManagement;
 namespace Luau.API.Types {
 
 	/// <summary>
-	/// Represents a reference to a (light) userdata. In general, this is intended to be used to represent userdata that has an unrecognized
-	/// type tag, however it is possible to use this to hold a reference to C# types represented as userdata as well.
+	/// Represents a reference to a (light) userdata. In general, this is intended to represent userdata that has an unrecognized
+	/// type tag (or, one which does not belong to a C# type), however it is possible to use this to hold a reference to C# types 
+	/// represented as userdata as well, since all this type does is wrap a userdata without care for what it really is.
 	/// <para/>
-	/// Equality is determined using the same rules as Luau, including via the use of <c>__eq</c> metamethods when available.
+	/// Disposing of this instance will free the reference to the table and to the <see cref="LuauState"/>. If this was the last thing
+	/// keeping the <see cref="LuauState"/> alive, it may allow the state to be closed.
+	/// <para/>
+	/// This provides operator overloads. These overloads make use of metamethods when applicable, for instance 
+	/// <see cref="Equals(StrongUserdataReference?)"/> will call the <c>__eq</c> metamethod in the same circumstances that Luau would use it.
+	/// The <c>__lt</c> and <c>__le</c> metamethods are also supported. Arithmetic overloads are not supported, however.
 	/// </summary>
-	public unsafe sealed class StrongUserdataReference : IDisposable, IEquatable<StrongUserdataReference> {
+	public unsafe sealed class StrongUserdataReference : IDisposable, IEquatable<StrongUserdataReference>, IComparable<StrongUserdataReference> {
 
 		/// <summary>
 		/// If <see langword="true"/>, this is light userdata.
@@ -73,7 +79,7 @@ namespace Luau.API.Types {
 					size = (size_t)state.ObjLen(index);
 					address = state.ToUserdata(index);
 					tag = state.GetUserdataTag(index);
-					
+
 					state.IncreaseRefCount();
 					state.PushValue(index);
 					_ref = state.Ref();
@@ -173,7 +179,7 @@ namespace Luau.API.Types {
 				bool equal = _state.Equal(-1, -2);
 				_state.Pop(2);
 				return equal;
-			} finally{
+			} finally {
 				_state.ExitLock();
 			}
 		}
@@ -201,16 +207,6 @@ namespace Luau.API.Types {
 			}
 		}
 
-		/// <nodoc/>
-		public static bool operator ==(StrongUserdataReference? left, StrongUserdataReference? right) {
-			if (left is null && right is null) return true;
-			if (left is null || right is null) return false;
-			return left.Equals(right);
-		}
-
-		/// <nodoc/>
-		public static bool operator !=(StrongUserdataReference? left, StrongUserdataReference? right) => !(left == right);
-
 		/// <inheritdoc/>
 		public void Dispose() {
 			GC.SuppressFinalize(this);
@@ -232,6 +228,116 @@ namespace Luau.API.Types {
 				}
 			}
 		}
+
+		/// <summary>
+		/// Compares this instance to the provided <paramref name="other"/> instance using metamethods when applicable.
+		/// </summary>
+		/// <param name="other"></param>
+		/// <returns></returns>
+		public int CompareTo(StrongUserdataReference? other) {
+			if (other is null || other._state == null) return 1;
+			if (_state == null) return -1;
+
+			_state.EnterLock();
+			try {
+				_state.CheckStack(2);
+				_state.GetRef(_ref);
+				_state.GetRef(other._ref);
+				if (_state.LessThan(-2, -1)) {
+					_state.Pop(2);
+					return -1;
+				} else if (_state.LessThanOrEqual(-2, -1)) {
+					// ^ Don't use equal. We need the semantics associated with comparison, which means using comparison metamethods.
+					// __eq is never involved when sorting stuff in Luau. That said, since we know it's not less than,
+					// this does mean it is equal:
+					_state.Pop(2);
+					return 0;
+				} else {
+					_state.Pop(2);
+					return 1;
+				}
+			} finally {
+				_state.ExitLock();
+			}
+		}
 #pragma warning restore IDE0060
+
+		/// <summary>
+		/// Compares if the <paramref name="left"/> userdata is equal to the <paramref name="right"/> userdata.
+		/// When available and applicable, this will use the <c>__eq</c> metamethod.
+		/// </summary>
+		/// <param name="left"></param>
+		/// <param name="right"></param>
+		/// <returns></returns>
+		public static bool operator ==(StrongUserdataReference? left, StrongUserdataReference? right) {
+			if (left is null && right is null) return true;
+			if (left is null || right is null) return false;
+			return left.Equals(right);
+		}
+
+		/// <summary>
+		/// Compares if the <paramref name="left"/> userdata is not equal to the <paramref name="right"/> userdata.
+		/// When available and applicable, this will use the <c>__eq</c> metamethod.
+		/// </summary>
+		/// <param name="left"></param>
+		/// <param name="right"></param>
+		/// <returns></returns>
+		public static bool operator !=(StrongUserdataReference? left, StrongUserdataReference? right) => !(left == right);
+
+		/// <summary>
+		/// Compares if the <paramref name="left"/> userdata is less than the <paramref name="right"/> userdata.
+		/// When available and applicable, this will use the <c>__lt</c> metamethod.
+		/// </summary>
+		/// <param name="left"></param>
+		/// <param name="right"></param>
+		/// <returns></returns>
+		public static bool operator <(StrongUserdataReference left, StrongUserdataReference right) {
+			return left is null ? right is not null : left.CompareTo(right) < 0;
+		}
+
+		/// <summary>
+		/// Compares if the <paramref name="left"/> userdata is less than or equal to the <paramref name="right"/> userdata.
+		/// When available and applicable, this will use the <c>__le</c> metamethod, or the <c>__lt</c> metamethod otherwise.
+		/// </summary>
+		/// <param name="left"></param>
+		/// <param name="right"></param>
+		/// <returns></returns>
+		public static bool operator <=(StrongUserdataReference left, StrongUserdataReference right) {
+			return left is null || left.CompareTo(right) <= 0;
+		}
+
+		/// <summary>
+		/// Compares if the <paramref name="left"/> userdata is greater than the <paramref name="right"/> userdata.
+		/// When available and applicable, this will use the <c>__lt</c> metamethod.
+		/// </summary>
+		/// <remarks>
+		/// It is not a mistake that this greater than operator says it will use the <c>__le</c>/<c>__lt</c> metamethods.
+		/// Luau and base Lua both implement the greater than (or equal to) comparisons by using the less than comparisons.
+		/// With respect to float-like comparisons (think <see cref="float.NaN"/> equality), this is why it is especially vital
+		/// for userdatas to implement both <c>__lt</c> <em>and</em> <c>__le</c>.
+		/// </remarks>
+		/// <param name="left"></param>
+		/// <param name="right"></param>
+		/// <returns></returns>
+		public static bool operator >(StrongUserdataReference left, StrongUserdataReference right) {
+			return left is not null && left.CompareTo(right) > 0;
+		}
+
+		/// <summary>
+		/// Compares if the <paramref name="left"/> userdata is greater than or equal to the <paramref name="right"/> userdata.
+		/// When available and applicable, this will use the <c>__le</c> metamethod, or the <c>__lt</c> metamethod otherwise.
+		/// </summary>
+		/// <remarks>
+		/// It is not a mistake that this greater than operator says it will use the <c>__le</c>/<c>__lt</c> metamethods.
+		/// Luau and base Lua both implement the greater than (or equal to) comparisons by using the less than comparisons.
+		/// With respect to float-like comparisons (think <see cref="float.NaN"/> equality), this is why it is especially vital
+		/// for userdatas to implement both <c>__lt</c> <em>and</em> <c>__le</c>.
+		/// </remarks>
+		/// <param name="left"></param>
+		/// <param name="right"></param>
+		/// <returns></returns>
+		public static bool operator >=(StrongUserdataReference left, StrongUserdataReference right) {
+			return left is null ? right is null : left.CompareTo(right) >= 0;
+		}
 	}
 }

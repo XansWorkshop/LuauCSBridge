@@ -17,7 +17,7 @@ namespace Luau {
 	/// <summary>
 	/// This class handles the initialization sequence for the Luau/C# Bridge.
 	/// </summary>
-	public static class LuauCSBridge {
+	public static class LuauCSBridgeLoader {
 
 		/// <summary>
 		/// This performs the setup of the C#/Luau bridge, which freezes much of the static properties of <see cref="LuauState"/>.
@@ -28,8 +28,8 @@ namespace Luau {
 		/// </summary>
 		public static void Initialize() {
 			LuauState.InitializeCSharpInterop();
-
 		}
+
 		/// <summary>
 		/// This performs the setup of the C#/Luau bridge, which freezes much of the static properties of <see cref="LuauState"/>.
 		/// This must be called before the <see cref="LuauState"/> can be used.

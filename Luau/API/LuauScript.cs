@@ -15,8 +15,12 @@ using Luau.Native;
 namespace Luau.API {
 
 	/// <summary>
-	/// Represents a proper Luau script. This is wrapper around a <see cref="LuauState"/> which manages its execution and invocation.
-	/// This also implements additional tracking 
+	/// <strong>NOTICE: You <em>must</em> use <see cref="LuauCSBridgeLoader.Initialize()"/> (or a variation thereof) before this class is usable!</strong>
+	/// <para/>
+	/// Most programs should be loaded through this class. This is a wrapper around a <see cref="LuauState"/> which provides a useful representation of
+	/// a running Luau program to both the C# application and to the Luau script itself.
+	/// <para/>
+	/// When a program is loaded from this class, by default, a <c>script</c> variable is made available to the running Luau code.
 	/// </summary>
 	[ExposeToLuau]
 	public class LuauScript : IDisposable {

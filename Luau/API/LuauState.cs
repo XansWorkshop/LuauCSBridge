@@ -43,10 +43,13 @@ namespace Luau.API {
 	using unsafe USERDATA_DTOR = delegate* unmanaged<void*, void*, void>;
 
 	/// <summary>
+	/// <strong>NOTICE: You <em>must</em> use <see cref="LuauCSBridgeLoader.Initialize()"/> (or a variation thereof) before this class is usable!</strong>
+	/// <para/>
 	/// A wrapper around the C++ <c>lua_State</c> object, with several utilities designed to assist in the function of this state with
 	/// managed code, as well as tracking the existence of this state and its held references for disposal.
 	/// <para/>
-	/// For a dedicated instance to represent a .luau file, consider using <see cref="LuauScript"/>
+	/// It is strongly recommended to use <see cref="LuauScript"/> when loading programs, rather than directly instantiating a state and using
+	/// <see cref="CompileAndLoad(string, string, CompilerOptions?)"/>.
 	/// </summary>
 	public unsafe sealed partial class LuauState : IDisposable, IEquatable<LuauState> {
 
@@ -301,6 +304,7 @@ namespace Luau.API {
 		/// </summary>
 		/// <exception cref="InvalidOperationException"></exception>
 		public LuauState() {
+			if (!_quietlyReturnNullCoreState && !_isRegistryPrepared) throw new InvalidOperationException($"The bridge must first be initialized by using Luau.{nameof(LuauCSBridgeLoader)}");
 			if (GlobalStatePrivate == null) {
 				_state = NativeBindings.luaL_newstate();
 			} else {
@@ -327,6 +331,7 @@ namespace Luau.API {
 		/// <exception cref="ArgumentNullException">The state is null.</exception>
 		/// <exception cref="InvalidOperationException">The state is dead (not running or yielding).</exception>
 		public LuauState(void* state) {
+			if (!_quietlyReturnNullCoreState && !_isRegistryPrepared) throw new InvalidOperationException($"The bridge must first be initialized by using Luau.{nameof(LuauCSBridgeLoader)}");
 			ArgumentNullException.ThrowIfNull(state);
 			_state = state;
 
@@ -350,6 +355,7 @@ namespace Luau.API {
 		/// <param name="parent">The parent state that owns this one.</param>
 		/// <param name="thread">The pointer to the thread as created by Luau.</param>
 		private LuauState(LuauState parent, void* thread) {
+			if (!_quietlyReturnNullCoreState && !_isRegistryPrepared) throw new InvalidOperationException($"The bridge must first be initialized by using Luau.{nameof(LuauCSBridgeLoader)}");
 			_state = thread;
 
 			LuauCustomThreadData data = new LuauCustomThreadData {
@@ -444,7 +450,7 @@ namespace Luau.API {
 
 		/// <summary>
 		/// This method is responsible for ensuring the registry values exist for C# type interoperability.
-		/// It must be called by the <see cref="LuauCSBridge"/>.
+		/// It must be called by the <see cref="LuauCSBridgeLoader"/>.
 		/// </summary>
 		internal static void InitializeCSharpInterop() {
 			if (_isRegistryPrepared) throw new InvalidOperationException($"Attempt to call {nameof(InitializeCSharpInterop)} twice.");
@@ -1358,12 +1364,12 @@ namespace Luau.API {
 
 		/// <summary>
 		/// Issue a command to Lua's garbage collector. For documentation on the return value of this method,
-		/// as well as what the <paramref name="parameter"/> does, see <see cref="LuauGCOperation"/>.
+		/// as well as what the <paramref name="parameter"/> does, see <see cref="LuauGCCommand"/>.
 		/// </summary>
 		/// <param name="command">The kind of command to issue.</param>
 		/// <param name="parameter">The parameter to send.</param>
 		/// <returns></returns>
-		public int IssueGCCommand(LuauGCOperation command, int parameter = 0) {
+		public int IssueGCCommand(LuauGCCommand command, int parameter = 0) {
 			lock (_stateLock) {
 				return NativeBindings.lua_gc(_state, (int)command, parameter);
 			}
@@ -3302,6 +3308,7 @@ namespace Luau.API {
 		/// <summary>
 		/// Returns <see langword="true"/> if the stack value at <paramref name="a"/> is less than or equal to the stack value at <paramref name="b"/>.
 		/// This only functions for numeric types, and tables/userdatas which share a metatable that has the <c>__le</c> metamethod defined.
+		/// If undefined, <c>__lt</c> alone will be used.
 		/// </summary>
 		/// <param name="a">The location of the left hand operand on the stack.</param>
 		/// <param name="b">The location of the right hand operand on the stack.</param>
@@ -3319,23 +3326,22 @@ namespace Luau.API {
 		/// <param name="b">The location of the right hand operand on the stack.</param>
 		public bool GreaterThan(int a, int b) {
 			lock (_stateLock) {
-				// VITAL VITAL VITAL: Do NOT IMPLEMENT THIS AS "NOT LESS EQUAL"!!
-				// This will break NaN comparisons among other things. Instead, swap a and b!
-				return NativeBindings.xan_lessequal(_state, b, a) != 0;
+				// Use relational identity: a>b == b<a
+				return NativeBindings.lua_lessthan(_state, b, a) != 0;
 			}
 		}
 
 		/// <summary>
 		/// Returns <see langword="true"/> if the stack value at <paramref name="a"/> is greater than or equal to the stack value at <paramref name="b"/>.
 		/// This only functions for numeric types, and tables/userdatas which share a metatable that has the <c>__lt</c> metamethod defined.
+		/// When <c>__le</c> is available, it will be used instead, as it is considered the better option.
 		/// </summary>
 		/// <param name="a">The location of the left hand operand on the stack.</param>
 		/// <param name="b">The location of the right hand operand on the stack.</param>
 		public bool GreaterThanOrEqual(int a, int b) {
 			lock (_stateLock) {
-				// VITAL VITAL VITAL: Do NOT IMPLEMENT THIS AS "NOT LESS THAN"!!
-				// This will break NaN comparisons among other things. Instead, swap a and b!
-				return NativeBindings.lua_lessthan(_state, b, a) != 0;
+				// Use relational identity: a>=b == b<=a
+				return NativeBindings.xan_lessequal(_state, b, a) != 0;
 			}
 		}
 
@@ -3650,12 +3656,6 @@ namespace Luau.API {
 		[DoesNotReturn]
 		public int Error(string message) {
 			lock (_stateLock) {
-				/*
-				try {
-					LuauDebugInfo debugInfo = GetDebugInfoForLog(1);
-					InvokeLog(this, LogKind.Error, message, debugInfo);
-				} catch { }
-				*/
 				return NativeBindings.luaL_errorL(_state, message);
 			}
 		}
@@ -3667,14 +3667,6 @@ namespace Luau.API {
 				int byteCount = Encoding.UTF8.GetByteCount(message);
 				Span<byte> dest = byteCount < 1024 ? stackalloc byte[byteCount] : new byte[byteCount];
 				Encoding.UTF8.GetBytes(message, dest);
-				/*
-				if (OnLogAny != null || OnLogError != null) {
-					try {
-						LuauDebugInfo debugInfo = GetDebugInfoForLog(1);
-						InvokeLog(this, LogKind.Error, new string(message), debugInfo);
-					} catch { }
-				}
-				*/
 				return NativeBindings.luaL_errorL(_state, dest);
 			}
 		}

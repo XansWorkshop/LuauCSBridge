@@ -7,7 +7,9 @@ using Luau.Native;
 namespace Luau.API {
 
 	/// <summary>
-	/// An <see cref="Exception"/> type which wraps a <see cref="LuauStatus"/>
+	/// An <see cref="Exception"/> type which wraps around a <see cref="LuauStatus"/>, error message, and traceback.
+	/// <para/>
+	/// Most methods that return <see cref="LuauStatus"/> will raise this exception in the event of failure.
 	/// </summary>
 	public class LuauStatusException : Exception {
 
