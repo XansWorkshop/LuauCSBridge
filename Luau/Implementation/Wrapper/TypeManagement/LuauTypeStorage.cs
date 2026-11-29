@@ -16,7 +16,7 @@ namespace Luau.Implementation.Wrapper.TypeManagement {
 	/// <para/>
 	/// All of this information is stored in the <see cref="LuauState.GlobalState"/>.
 	/// </summary>
-	public static class LuauTypeStorage {
+	internal static class LuauTypeStorage {
 
 		/// <summary>
 		/// The name of <see cref="USERDATA_TAG_CSHARP_INSTANCE"/> for <c>typeof()</c>.

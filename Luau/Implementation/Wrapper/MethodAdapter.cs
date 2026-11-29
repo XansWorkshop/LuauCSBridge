@@ -22,7 +22,7 @@ namespace Luau.Implementation.Wrapper {
 	/// <summary>
 	/// This type is responsible for dynamically generating adapters which permit C# methods to be called from Luau.
 	/// </summary>
-	public static class MethodAdapter {
+	internal static class MethodAdapter {
 
 		private static readonly Dictionary<int, LuauCFunction> CACHE = [];
 

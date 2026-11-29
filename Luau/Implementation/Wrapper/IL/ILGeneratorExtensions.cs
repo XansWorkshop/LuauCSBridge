@@ -10,7 +10,7 @@ namespace Luau.Implementation.Wrapper.IL {
 	/// <summary>
 	/// Extensions to <see cref="ILGenerator"/> for convenience
 	/// </summary>
-	public static class ILGeneratorExtensions {
+	internal static class ILGeneratorExtensions {
 
 		private static readonly ConditionalWeakTable<ILGenerator, CustomFields> CUSTOM_FIELDS = [];
 
