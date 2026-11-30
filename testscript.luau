@@ -1,14 +1,12 @@
-local a = tointeger(1000)
-local b = tointeger(773)
-local c = tointeger(2)
-print(a + b, typeof(a + b))
-print(a - b, typeof(a - b))
-print(a / b, typeof(a / b))
-print(a * b, typeof(a * b))
-print(a % b, typeof(a % b))
-print(a // b, typeof(a // b))
-print(a ^ c, typeof(a ^ c))
+const AllMembersTest = ManagedType "Luau.API.Tests.AllMembersTest"
 
-
-print(tointeger(1) == 1)
-print(string.format("%X", bit64.bor(tointeger("0xAAAAAAAA00000000"), tointeger("0x0000000012345678"))))
+local instance = AllMembersTest("a", "b")
+print(instance.Property)
+instance.field = 12345
+instance.IntProperty = 12345
+instance.TestEvent:Connect(function (i, b)
+	print(i, b)
+end)
+instance:FireEvent(1, true)
+instance:MethodWithDefaultParameter()
+instance:MethodWithDefaultParameter(69)
