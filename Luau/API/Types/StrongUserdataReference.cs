@@ -76,6 +76,8 @@ namespace Luau.API.Types {
 				_state = state;
 				index = state.AbsoluteIndex(index);
 				if (state.IsUserdata(index)) {
+					if (!_state.CheckStack(1)) throw _state.EError("Stack overflow! Unable to load the values needed to push the userdata.");
+
 					size = (size_t)state.ObjLen(index);
 					address = state.ToUserdata(index);
 					tag = state.GetUserdataTag(index);
@@ -112,6 +114,8 @@ namespace Luau.API.Types {
 				if (!IsValid) {
 					throw new InvalidOperationException("This function's parent state has been destroyed, or it is a nil reference.");
 				}
+				if (!_state.CheckStack(1)) throw _state.EError("Stack overflow! Unable to allocate the space needed to push the userdata.");
+
 				if (IsLight) {
 					state ??= _state;
 					unsafe {
@@ -156,6 +160,8 @@ namespace Luau.API.Types {
 			ObjectDisposedException.ThrowIf(!IsValid, this);
 			_state.EnterLock();
 			try {
+				if (!_state.CheckStack(1)) throw _state.EError("Stack overflow! Unable to allocate the space needed to push the userdata.");
+
 				_state.GetRef(_ref);
 				string result = _state.ToStringRich(-1, true);
 				_state.Pop();
@@ -173,7 +179,8 @@ namespace Luau.API.Types {
 
 			_state.EnterLock();
 			try {
-				_state.CheckStack(2);
+				if (!_state.CheckStack(2)) throw _state.EError("Stack overflow! Unable to allocate the space needed to compare the userdatas.");
+
 				_state.GetRef(_ref);
 				_state.GetRef(other._ref);
 				bool equal = _state.Equal(-1, -2);
@@ -196,7 +203,8 @@ namespace Luau.API.Types {
 			if (_state == null) return false; // A destroyed function is never equal to anything.
 			_state.EnterLock();
 			try {
-				_state.CheckStack(2);
+				if (!_state.CheckStack(2)) throw _state.EError("Stack overflow! Unable to allocate the space needed to compare the userdatas.");
+
 				_state.GetRef(_ref);
 				_state.GetRef(other._ref);
 				bool equal = _state.RawEqual(-1, -2);
@@ -240,7 +248,8 @@ namespace Luau.API.Types {
 
 			_state.EnterLock();
 			try {
-				_state.CheckStack(2);
+				if (!_state.CheckStack(2)) throw _state.EError("Stack overflow! Unable to allocate the space needed to compare the userdatas.");
+
 				_state.GetRef(_ref);
 				_state.GetRef(other._ref);
 				if (_state.LessThan(-2, -1)) {

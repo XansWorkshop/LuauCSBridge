@@ -303,6 +303,20 @@ namespace Luau.Implementation.Wrapper {
 						int size = ValueTupleAccessor.GetValueTupleSize(returnType);
 						if (size != -1) {
 							// It's a tuple. Zero size is valid!
+							if (size > 0) {
+								il.Emit(OpCodes.Ldloc, stateLocal);
+								il.Emit(OpCodes.Ldc_I4, size);
+								il.Emit(OpCodes.Call, LUAU_STATE_CHECK_STACK);
+								Label stackOK = il.EmitJump(OpCodes.Brtrue);
+
+								il.Emit(OpCodes.Ldloc, stateLocal);
+								il.Emit(OpCodes.Ldstr, "Stack overflow! Unable to allocate space for return values.");
+								il.Emit(OpCodes.Call, LUAU_E_ERROR);
+								il.Emit(OpCodes.Throw);
+
+								il.MarkLabel(stackOK);
+							}
+
 							for (int i = 0; i < size; i++) {
 								il.Emit(OpCodes.Ldloc, stateLocal);
 								Type fieldType = TupleILUtilities.EmitLoadTupleField(il, returnValue, returnType, i);
@@ -318,6 +332,19 @@ namespace Luau.Implementation.Wrapper {
 								Type genericDef = returnType.GetGenericTypeDefinition();
 								isExtractableEnumerable = genericDef == typeof(ImmutableArray<>);
 							}
+
+							il.Emit(OpCodes.Ldloc, stateLocal);
+							il.Emit(OpCodes.Ldc_I4_1);
+							il.Emit(OpCodes.Call, LUAU_STATE_CHECK_STACK);
+							Label stackOK = il.EmitJump(OpCodes.Brtrue);
+
+							il.Emit(OpCodes.Ldloc, stateLocal);
+							il.Emit(OpCodes.Ldstr, "Stack overflow! Unable to allocate space for return values.");
+							il.Emit(OpCodes.Call, LUAU_E_ERROR);
+							il.Emit(OpCodes.Throw);
+
+							il.MarkLabel(stackOK);
+
 							if (returnType.IsArray) {
 								il.Emit(OpCodes.Ldloc, stateLocal);
 								il.Emit(OpCodes.Ldloc, returnValue);
@@ -345,6 +372,18 @@ namespace Luau.Implementation.Wrapper {
 					}
 
 				} else if (methodOrCtor is ConstructorInfo ctor) {
+					il.Emit(OpCodes.Ldloc, stateLocal);
+					il.Emit(OpCodes.Ldc_I4_1);
+					il.Emit(OpCodes.Call, LUAU_STATE_CHECK_STACK);
+					Label stackOK = il.EmitJump(OpCodes.Brtrue);
+
+					il.Emit(OpCodes.Ldloc, stateLocal);
+					il.Emit(OpCodes.Ldstr, "Stack overflow! Unable to allocate space for return values.");
+					il.Emit(OpCodes.Call, LUAU_E_ERROR);
+					il.Emit(OpCodes.Throw);
+
+					il.MarkLabel(stackOK);
+
 					il.Emit(OpCodes.Ldloc, stateLocal);
 					for (int i = 0; i < parameters.Count; i++) {
 						il.Emit(OpCodes.Ldloc, parameterLocals[i]);
@@ -392,6 +431,8 @@ namespace Luau.Implementation.Wrapper {
 		private static readonly MethodInfo LUAU_STATE_PUSH_IENUMERABLE = typeof(LuauState).GetMethod(nameof(LuauState.PushArray), BindingFlags.Public | BindingFlags.Instance, [typeof(IEnumerable), typeof(bool), typeof(bool)])!;
 
 		private static readonly MethodInfo LUAU_STATE_TYPE_OF = typeof(LuauState).GetMethod(nameof(LuauState.TypeOf), BindingFlags.Public | BindingFlags.Instance)!;
+
+		private static readonly MethodInfo LUAU_STATE_CHECK_STACK = typeof(LuauState).GetMethod(nameof(LuauState.CheckStack), BindingFlags.Public | BindingFlags.Instance)!;
 
 		private static readonly MethodInfo LUAU_E_ERROR = typeof(LuauState).GetMethod(nameof(LuauState.EError), BindingFlags.Public | BindingFlags.Instance, [typeof(string)])!;
 		private static readonly MethodInfo NULLABLE_HAS_VALUE = typeof(Nullable<>).GetProperty(nameof(Nullable<>.HasValue), BindingFlags.Public | BindingFlags.Instance)!.GetMethod!;

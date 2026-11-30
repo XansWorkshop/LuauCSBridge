@@ -123,7 +123,9 @@ namespace Luau.API.Types {
 
 			_state.EnterLock();
 			try {
-				state.PushValue(index);
+				if (!_state.CheckStack(3)) throw _state.EError("Stack overflow! Unable to allocate the space on the stack to prep the iterator.");
+
+				_state.PushValue(index);
 				_objectRef = state.Ref();
 
 				_state.NewArray(4);
@@ -183,6 +185,8 @@ namespace Luau.API.Types {
 		public bool MoveNext() {
 			_state.EnterLock();
 			try {
+				if (!_state.CheckStack(6)) throw _state.EError("Stack overflow! Unable to allocate the space on the stack to invoke the iterator.");
+
 				_state.PushTable(_privateValuesStorage);
 				int privateValuesStorage = _state.GetTop();
 
@@ -238,6 +242,8 @@ namespace Luau.API.Types {
 					if (moveNextStatus != LuauStatus.OK) {
 						throw new LuauStatusException(moveNextStatus, errorMessage, debugTrace);
 					}
+					if (!_state.CheckStack(2)) throw _state.EError("Stack overflow! Unable to allocate the space on the stack to return the values from the iterator.");
+
 
 					// Now that it has been called, check the new stack top.
 					// privateValuesStorage was the top of the stack before (the function and its arguments are popped once called).
@@ -272,6 +278,8 @@ namespace Luau.API.Types {
 
 				} else {
 					// Use next()
+					if (!_state.CheckStack(3)) throw _state.EError("Stack overflow! Unable to allocate the space on the stack to call next().");
+
 					_state.GetRef(_objectRef);
 					int table = _state.GetTop();
 

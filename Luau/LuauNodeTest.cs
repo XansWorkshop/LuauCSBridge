@@ -17,7 +17,7 @@ namespace Luau {
 
 		public LuauNodeTest() {
 			LuauState.AllowEnvironmentAccess = false;
-			LuauCSBridge.Initialize(null, []);
+			LuauCSBridgeLoader.Initialize(null, []);
 
 			LuauState.OnLogAny += Log;
 		}

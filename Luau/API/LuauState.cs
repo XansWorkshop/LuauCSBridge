@@ -416,6 +416,7 @@ namespace Luau.API {
 				using LuauState state = new LuauState(L);
 				state.EnterLock();
 				try {
+					if (!state.CheckStack(1)) state.Error("Stack overflow!");
 					state.PushString(state.ToStringRich(1, true) ?? state.ToStringImplicit(1) ?? "<error!>");
 					return 1;
 				} finally {
@@ -436,8 +437,7 @@ namespace Luau.API {
 			state.PushCFunctionPtr(&_DeferredRequire, "deferredRequire", 1);
 			state.SetGlobal("deferredRequire");
 
-			state.PushBoolean(false); // True: Store as global instead of returning
-			state.PushCFunctionPtr(&_ManagedType, "ManagedType", 1);
+			state.PushCFunctionPtr(&_ManagedType, "ManagedType", 0);
 			state.SetGlobal("ManagedType");
 
 			state.PushCFunctionPtr(&_ToInteger, "tointeger", 0);
@@ -1566,6 +1566,9 @@ namespace Luau.API {
 			lock (_stateLock) {
 				destination.EnterLock();
 				try {
+					if (destination.CheckStack(numberOfStackElements)) {
+						throw new LuauStatusException(LuauStatus.ErrorAllocFailed, "Unable to allocate the necessary number of stack slots for the xmove operation.", null);
+					}
 					NativeBindings.lua_xmove(_state, destination._state, numberOfStackElements);
 				} finally {
 					destination.ExitLock();
@@ -1589,6 +1592,9 @@ namespace Luau.API {
 			lock (_stateLock) {
 				destination.EnterLock();
 				try {
+					if (destination.CheckStack(1)) {
+						throw new LuauStatusException(LuauStatus.ErrorAllocFailed, "Unable to allocate the necessary number of stack slots for the xpush operation.", null);
+					}
 					NativeBindings.lua_xpush(_state, destination._state, index);
 				} finally {
 					destination.ExitLock();
@@ -1621,8 +1627,8 @@ namespace Luau.API {
 					} else if (other.IsNoValue(otherIndex)) {
 						throw new ArgumentOutOfRangeException(nameof(otherIndex), $"Cannot copy a value to a location that does not exist (stack index {otherIndex} is beyond the bounds of the other stack).");
 					}
-					if (!CheckStack(2) || !other.CheckStack(2)) {
-						throw new LuauStatusException(LuauStatus.ErrorAllocFailed, "Unable to allocate the necessary number of stack slots for the swap operation.", null);
+					if (!CheckStack(1) || !other.CheckStack(1)) {
+						throw new LuauStatusException(LuauStatus.ErrorAllocFailed, "Unable to allocate the necessary number of stack slots for the xswap operation.", null);
 					}
 					selfIndex = this.AbsoluteIndex(selfIndex);
 					otherIndex = other.AbsoluteIndex(otherIndex);
@@ -3407,19 +3413,23 @@ namespace Luau.API {
 		/// When called within the scope of a certain C function, and provided with the ordinal index of an upvalue (starting from 1),
 		/// this will read that upvalue and push its value to the Luau stack.
 		/// <para/>
+		/// Identical to <c>PushValue(UpvalueIndex(ordinal))</c>
+		/// <para/>
 		/// See docs of <see cref="PushCFunction(LuauCFunction, string, int)"/> for more information.
 		/// </summary>
 		/// <param name="ordinal">The ordinal of the upvalue within the function that is executing.</param>
-		public void GetUpvalue(int ordinal) => PushValue(UpvalueIndex(ordinal));
+		public void PushUpvalue(int ordinal) => PushValue(UpvalueIndex(ordinal));
 
 		/// <summary>
 		/// When called within the scope of a certain C function, and provided with the ordinal index of an upvalue (starting from 1),
 		/// this will pop the value off of the top of the stack, and replace the value of the upvalue with that value.
 		/// <para/>
+		/// Identical to <c>Replace(UpvalueIndex(ordinal))</c>
+		/// <para/>
 		/// See docs of <see cref="PushCFunction(LuauCFunction, string, int)"/> for more information.
 		/// </summary>
 		/// <param name="ordinal">The ordinal of the upvalue within the function that is executing.</param>
-		public void SetUpvalue(int ordinal) => Replace(UpvalueIndex(ordinal));
+		public void ReplaceUpvalue(int ordinal) => Replace(UpvalueIndex(ordinal));
 
 		#endregion
 
@@ -3859,132 +3869,6 @@ namespace Luau.API {
 
 		/// <nodoc/>
 		public static bool operator !=(LuauState? left, LuauState? right) => !(left == right);
-
-		#endregion
-
-		#region Interop
-
-		private class CSharpNamespaceHierarchy {
-
-			public required string name;
-
-			private readonly Dictionary<string, CSharpNamespaceHierarchy> _children = [];
-
-			private readonly Dictionary<string, int> _classRefs = [];
-
-			public IEnumerable<CSharpNamespaceHierarchy> Children => _children.Values;
-
-			public CSharpNamespaceHierarchy GetOrAddChild(string name) {
-				if (!_children.TryGetValue(name, out CSharpNamespaceHierarchy? child)) {
-					child = new CSharpNamespaceHierarchy {
-						name = name
-					};
-					_children[name] = child;
-				}
-				return child;
-			}
-
-			/// <summary>
-			/// Given the state and the index to the class on the stack, this creates a reference to it and stores it
-			/// internally so that it can be added when <see cref="WriteToTable(LuauState, int)"/> is called.
-			/// <para/>
-			/// This will automatically find and create child instances to reflect upon the path in the provided full name.
-			/// </summary>
-			/// <param name="state"></param>
-			/// <param name="index"></param>
-			/// <param name="typeFullName"></param>
-			/// <returns></returns>
-			public int AddClassAtNamespace(LuauState state, int index, string typeFullName) {
-				// Don't replace + with anything. I actually want that to be in its name
-				// So that way someone has to do: local alias = Name.Space["Type+Inner"]
-
-				string[] parts = typeFullName.Split('.');
-				CSharpNamespaceHierarchy current = this;
-				for (int i = 0; i < parts.Length - 1; i++) {
-					current = current.GetOrAddChild(parts[i]);
-				}
-				return current.AddClass(state, index, parts[^1]);
-			}
-
-			/// <summary>
-			/// Given the state and the index to the class on the stack, this creates a reference to it and stores it
-			/// internally so that it can be added when <see cref="WriteToTable(LuauState, int)"/> is called.
-			/// </summary>
-			/// <param name="state"></param>
-			/// <param name="index"></param>
-			/// <param name="name"></param>
-			/// <returns></returns>
-			public int AddClass(LuauState state, int index, string name) {
-				state.EnterLock();
-				try {
-					state.PushValue(index);
-					int @ref = state.Ref();
-					_classRefs.Add(name, @ref);
-					return @ref;
-				} finally {
-					state.ExitLock();
-				}
-			}
-
-			/// <summary>
-			/// Writes this namespace to the table by writing each nested table.
-			/// <para/>
-			/// <strong>THIS IS DESTRUCTIVE.</strong> Once called, this cannot be called again.
-			/// </summary>
-			/// <param name="state"></param>
-			/// <param name="index"></param>
-			public void WriteToTable(LuauState state, int index) {
-				state.EnterLock();
-				try {
-					index = state.AbsoluteIndex(index);
-					state.PushValue(index);
-					int targetTable = state.GetTop();
-					if (!state.IsTable(-1)) {
-						throw new InvalidOperationException($"The provided index must reference a table. Got {state.RichTypeNameOf(-1)}.");
-					}
-
-					// Special case: The global namespace should add its contents directly to the desired table, not create a new "global" table.
-					// Default the read type to Table (to prevent creating a new container) and only change it + read the subtable if it's not global.
-					LuauType read = LuauType.Table;
-					if (name != "global::") {
-						read = state.RawGetField(-1, name);
-					} else {
-						state.Dup();
-					}
-					if (read is LuauType.Nil or LuauType.Table) {
-						int thisNamespace = state.GetTop();
-						bool canFreeze = false;
-						if (read == LuauType.Nil) {
-							state.Pop(); // Get rid of the nil value
-
-							state.NewDictionary(_children.Count + _classRefs.Count);
-							state.Dup();
-							state.RawSetField(targetTable, name);
-							canFreeze = true;
-						}
-						foreach (CSharpNamespaceHierarchy child in _children.Values) {
-							child.WriteToTable(state, thisNamespace);
-						}
-						foreach ((string className, int classref) in _classRefs) {
-							state.GetRef(classref);
-							state.RawSetField(thisNamespace, className);
-							state.Unref(classref);
-						}
-						if (canFreeze) {
-							state.SetTableReadOnly(thisNamespace, true);
-						}
-						_children.Clear();
-						_classRefs.Clear();
-						state.Pop();
-					} else {
-						throw new InvalidOperationException($"Field {name} was {state.TypeNameOf(read)}?");
-					}
-					state.Pop();
-				} finally {
-					state.ExitLock();
-				}
-			}
-		}
 
 		#endregion
 

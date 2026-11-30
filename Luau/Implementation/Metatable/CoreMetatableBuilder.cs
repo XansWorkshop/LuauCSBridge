@@ -34,7 +34,6 @@ namespace Luau.Implementation.Metatable {
 		/// </summary>
 		/// <param name="state"></param>
 		internal static void MakeMasterMetatable(LuauState state) {
-
 			state.NewTable();
 			int metatable = state.GetTop();
 
@@ -191,18 +190,21 @@ namespace Luau.Implementation.Metatable {
 					if (boxedEnum == null) {
 						// Maybe it's a type.
 						if (state.TryToObject(1, out Type? type).HasValue && type != null) {
+							state.Pop(); // Free up space.
 							state.PushString(type.Name);
 							return 1;
 						}
 						break;
 					}
 
+					state.Pop(); // Free up space.
 					state.PushString(Enum.GetName(boxedEnum.GetType(), boxedEnum));
 					return 1;
 				case "Value":
 					state.TryToObject(1, out boxedEnum);
 					if (boxedEnum == null) break;
 
+					state.Pop(); // Free up space.
 					state.PushInteger(unchecked((long)EnumIntConverter.EnumAsUInt64(boxedEnum)));
 					return 1;
 			}
@@ -227,6 +229,7 @@ namespace Luau.Implementation.Metatable {
 			using LuauState state = new LuauState(L);
 			state.EnterLock();
 			try {
+
 				Type? type = state.TypeOfUserdata(1);
 				if (type == null) return state.Error($"Unexpected value for parameter 'self' (object expected, got {state.RichTypeNameOf(1)})");
 
@@ -236,6 +239,8 @@ namespace Luau.Implementation.Metatable {
 
 				Operator @operator = (Operator)state.ToIntegerExplicit(LuauState.UpvalueIndex(1));
 				Func<LuauState, int> function = OperatorExposer.GetOperatorFrom(state, @operator);
+
+				// Frees stack space before pushing result so this always works.
 				return function(state);
 			} finally {
 				state.ExitLock();
@@ -258,6 +263,7 @@ namespace Luau.Implementation.Metatable {
 				state.ToObjectOrLuauError("this", 1, ref concat);
 				state.TryToObject(2, out object? whatever);
 				if (concat is IConcatMetamethod concatImpl) {
+					state.Pop(); // Free stack space
 					state.Push(concatImpl.Concat(whatever));
 					return 1;
 				} else {
@@ -284,6 +290,7 @@ namespace Luau.Implementation.Metatable {
 				state.ToObjectOrLuauError("this", 1, ref pow);
 				state.TryToObject(2, out object? whatever);
 				if (pow is IPowMetamethod powImpl) {
+					state.Pop(); // Free stack space
 					state.Push(powImpl.Pow(whatever));
 					return 1;
 				} else {
@@ -301,6 +308,7 @@ namespace Luau.Implementation.Metatable {
 			try {
 				object? self = null;
 				state.ToObjectOrLuauError("self", 1, ref self);
+				state.Pop(); // Free stack space
 				if (self is Enum enumValue) {
 					state.PushString(LuauState.EnumToStringShared(enumValue));
 				} else {
@@ -334,6 +342,8 @@ namespace Luau.Implementation.Metatable {
 				}
 
 				int tag = state.GetUserdataTag(1);
+				if (!state.CheckStack(3)) return state.Error("Stack overflow! Cannot push all elements of an interator.");
+
 				if (tag == LuauTypeStorage.USERDATA_TAG_CSHARP_TYPE_DECLARATION) {
 					if (type.IsEnum) {
 						return LuauIterator.PushIteratorOverEnumMembers(state, type);
@@ -372,7 +382,7 @@ namespace Luau.Implementation.Metatable {
 			try {
 				if (!state.CheckStack(2)) {
 					// Only need to push the function itself, and possibly a duplicate on the first load.
-					return state.Error("Stack overflow!");
+					return state.Error("Stack overflow! Insufficient space to prepare function call.");
 				}
 				Type? type = state.TypeOfUserdata(1);
 				if (type == null) return state.Error("This __call metamethod can only be used on an instance of a C# type, or a type table.");
@@ -384,7 +394,9 @@ namespace Luau.Implementation.Metatable {
 					if (!state.IsInteger(1)) {
 						return state.Error($"Invalid type for parameter 'value' (expected integer, got {state.RichTypeNameOf(1)}).");
 					}
-					state.Push(Enum.ToObject(type, state.ToIntegerExplicit(1)));
+					long valueRaw = state.ToIntegerExplicit(1);
+					state.Pop(); // Free stack space
+					state.Push(Enum.ToObject(type, valueRaw));
 					return 1;
 				} else {
 					if (!LuauState.MemberAccessMarshals.Any(marshal => marshal.IsTypeAllowed(type))) {
@@ -482,7 +494,7 @@ namespace Luau.Implementation.Metatable {
 				// Now that any methods are out of the way, we can index members.
 				if (type.IsEnum) {
 					// Special case.
-					if (!state.CheckStack(1)) return state.Error("Stack overflow!");
+					if (!state.CheckStack(1)) return state.Error("Stack overflow! Insufficient space to prepare indexer.");
 					if (!Enum.TryParse(type, key, out object? value)) {
 						return state.Error(RejectionReasonHelpers.MakeErrorMessage(RejectionReason.NoSuchMember, type.Name, key, true));
 					}
@@ -490,7 +502,7 @@ namespace Luau.Implementation.Metatable {
 					return 1;
 				}
 
-				if (!state.CheckStack(6)) return state.Error("Stack overflow!");
+				if (!state.CheckStack(6)) return state.Error("Stack overflow! Insufficient space to prepare indexer.");
 				// 6 is the greatest size.
 
 				// TODO:
@@ -799,7 +811,7 @@ namespace Luau.Implementation.Metatable {
 					return state.Error(RejectionReasonHelpers.MakeErrorMessage(RejectionReason.ReadOrWriteOnly, type.Name, key, false));
 				}
 
-				if (!state.CheckStack(6)) return state.Error("Stack overflow!");
+				if (!state.CheckStack(6)) return state.Error("Stack overflow! Insufficient space to prepare newindexer.");
 
 				// [3] is the value.
 
@@ -877,7 +889,7 @@ namespace Luau.Implementation.Metatable {
 
 							object? instance = null;
 							if (!isStatic) state.TryToObject(1, out instance);
-							state.TryToObject(3, out object? value);
+							state.TryToObject(3, field.FieldType, out object? value);
 							field.SetValue(instance, value);
 							return 0;
 
@@ -966,7 +978,7 @@ namespace Luau.Implementation.Metatable {
 								state.RawSetI(-2, 3); // [3] stores if it's static.
 
 								if (field.IsLiteral || field.IsInitOnly) return state.Error(RejectionReasonHelpers.MakeErrorMessage(RejectionReason.ReadOrWriteOnly, type.Name, key, false));
-								state.TryToObject(3, out object? result);
+								state.TryToObject(3, field.FieldType, out object? result);
 								field.SetValue(null, result);
 							} else {
 								return state.Error(MakeStaticAccessError("Field", key, false));
@@ -992,7 +1004,7 @@ namespace Luau.Implementation.Metatable {
 
 								if (field.IsInitOnly) return state.Error(RejectionReasonHelpers.MakeErrorMessage(RejectionReason.ReadOrWriteOnly, type.Name, key, false));
 								state.TryToObject(1, out object? instance);
-								state.TryToObject(3, out object? result);
+								state.TryToObject(3, field.FieldType, out object? result);
 								field.SetValue(instance, result);
 							}
 						}
@@ -1104,6 +1116,7 @@ namespace Luau.Implementation.Metatable {
 
 				state.TryToObject(1, out object? from);
 				state.TryToObject(2, out Type? to);
+				state.Pop(2); // Free up space
 				if (from is null && !to!.IsValueType) {
 					state.PushBoolean(true);
 					state.PushNil();
@@ -1142,6 +1155,7 @@ namespace Luau.Implementation.Metatable {
 
 				state.TryToObject(1, out object? from);
 				state.TryToObject(2, out Type? to);
+				state.Pop(2); // Free up space
 				if (from is null && !to!.IsValueType) {
 					state.PushNil();
 					return 1;
@@ -1164,6 +1178,7 @@ namespace Luau.Implementation.Metatable {
 			try {
 				Type? userdataType = state.TypeOfUserdata(1);
 				if (userdataType == null || state.GetUserdataTag(1) == LuauTypeStorage.USERDATA_TAG_CSHARP_TYPE_DECLARATION) return state.Error($"{nameof(GetType)}() must be called on an instance.");
+				state.Pop(); // Free up space
 				state.Push(userdataType);
 				return 1;
 			} finally {
@@ -1183,7 +1198,7 @@ namespace Luau.Implementation.Metatable {
 				if (userdataType == null) return state.Error($"{nameof(IsA)}() must be called on an instance, or on a type declaration.");
 				if (argumentType == null || state.GetUserdataTag(2) != LuauTypeStorage.USERDATA_TAG_CSHARP_TYPE_DECLARATION) return state.Error($"The argument passed to {nameof(IsA)}() must be a type declaration.");
 
-				if (!state.CheckStack(1)) return state.Error("Stack overflow!");
+				state.Pop(); // Free up space
 				state.PushBoolean(userdataType.IsAssignableTo(argumentType));
 				return 1;
 			} finally {
@@ -1198,7 +1213,8 @@ namespace Luau.Implementation.Metatable {
 			try {
 				Type? userdataType = state.TypeOfUserdata(1);
 				if (userdataType == null) return state.Error($"{nameof(IsEnum)}() must be called on an instance, or on a type declaration.");
-				if (!state.CheckStack(1)) return state.Error("Stack overflow!");
+
+				state.Pop(); // Free up space
 				state.PushBoolean(userdataType.IsEnum);
 				return 1;
 			} finally {
@@ -1213,7 +1229,8 @@ namespace Luau.Implementation.Metatable {
 			try {
 				Type? userdataType = state.TypeOfUserdata(1);
 				if (userdataType == null) return state.Error($"{nameof(IsEnumerable)}() must be called on an instance, or on a type declaration.");
-				if (!state.CheckStack(1)) return state.Error("Stack overflow!");
+
+				state.Pop(); // Free up space
 				state.PushBoolean(userdataType.IsAssignableTo(typeof(IEnumerable)));
 				return 1;
 			} finally {
@@ -1238,6 +1255,8 @@ namespace Luau.Implementation.Metatable {
 			using LuauState state = new LuauState(L);
 			state.EnterLock();
 			try {
+				if (!state.CheckStack(5)) return state.Error("Stack overflow! Unable to prep table closure.");
+
 				Type? userdataType = state.TypeOfUserdata(1);
 				if (userdataType == null || !userdataType.IsAssignableTo(typeof(IEnumerable))) return state.Error($"{nameof(ToTable)}() must be called on an enumerable object type (see IsEnumerable).");
 				state.TryToObject(1, out object? result);
@@ -1249,6 +1268,7 @@ namespace Luau.Implementation.Metatable {
 					}
 					result = intermediary.ToArray();
 				}
+
 				Array resultArray = (Array)result!;
 				state.PushArray(resultArray, true);
 
@@ -1295,6 +1315,7 @@ namespace Luau.Implementation.Metatable {
 					}
 				}
 
+				state.Pop(); // Free up space
 				state.Push(userdataType.MakeGenericType(typeArguments!));
 				return 1;
 			} finally {
@@ -1363,6 +1384,7 @@ namespace Luau.Implementation.Metatable {
 				for (int i = 1; i < valuesAsUInt64.Length; i++) {
 					testValue |= valuesAsUInt64[i];
 				}
+				state.Pop(); // Free up space.
 				state.Push(Enum.ToObject(desiredEnumType, testValue));
 				return 1;
 			} finally {
@@ -1382,6 +1404,7 @@ namespace Luau.Implementation.Metatable {
 					joinedOtherValues |= valuesAsUInt64[i];
 				}
 				testValue &= ~joinedOtherValues;
+				state.Pop(); // Free up space.
 				state.Push(Enum.ToObject(desiredEnumType, testValue));
 				return 1;
 			} finally {
@@ -1401,6 +1424,7 @@ namespace Luau.Implementation.Metatable {
 					joinedOtherValues |= valuesAsUInt64[i];
 				}
 				testValue &= joinedOtherValues;
+				state.Pop(); // Free up space.
 				state.Push(Enum.ToObject(desiredEnumType, testValue));
 				return 1;
 			} finally {
@@ -1419,6 +1443,7 @@ namespace Luau.Implementation.Metatable {
 				for (int i = 1; i < valuesAsUInt64.Length; i++) {
 					joinedOtherValues |= valuesAsUInt64[i];
 				}
+				state.Pop(); // Free up space.
 				state.PushBoolean((testValue & joinedOtherValues) != 0);
 				return 1;
 			} finally {
@@ -1437,6 +1462,7 @@ namespace Luau.Implementation.Metatable {
 				for (int i = 1; i < valuesAsUInt64.Length; i++) {
 					joinedOtherValues |= valuesAsUInt64[i];
 				}
+				state.Pop(); // Free up space.
 				state.PushBoolean((testValue & joinedOtherValues) == joinedOtherValues);
 				return 1;
 			} finally {
@@ -1455,6 +1481,7 @@ namespace Luau.Implementation.Metatable {
 				for (int i = 1; i < valuesAsUInt64.Length; i++) {
 					joinedOtherValues |= valuesAsUInt64[i];
 				}
+				state.Pop(); // Free up space.
 				state.PushBoolean((testValue & joinedOtherValues) == 0);
 				return 1;
 			} finally {
@@ -1469,6 +1496,7 @@ namespace Luau.Implementation.Metatable {
 			try {
 				state.TryToObject(1, out Enum? boxedEnum);
 				if (boxedEnum == null) return state.Error($"Unexpected type for parameter 'self' (expected any Enum, got {state.RichTypeNameOf(1)}).");
+				state.Pop(); // Free up space.
 				state.PushString(Enum.GetName(boxedEnum.GetType(), boxedEnum));
 				return 1;
 			} finally {

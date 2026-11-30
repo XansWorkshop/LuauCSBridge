@@ -85,10 +85,12 @@ namespace Luau.Implementation.Libraries {
 				long shift = LongOrThrow(state, 2, "disp");
 				if (shift < 0) return state.Error("Parameter 'disp' is out of range. It must be greater than or equal to zero.");
 				if (shift == 0) {
+					state.Pop(); // Free up a stack slot so we don't need checkstack
 					state.PushInteger(value);
 					return 1;
 				}
 				shift = long.Min(shift, 64);
+				state.Pop(); // Free up a stack slot so we don't need checkstack
 				state.PushInteger(value >> (int)shift);
 				return 1;
 			} finally {
@@ -103,6 +105,7 @@ namespace Luau.Implementation.Libraries {
 			try {
 				int top = state.GetTop();
 				if (top == 0) {
+					state.Pop(); // Free up a stack slot so we don't need checkstack
 					state.PushInteger(0);
 					return 1;
 				}
@@ -110,6 +113,7 @@ namespace Luau.Implementation.Libraries {
 				for (int i = 2; i <= top; i++) {
 					initial &= LongOrThrow(state, 2, "numbers...[2]");
 				}
+				state.Pop(); // Free up a stack slot so we don't need checkstack
 				state.PushInteger(initial);
 				return 1;
 			} finally {
@@ -123,6 +127,7 @@ namespace Luau.Implementation.Libraries {
 			state.EnterLock();
 			try {
 				long value = LongOrThrow(state, 1, "x");
+				state.Pop(); // Free up a stack slot so we don't need checkstack
 				state.PushInteger(~value);
 				return 1;
 			} finally {
@@ -137,6 +142,7 @@ namespace Luau.Implementation.Libraries {
 			try {
 				int top = state.GetTop();
 				if (top == 0) {
+					state.Pop(); // Free up a stack slot so we don't need checkstack
 					state.PushInteger(0);
 					return 1;
 				}
@@ -144,6 +150,7 @@ namespace Luau.Implementation.Libraries {
 				for (int i = 2; i <= top; i++) {
 					initial |= LongOrThrow(state, 2, "numbers...[2]");
 				}
+				state.Pop(); // Free up a stack slot so we don't need checkstack
 				state.PushInteger(initial);
 				return 1;
 			} finally {
@@ -158,6 +165,7 @@ namespace Luau.Implementation.Libraries {
 			try {
 				int top = state.GetTop();
 				if (top == 0) {
+					state.Pop(); // Free up a stack slot so we don't need checkstack
 					state.PushInteger(0);
 					return 1;
 				}
@@ -165,6 +173,7 @@ namespace Luau.Implementation.Libraries {
 				for (int i = 2; i <= top; i++) {
 					initial &= LongOrThrow(state, 2, "numbers...[2]");
 				}
+				state.Pop(); // Free up a stack slot so we don't need checkstack
 				state.PushBoolean(initial != 0);
 				return 1;
 			} finally {
@@ -179,6 +188,7 @@ namespace Luau.Implementation.Libraries {
 			try {
 				int top = state.GetTop();
 				if (top == 0) {
+					state.Pop(); // Free up a stack slot so we don't need checkstack
 					state.PushInteger(0);
 					return 1;
 				}
@@ -186,6 +196,7 @@ namespace Luau.Implementation.Libraries {
 				for (int i = 2; i <= top; i++) {
 					initial ^= LongOrThrow(state, 2, "numbers...[2]");
 				}
+				state.Pop(); // Free up a stack slot so we don't need checkstack
 				state.PushInteger(initial);
 				return 1;
 			} finally {
@@ -199,6 +210,7 @@ namespace Luau.Implementation.Libraries {
 			state.EnterLock();
 			try {
 				long value = LongOrThrow(state, 1, "x");
+				state.Pop(); // Free up a stack slot so we don't need checkstack
 				state.PushInteger(BinaryPrimitives.ReverseEndianness(value));
 				return 1;
 			} finally {
@@ -212,6 +224,7 @@ namespace Luau.Implementation.Libraries {
 			state.EnterLock();
 			try {
 				long value = LongOrThrow(state, 1, "n");
+				state.Pop(); // Free up a stack slot so we don't need checkstack
 				state.PushInteger(long.LeadingZeroCount(value));
 				return 1;
 			} finally {
@@ -225,6 +238,7 @@ namespace Luau.Implementation.Libraries {
 			state.EnterLock();
 			try {
 				long value = LongOrThrow(state, 1, "n");
+				state.Pop(); // Free up a stack slot so we don't need checkstack
 				state.PushInteger(long.TrailingZeroCount(value));
 				return 1;
 			} finally {
@@ -242,6 +256,7 @@ namespace Luau.Implementation.Libraries {
 				long width = LongOrThrow(state, 3, "width");
 				if (field < 0 || field > 63) return state.Error("Parameter 'field' is out of range. It must be in the range [0, 63].");
 				if (width < 0 || width > (64 - field)) return state.Error("Parameter 'width' is out of range. It must be in the range [0, 64 - field].");
+				state.Pop(); // Free up a stack slot so we don't need checkstack
 				state.PushInteger((value >>> (int)field) & ((1 << (int)width) - 1));
 				return 1;
 			} finally {
@@ -269,6 +284,7 @@ namespace Luau.Implementation.Libraries {
 				replacement <<= ifield; // Shift the replacement bits up to the field.
 				mask <<= ifield; // Shift the mask up to the relevant bits.
 				value &= ~mask; // Remove those bits from the value.
+				state.Pop(); // Free up a stack slot so we don't need checkstack
 				state.PushInteger(value | replacement);
 				return 1;
 			} finally {
@@ -285,9 +301,11 @@ namespace Luau.Implementation.Libraries {
 				long shift = LongOrThrow(state, 2, "disp");
 				if (shift < 0) return state.Error("Parameter 'disp' is out of range. It must be greater than or equal to zero.");
 				if (shift == 0) {
+					state.Pop(); // Free up a stack slot so we don't need checkstack
 					state.PushInteger(value);
 					return 1;
 				}
+				state.Pop(); // Free up a stack slot so we don't need checkstack
 				state.PushInteger(long.RotateLeft(value, checked((int)shift)));
 				return 1;
 			} finally {
@@ -304,10 +322,12 @@ namespace Luau.Implementation.Libraries {
 				long shift = LongOrThrow(state, 2, "disp");
 				if (shift < 0) return state.Error("Parameter 'disp' is out of range. It must be greater than or equal to zero.");
 				if (shift == 0) {
+					state.Pop(); // Free up a stack slot so we don't need checkstack
 					state.PushInteger(value);
 					return 1;
 				}
 				shift = long.Min(shift, 64);
+				state.Pop(); // Free up a stack slot so we don't need checkstack
 				state.PushInteger(value << (int)shift);
 				return 1;
 			} finally {
@@ -324,9 +344,11 @@ namespace Luau.Implementation.Libraries {
 				long shift = LongOrThrow(state, 2, "disp");
 				if (shift < 0) return state.Error("Parameter 'disp' is out of range. It must be greater than or equal to zero.");
 				if (shift == 0) {
+					state.Pop(); // Free up a stack slot so we don't need checkstack
 					state.PushInteger(value);
 					return 1;
 				}
+				state.Pop(); // Free up a stack slot so we don't need checkstack
 				state.PushInteger(long.RotateRight(value, checked((int)shift)));
 				return 1;
 			} finally {
@@ -343,10 +365,12 @@ namespace Luau.Implementation.Libraries {
 				long shift = LongOrThrow(state, 2, "disp");
 				if (shift < 0) return state.Error("Parameter 'disp' is out of range. It must be greater than or equal to zero.");
 				if (shift == 0) {
+					state.Pop(); // Free up a stack slot so we don't need checkstack
 					state.PushInteger(value);
 					return 1;
 				}
 				shift = long.Min(shift, 64);
+				state.Pop(); // Free up a stack slot so we don't need checkstack
 				state.PushInteger(value >>> (int)shift);
 				return 1;
 			} finally {

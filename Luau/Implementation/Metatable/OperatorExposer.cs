@@ -425,7 +425,7 @@ namespace Luau.Implementation.Metatable {
 					state.ToObjectOrLuauError("right", 2, ref arg);
 
 					if (impl is null) return state.Error($"Attempt to call comparison method on a nil value.");
-					//Func<TInterfaceGenericArg?, TReturn> runInterfaceMethod = genericImpl.CreateDelegate<Func<TInterfaceGenericArg?, TReturn>>(left);
+					state.Pop(); // Free stack space
 					state.Push(runInterfaceMethod(impl, arg));
 					return 1;
 				} finally {

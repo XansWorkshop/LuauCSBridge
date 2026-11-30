@@ -66,6 +66,8 @@ namespace Luau.API.Types {
 			state.EnterLock();
 			try {
 				if (state.IsTable(index)) {
+					if (!state.CheckStack(1)) throw state.EError("Stack overflow! Unable to allocate the stack space to load the table.");
+
 					state.PushValue(index);
 					_ref = state.Ref();
 					_address = (size_t)state.ToPointer(index);
@@ -99,7 +101,7 @@ namespace Luau.API.Types {
 				_state.EnterLock();
 				int originalTop = _state.GetTop();
 				try {
-					if (!_state.CheckStack(3)) throw _state.EError("Stack overflow!");
+					if (!_state.CheckStack(3)) throw _state.EError("Stack overflow! Unable to load the values needed to read from the table.");
 
 					_state.GetRef(_ref);
 					if (key is string stringKey) {
@@ -120,7 +122,7 @@ namespace Luau.API.Types {
 				_state.EnterLock();
 				int originalTop = _state.GetTop();
 				try {
-					if (!_state.CheckStack(3)) throw _state.EError("Stack overflow!");
+					if (!_state.CheckStack(3)) throw _state.EError("Stack overflow! Unable to load the values needed to write to the table.");
 
 					_state.GetRef(_ref);
 					if (_state.GetTableReadOnly(-1)) {
@@ -154,7 +156,7 @@ namespace Luau.API.Types {
 			_state.EnterLock();
 			int originalTop = _state.GetTop();
 			try {
-				if (!_state.CheckStack(3)) throw _state.EError("Stack overflow!");
+				if (!_state.CheckStack(3)) throw _state.EError("Stack overflow! Unable to load the values needed to read from the table.");
 
 				_state.GetRef(_ref);
 				if (key is string stringKey) {
@@ -187,7 +189,7 @@ namespace Luau.API.Types {
 			_state.EnterLock();
 			int originalTop = _state.GetTop();
 			try {
-				if (!_state.CheckStack(3)) throw _state.EError("Stack overflow!");
+				if (!_state.CheckStack(3)) throw _state.EError("Stack overflow! Unable to load the values needed to write to the table.");
 
 				_state.GetRef(_ref);
 				if (_state.GetTableReadOnly(-1)) {
@@ -225,7 +227,7 @@ namespace Luau.API.Types {
 			_state.EnterLock();
 			int originalTop = _state.GetTop();
 			try {
-				if (!_state.CheckStack(3)) throw _state.EError("Stack overflow!");
+				if (!_state.CheckStack(3)) throw _state.EError("Stack overflow! Unable to load the values needed to read from the table.");
 
 				_state.GetRef(_ref);
 				if (key is string stringKey) {
@@ -258,7 +260,7 @@ namespace Luau.API.Types {
 			_state.EnterLock();
 			int originalTop = _state.GetTop();
 			try {
-				if (!_state.CheckStack(3)) throw _state.EError("Stack overflow!");
+				if (!_state.CheckStack(3)) throw _state.EError("Stack overflow! Unable to load the values needed to write to the table.");
 
 				_state.GetRef(_ref);
 				if (_state.GetTableReadOnly(-1)) {
@@ -299,7 +301,7 @@ namespace Luau.API.Types {
 			_state.EnterLock();
 			int originalTop = _state.GetTop();
 			try {
-				if (!_state.CheckStack(2)) throw _state.EError("Stack overflow!");
+				if (!_state.CheckStack(2)) throw _state.EError("Stack overflow! Unable to load the values needed to read from the table.");
 				_state.GetRef(_ref);
 				_state.RawGetField(-1, key);
 				_state.TryToObject(-1, out T? result);
@@ -324,7 +326,7 @@ namespace Luau.API.Types {
 			_state.EnterLock();
 			int originalTop = _state.GetTop();
 			try {
-				if (!_state.CheckStack(2)) throw _state.EError("Stack overflow!");
+				if (!_state.CheckStack(2)) throw _state.EError("Stack overflow! Unable to load the values needed to write to the table.");
 				_state.GetRef(_ref);
 				if (_state.GetTableReadOnly(-1)) {
 					_state.Pop();
@@ -351,7 +353,7 @@ namespace Luau.API.Types {
 			_state.EnterLock();
 			int originalTop = _state.GetTop();
 			try {
-				if (!_state.CheckStack(2)) throw _state.EError("Stack overflow!");
+				if (!_state.CheckStack(2)) throw _state.EError("Stack overflow! Unable to load the values needed to read from the table.");
 				_state.GetRef(_ref);
 				_state.RawGetI(-1, key);
 				_state.TryToObject(-1, out T? result);
@@ -375,7 +377,7 @@ namespace Luau.API.Types {
 			_state.EnterLock();
 			int originalTop = _state.GetTop();
 			try {
-				if (!_state.CheckStack(2)) throw _state.EError("Stack overflow!");
+				if (!_state.CheckStack(2)) throw _state.EError("Stack overflow! Unable to load the values needed to write to the table.");
 				_state.GetRef(_ref);
 				if (_state.GetTableReadOnly(-1)) {
 					_state.Pop();
@@ -405,6 +407,8 @@ namespace Luau.API.Types {
 				if (!IsValid) {
 					throw new InvalidOperationException("This table's parent state has been destroyed, or it is a nil reference.");
 				}
+				if (!_state.CheckStack(1)) throw _state.EError("Stack overflow! Unable to load the values needed to push the table.");
+
 				if (_state != state && state != null) {
 					// Here at Xan's Workshop, we rarely let you shoot yourself in the foot.
 					// Handle this capability with pride.
@@ -441,6 +445,7 @@ namespace Luau.API.Types {
 			_state.EnterLock();
 			try {
 				int ret;
+				if (!_state.CheckStack(1)) throw _state.EError("Stack overflow! Unable to load the values needed to push the table.");
 				_state.GetRef(_ref);
 				if (allowCustomLength) {
 					ret = _state.ObjLenOverridable(-1);
@@ -530,7 +535,7 @@ namespace Luau.API.Types {
 			if (_state == null) return false; // A destroyed function is never equal to anything.
 			_state.EnterLock();
 			try {
-				_state.CheckStack(2);
+				if (!_state.CheckStack(2)) throw _state.EError("Stack overflow! Unable to load the values needed to push the tables.");
 				_state.GetRef(_ref);
 				_state.GetRef(other._ref);
 				bool equal = _state.Equal(-1, -2);
@@ -554,7 +559,7 @@ namespace Luau.API.Types {
 
 			_state.EnterLock();
 			try {
-				_state.CheckStack(2);
+				if (!_state.CheckStack(2)) throw _state.EError("Stack overflow! Unable to load the values needed to push the tables.");
 				_state.GetRef(_ref);
 				_state.GetRef(other._ref);
 				if (_state.LessThan(-2, -1)) {
@@ -587,7 +592,7 @@ namespace Luau.API.Types {
 			if (_state == null) return false; // A destroyed function is never equal to anything.
 			_state.EnterLock();
 			try {
-				_state.CheckStack(2);
+				if (!_state.CheckStack(2)) throw _state.EError("Stack overflow! Unable to load the values needed to push the tables.");
 				_state.GetRef(_ref);
 				_state.GetRef(other._ref);
 				bool equal = _state.RawEqual(-1, -2);

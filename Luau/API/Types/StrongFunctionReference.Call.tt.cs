@@ -32,19 +32,27 @@ namespace Luau.API.Types {
 				if (t1 != null) {
 					if (IsArrayNotBuffer<T1>()) {
 						Array asArray = (Array)(object)t1;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T1>()) {
 						IList asList = (IList)t1;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t1);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t1);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				State.Call(argN, LuauState.LUA_MULTRET);
 				int returnCount = State.GetTop() - oldTop;
@@ -80,19 +88,27 @@ namespace Luau.API.Types {
 				if (t1 != null) {
 					if (IsArrayNotBuffer<T1>()) {
 						Array asArray = (Array)(object)t1;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T1>()) {
 						IList asList = (IList)t1;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t1);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t1);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				State.Call(argN, 0);
 			} finally {
@@ -115,36 +131,52 @@ namespace Luau.API.Types {
 				if (t1 != null) {
 					if (IsArrayNotBuffer<T1>()) {
 						Array asArray = (Array)(object)t1;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T1>()) {
 						IList asList = (IList)t1;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t1);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t1);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t2 != null) {
 					if (IsArrayNotBuffer<T2>()) {
 						Array asArray = (Array)(object)t2;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T2>()) {
 						IList asList = (IList)t2;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t2);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t2);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				State.Call(argN, LuauState.LUA_MULTRET);
 				int returnCount = State.GetTop() - oldTop;
@@ -180,36 +212,52 @@ namespace Luau.API.Types {
 				if (t1 != null) {
 					if (IsArrayNotBuffer<T1>()) {
 						Array asArray = (Array)(object)t1;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T1>()) {
 						IList asList = (IList)t1;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t1);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t1);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t2 != null) {
 					if (IsArrayNotBuffer<T2>()) {
 						Array asArray = (Array)(object)t2;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T2>()) {
 						IList asList = (IList)t2;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t2);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t2);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				State.Call(argN, 0);
 			} finally {
@@ -232,53 +280,77 @@ namespace Luau.API.Types {
 				if (t1 != null) {
 					if (IsArrayNotBuffer<T1>()) {
 						Array asArray = (Array)(object)t1;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T1>()) {
 						IList asList = (IList)t1;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t1);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t1);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t2 != null) {
 					if (IsArrayNotBuffer<T2>()) {
 						Array asArray = (Array)(object)t2;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T2>()) {
 						IList asList = (IList)t2;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t2);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t2);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t3 != null) {
 					if (IsArrayNotBuffer<T3>()) {
 						Array asArray = (Array)(object)t3;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T3>()) {
 						IList asList = (IList)t3;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t3);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t3);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				State.Call(argN, LuauState.LUA_MULTRET);
 				int returnCount = State.GetTop() - oldTop;
@@ -314,53 +386,77 @@ namespace Luau.API.Types {
 				if (t1 != null) {
 					if (IsArrayNotBuffer<T1>()) {
 						Array asArray = (Array)(object)t1;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T1>()) {
 						IList asList = (IList)t1;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t1);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t1);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t2 != null) {
 					if (IsArrayNotBuffer<T2>()) {
 						Array asArray = (Array)(object)t2;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T2>()) {
 						IList asList = (IList)t2;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t2);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t2);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t3 != null) {
 					if (IsArrayNotBuffer<T3>()) {
 						Array asArray = (Array)(object)t3;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T3>()) {
 						IList asList = (IList)t3;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t3);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t3);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				State.Call(argN, 0);
 			} finally {
@@ -383,70 +479,102 @@ namespace Luau.API.Types {
 				if (t1 != null) {
 					if (IsArrayNotBuffer<T1>()) {
 						Array asArray = (Array)(object)t1;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T1>()) {
 						IList asList = (IList)t1;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t1);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t1);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t2 != null) {
 					if (IsArrayNotBuffer<T2>()) {
 						Array asArray = (Array)(object)t2;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T2>()) {
 						IList asList = (IList)t2;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t2);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t2);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t3 != null) {
 					if (IsArrayNotBuffer<T3>()) {
 						Array asArray = (Array)(object)t3;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T3>()) {
 						IList asList = (IList)t3;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t3);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t3);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t4 != null) {
 					if (IsArrayNotBuffer<T4>()) {
 						Array asArray = (Array)(object)t4;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T4>()) {
 						IList asList = (IList)t4;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t4);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t4);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				State.Call(argN, LuauState.LUA_MULTRET);
 				int returnCount = State.GetTop() - oldTop;
@@ -482,70 +610,102 @@ namespace Luau.API.Types {
 				if (t1 != null) {
 					if (IsArrayNotBuffer<T1>()) {
 						Array asArray = (Array)(object)t1;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T1>()) {
 						IList asList = (IList)t1;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t1);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t1);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t2 != null) {
 					if (IsArrayNotBuffer<T2>()) {
 						Array asArray = (Array)(object)t2;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T2>()) {
 						IList asList = (IList)t2;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t2);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t2);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t3 != null) {
 					if (IsArrayNotBuffer<T3>()) {
 						Array asArray = (Array)(object)t3;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T3>()) {
 						IList asList = (IList)t3;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t3);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t3);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t4 != null) {
 					if (IsArrayNotBuffer<T4>()) {
 						Array asArray = (Array)(object)t4;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T4>()) {
 						IList asList = (IList)t4;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t4);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t4);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				State.Call(argN, 0);
 			} finally {
@@ -568,87 +728,127 @@ namespace Luau.API.Types {
 				if (t1 != null) {
 					if (IsArrayNotBuffer<T1>()) {
 						Array asArray = (Array)(object)t1;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T1>()) {
 						IList asList = (IList)t1;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t1);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t1);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t2 != null) {
 					if (IsArrayNotBuffer<T2>()) {
 						Array asArray = (Array)(object)t2;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T2>()) {
 						IList asList = (IList)t2;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t2);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t2);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t3 != null) {
 					if (IsArrayNotBuffer<T3>()) {
 						Array asArray = (Array)(object)t3;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T3>()) {
 						IList asList = (IList)t3;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t3);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t3);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t4 != null) {
 					if (IsArrayNotBuffer<T4>()) {
 						Array asArray = (Array)(object)t4;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T4>()) {
 						IList asList = (IList)t4;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t4);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t4);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t5 != null) {
 					if (IsArrayNotBuffer<T5>()) {
 						Array asArray = (Array)(object)t5;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T5>()) {
 						IList asList = (IList)t5;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t5);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t5);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				State.Call(argN, LuauState.LUA_MULTRET);
 				int returnCount = State.GetTop() - oldTop;
@@ -684,87 +884,127 @@ namespace Luau.API.Types {
 				if (t1 != null) {
 					if (IsArrayNotBuffer<T1>()) {
 						Array asArray = (Array)(object)t1;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T1>()) {
 						IList asList = (IList)t1;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t1);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t1);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t2 != null) {
 					if (IsArrayNotBuffer<T2>()) {
 						Array asArray = (Array)(object)t2;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T2>()) {
 						IList asList = (IList)t2;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t2);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t2);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t3 != null) {
 					if (IsArrayNotBuffer<T3>()) {
 						Array asArray = (Array)(object)t3;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T3>()) {
 						IList asList = (IList)t3;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t3);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t3);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t4 != null) {
 					if (IsArrayNotBuffer<T4>()) {
 						Array asArray = (Array)(object)t4;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T4>()) {
 						IList asList = (IList)t4;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t4);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t4);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t5 != null) {
 					if (IsArrayNotBuffer<T5>()) {
 						Array asArray = (Array)(object)t5;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T5>()) {
 						IList asList = (IList)t5;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t5);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t5);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				State.Call(argN, 0);
 			} finally {
@@ -787,104 +1027,152 @@ namespace Luau.API.Types {
 				if (t1 != null) {
 					if (IsArrayNotBuffer<T1>()) {
 						Array asArray = (Array)(object)t1;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T1>()) {
 						IList asList = (IList)t1;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t1);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t1);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t2 != null) {
 					if (IsArrayNotBuffer<T2>()) {
 						Array asArray = (Array)(object)t2;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T2>()) {
 						IList asList = (IList)t2;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t2);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t2);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t3 != null) {
 					if (IsArrayNotBuffer<T3>()) {
 						Array asArray = (Array)(object)t3;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T3>()) {
 						IList asList = (IList)t3;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t3);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t3);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t4 != null) {
 					if (IsArrayNotBuffer<T4>()) {
 						Array asArray = (Array)(object)t4;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T4>()) {
 						IList asList = (IList)t4;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t4);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t4);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t5 != null) {
 					if (IsArrayNotBuffer<T5>()) {
 						Array asArray = (Array)(object)t5;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T5>()) {
 						IList asList = (IList)t5;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t5);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t5);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t6 != null) {
 					if (IsArrayNotBuffer<T6>()) {
 						Array asArray = (Array)(object)t6;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T6>()) {
 						IList asList = (IList)t6;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t6);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t6);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				State.Call(argN, LuauState.LUA_MULTRET);
 				int returnCount = State.GetTop() - oldTop;
@@ -920,104 +1208,152 @@ namespace Luau.API.Types {
 				if (t1 != null) {
 					if (IsArrayNotBuffer<T1>()) {
 						Array asArray = (Array)(object)t1;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T1>()) {
 						IList asList = (IList)t1;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t1);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t1);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t2 != null) {
 					if (IsArrayNotBuffer<T2>()) {
 						Array asArray = (Array)(object)t2;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T2>()) {
 						IList asList = (IList)t2;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t2);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t2);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t3 != null) {
 					if (IsArrayNotBuffer<T3>()) {
 						Array asArray = (Array)(object)t3;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T3>()) {
 						IList asList = (IList)t3;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t3);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t3);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t4 != null) {
 					if (IsArrayNotBuffer<T4>()) {
 						Array asArray = (Array)(object)t4;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T4>()) {
 						IList asList = (IList)t4;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t4);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t4);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t5 != null) {
 					if (IsArrayNotBuffer<T5>()) {
 						Array asArray = (Array)(object)t5;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T5>()) {
 						IList asList = (IList)t5;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t5);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t5);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t6 != null) {
 					if (IsArrayNotBuffer<T6>()) {
 						Array asArray = (Array)(object)t6;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T6>()) {
 						IList asList = (IList)t6;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t6);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t6);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				State.Call(argN, 0);
 			} finally {
@@ -1040,121 +1376,177 @@ namespace Luau.API.Types {
 				if (t1 != null) {
 					if (IsArrayNotBuffer<T1>()) {
 						Array asArray = (Array)(object)t1;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T1>()) {
 						IList asList = (IList)t1;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t1);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t1);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t2 != null) {
 					if (IsArrayNotBuffer<T2>()) {
 						Array asArray = (Array)(object)t2;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T2>()) {
 						IList asList = (IList)t2;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t2);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t2);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t3 != null) {
 					if (IsArrayNotBuffer<T3>()) {
 						Array asArray = (Array)(object)t3;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T3>()) {
 						IList asList = (IList)t3;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t3);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t3);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t4 != null) {
 					if (IsArrayNotBuffer<T4>()) {
 						Array asArray = (Array)(object)t4;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T4>()) {
 						IList asList = (IList)t4;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t4);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t4);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t5 != null) {
 					if (IsArrayNotBuffer<T5>()) {
 						Array asArray = (Array)(object)t5;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T5>()) {
 						IList asList = (IList)t5;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t5);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t5);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t6 != null) {
 					if (IsArrayNotBuffer<T6>()) {
 						Array asArray = (Array)(object)t6;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T6>()) {
 						IList asList = (IList)t6;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t6);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t6);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t7 != null) {
 					if (IsArrayNotBuffer<T7>()) {
 						Array asArray = (Array)(object)t7;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T7>()) {
 						IList asList = (IList)t7;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t7);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t7);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				State.Call(argN, LuauState.LUA_MULTRET);
 				int returnCount = State.GetTop() - oldTop;
@@ -1190,121 +1582,177 @@ namespace Luau.API.Types {
 				if (t1 != null) {
 					if (IsArrayNotBuffer<T1>()) {
 						Array asArray = (Array)(object)t1;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T1>()) {
 						IList asList = (IList)t1;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t1);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t1);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t2 != null) {
 					if (IsArrayNotBuffer<T2>()) {
 						Array asArray = (Array)(object)t2;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T2>()) {
 						IList asList = (IList)t2;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t2);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t2);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t3 != null) {
 					if (IsArrayNotBuffer<T3>()) {
 						Array asArray = (Array)(object)t3;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T3>()) {
 						IList asList = (IList)t3;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t3);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t3);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t4 != null) {
 					if (IsArrayNotBuffer<T4>()) {
 						Array asArray = (Array)(object)t4;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T4>()) {
 						IList asList = (IList)t4;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t4);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t4);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t5 != null) {
 					if (IsArrayNotBuffer<T5>()) {
 						Array asArray = (Array)(object)t5;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T5>()) {
 						IList asList = (IList)t5;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t5);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t5);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t6 != null) {
 					if (IsArrayNotBuffer<T6>()) {
 						Array asArray = (Array)(object)t6;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T6>()) {
 						IList asList = (IList)t6;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t6);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t6);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t7 != null) {
 					if (IsArrayNotBuffer<T7>()) {
 						Array asArray = (Array)(object)t7;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T7>()) {
 						IList asList = (IList)t7;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t7);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t7);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				State.Call(argN, 0);
 			} finally {
@@ -1327,138 +1775,202 @@ namespace Luau.API.Types {
 				if (t1 != null) {
 					if (IsArrayNotBuffer<T1>()) {
 						Array asArray = (Array)(object)t1;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T1>()) {
 						IList asList = (IList)t1;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t1);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t1);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t2 != null) {
 					if (IsArrayNotBuffer<T2>()) {
 						Array asArray = (Array)(object)t2;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T2>()) {
 						IList asList = (IList)t2;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t2);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t2);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t3 != null) {
 					if (IsArrayNotBuffer<T3>()) {
 						Array asArray = (Array)(object)t3;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T3>()) {
 						IList asList = (IList)t3;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t3);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t3);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t4 != null) {
 					if (IsArrayNotBuffer<T4>()) {
 						Array asArray = (Array)(object)t4;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T4>()) {
 						IList asList = (IList)t4;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t4);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t4);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t5 != null) {
 					if (IsArrayNotBuffer<T5>()) {
 						Array asArray = (Array)(object)t5;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T5>()) {
 						IList asList = (IList)t5;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t5);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t5);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t6 != null) {
 					if (IsArrayNotBuffer<T6>()) {
 						Array asArray = (Array)(object)t6;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T6>()) {
 						IList asList = (IList)t6;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t6);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t6);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t7 != null) {
 					if (IsArrayNotBuffer<T7>()) {
 						Array asArray = (Array)(object)t7;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T7>()) {
 						IList asList = (IList)t7;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t7);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t7);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t8 != null) {
 					if (IsArrayNotBuffer<T8>()) {
 						Array asArray = (Array)(object)t8;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T8>()) {
 						IList asList = (IList)t8;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t8);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t8);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				State.Call(argN, LuauState.LUA_MULTRET);
 				int returnCount = State.GetTop() - oldTop;
@@ -1494,138 +2006,202 @@ namespace Luau.API.Types {
 				if (t1 != null) {
 					if (IsArrayNotBuffer<T1>()) {
 						Array asArray = (Array)(object)t1;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T1>()) {
 						IList asList = (IList)t1;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t1);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t1);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t2 != null) {
 					if (IsArrayNotBuffer<T2>()) {
 						Array asArray = (Array)(object)t2;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T2>()) {
 						IList asList = (IList)t2;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t2);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t2);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t3 != null) {
 					if (IsArrayNotBuffer<T3>()) {
 						Array asArray = (Array)(object)t3;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T3>()) {
 						IList asList = (IList)t3;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t3);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t3);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t4 != null) {
 					if (IsArrayNotBuffer<T4>()) {
 						Array asArray = (Array)(object)t4;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T4>()) {
 						IList asList = (IList)t4;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t4);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t4);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t5 != null) {
 					if (IsArrayNotBuffer<T5>()) {
 						Array asArray = (Array)(object)t5;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T5>()) {
 						IList asList = (IList)t5;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t5);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t5);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t6 != null) {
 					if (IsArrayNotBuffer<T6>()) {
 						Array asArray = (Array)(object)t6;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T6>()) {
 						IList asList = (IList)t6;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t6);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t6);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t7 != null) {
 					if (IsArrayNotBuffer<T7>()) {
 						Array asArray = (Array)(object)t7;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T7>()) {
 						IList asList = (IList)t7;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t7);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t7);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t8 != null) {
 					if (IsArrayNotBuffer<T8>()) {
 						Array asArray = (Array)(object)t8;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T8>()) {
 						IList asList = (IList)t8;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t8);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t8);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				State.Call(argN, 0);
 			} finally {
@@ -1648,155 +2224,227 @@ namespace Luau.API.Types {
 				if (t1 != null) {
 					if (IsArrayNotBuffer<T1>()) {
 						Array asArray = (Array)(object)t1;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T1>()) {
 						IList asList = (IList)t1;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t1);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t1);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t2 != null) {
 					if (IsArrayNotBuffer<T2>()) {
 						Array asArray = (Array)(object)t2;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T2>()) {
 						IList asList = (IList)t2;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t2);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t2);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t3 != null) {
 					if (IsArrayNotBuffer<T3>()) {
 						Array asArray = (Array)(object)t3;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T3>()) {
 						IList asList = (IList)t3;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t3);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t3);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t4 != null) {
 					if (IsArrayNotBuffer<T4>()) {
 						Array asArray = (Array)(object)t4;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T4>()) {
 						IList asList = (IList)t4;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t4);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t4);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t5 != null) {
 					if (IsArrayNotBuffer<T5>()) {
 						Array asArray = (Array)(object)t5;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T5>()) {
 						IList asList = (IList)t5;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t5);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t5);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t6 != null) {
 					if (IsArrayNotBuffer<T6>()) {
 						Array asArray = (Array)(object)t6;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T6>()) {
 						IList asList = (IList)t6;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t6);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t6);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t7 != null) {
 					if (IsArrayNotBuffer<T7>()) {
 						Array asArray = (Array)(object)t7;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T7>()) {
 						IList asList = (IList)t7;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t7);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t7);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t8 != null) {
 					if (IsArrayNotBuffer<T8>()) {
 						Array asArray = (Array)(object)t8;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T8>()) {
 						IList asList = (IList)t8;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t8);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t8);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t9 != null) {
 					if (IsArrayNotBuffer<T9>()) {
 						Array asArray = (Array)(object)t9;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T9>()) {
 						IList asList = (IList)t9;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t9);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t9);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				State.Call(argN, LuauState.LUA_MULTRET);
 				int returnCount = State.GetTop() - oldTop;
@@ -1832,155 +2480,227 @@ namespace Luau.API.Types {
 				if (t1 != null) {
 					if (IsArrayNotBuffer<T1>()) {
 						Array asArray = (Array)(object)t1;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T1>()) {
 						IList asList = (IList)t1;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t1);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t1);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t2 != null) {
 					if (IsArrayNotBuffer<T2>()) {
 						Array asArray = (Array)(object)t2;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T2>()) {
 						IList asList = (IList)t2;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t2);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t2);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t3 != null) {
 					if (IsArrayNotBuffer<T3>()) {
 						Array asArray = (Array)(object)t3;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T3>()) {
 						IList asList = (IList)t3;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t3);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t3);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t4 != null) {
 					if (IsArrayNotBuffer<T4>()) {
 						Array asArray = (Array)(object)t4;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T4>()) {
 						IList asList = (IList)t4;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t4);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t4);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t5 != null) {
 					if (IsArrayNotBuffer<T5>()) {
 						Array asArray = (Array)(object)t5;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T5>()) {
 						IList asList = (IList)t5;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t5);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t5);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t6 != null) {
 					if (IsArrayNotBuffer<T6>()) {
 						Array asArray = (Array)(object)t6;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T6>()) {
 						IList asList = (IList)t6;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t6);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t6);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t7 != null) {
 					if (IsArrayNotBuffer<T7>()) {
 						Array asArray = (Array)(object)t7;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T7>()) {
 						IList asList = (IList)t7;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t7);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t7);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t8 != null) {
 					if (IsArrayNotBuffer<T8>()) {
 						Array asArray = (Array)(object)t8;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T8>()) {
 						IList asList = (IList)t8;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t8);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t8);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t9 != null) {
 					if (IsArrayNotBuffer<T9>()) {
 						Array asArray = (Array)(object)t9;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T9>()) {
 						IList asList = (IList)t9;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t9);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t9);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				State.Call(argN, 0);
 			} finally {
@@ -2003,172 +2723,252 @@ namespace Luau.API.Types {
 				if (t1 != null) {
 					if (IsArrayNotBuffer<T1>()) {
 						Array asArray = (Array)(object)t1;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T1>()) {
 						IList asList = (IList)t1;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t1);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t1);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t2 != null) {
 					if (IsArrayNotBuffer<T2>()) {
 						Array asArray = (Array)(object)t2;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T2>()) {
 						IList asList = (IList)t2;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t2);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t2);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t3 != null) {
 					if (IsArrayNotBuffer<T3>()) {
 						Array asArray = (Array)(object)t3;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T3>()) {
 						IList asList = (IList)t3;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t3);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t3);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t4 != null) {
 					if (IsArrayNotBuffer<T4>()) {
 						Array asArray = (Array)(object)t4;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T4>()) {
 						IList asList = (IList)t4;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t4);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t4);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t5 != null) {
 					if (IsArrayNotBuffer<T5>()) {
 						Array asArray = (Array)(object)t5;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T5>()) {
 						IList asList = (IList)t5;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t5);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t5);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t6 != null) {
 					if (IsArrayNotBuffer<T6>()) {
 						Array asArray = (Array)(object)t6;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T6>()) {
 						IList asList = (IList)t6;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t6);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t6);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t7 != null) {
 					if (IsArrayNotBuffer<T7>()) {
 						Array asArray = (Array)(object)t7;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T7>()) {
 						IList asList = (IList)t7;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t7);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t7);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t8 != null) {
 					if (IsArrayNotBuffer<T8>()) {
 						Array asArray = (Array)(object)t8;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T8>()) {
 						IList asList = (IList)t8;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t8);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t8);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t9 != null) {
 					if (IsArrayNotBuffer<T9>()) {
 						Array asArray = (Array)(object)t9;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T9>()) {
 						IList asList = (IList)t9;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t9);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t9);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t10 != null) {
 					if (IsArrayNotBuffer<T10>()) {
 						Array asArray = (Array)(object)t10;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T10>()) {
 						IList asList = (IList)t10;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t10);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t10);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				State.Call(argN, LuauState.LUA_MULTRET);
 				int returnCount = State.GetTop() - oldTop;
@@ -2204,172 +3004,252 @@ namespace Luau.API.Types {
 				if (t1 != null) {
 					if (IsArrayNotBuffer<T1>()) {
 						Array asArray = (Array)(object)t1;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T1>()) {
 						IList asList = (IList)t1;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t1);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t1);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t2 != null) {
 					if (IsArrayNotBuffer<T2>()) {
 						Array asArray = (Array)(object)t2;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T2>()) {
 						IList asList = (IList)t2;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t2);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t2);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t3 != null) {
 					if (IsArrayNotBuffer<T3>()) {
 						Array asArray = (Array)(object)t3;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T3>()) {
 						IList asList = (IList)t3;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t3);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t3);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t4 != null) {
 					if (IsArrayNotBuffer<T4>()) {
 						Array asArray = (Array)(object)t4;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T4>()) {
 						IList asList = (IList)t4;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t4);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t4);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t5 != null) {
 					if (IsArrayNotBuffer<T5>()) {
 						Array asArray = (Array)(object)t5;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T5>()) {
 						IList asList = (IList)t5;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t5);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t5);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t6 != null) {
 					if (IsArrayNotBuffer<T6>()) {
 						Array asArray = (Array)(object)t6;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T6>()) {
 						IList asList = (IList)t6;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t6);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t6);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t7 != null) {
 					if (IsArrayNotBuffer<T7>()) {
 						Array asArray = (Array)(object)t7;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T7>()) {
 						IList asList = (IList)t7;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t7);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t7);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t8 != null) {
 					if (IsArrayNotBuffer<T8>()) {
 						Array asArray = (Array)(object)t8;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T8>()) {
 						IList asList = (IList)t8;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t8);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t8);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t9 != null) {
 					if (IsArrayNotBuffer<T9>()) {
 						Array asArray = (Array)(object)t9;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T9>()) {
 						IList asList = (IList)t9;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t9);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t9);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t10 != null) {
 					if (IsArrayNotBuffer<T10>()) {
 						Array asArray = (Array)(object)t10;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T10>()) {
 						IList asList = (IList)t10;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t10);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t10);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				State.Call(argN, 0);
 			} finally {
@@ -2392,189 +3272,277 @@ namespace Luau.API.Types {
 				if (t1 != null) {
 					if (IsArrayNotBuffer<T1>()) {
 						Array asArray = (Array)(object)t1;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T1>()) {
 						IList asList = (IList)t1;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t1);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t1);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t2 != null) {
 					if (IsArrayNotBuffer<T2>()) {
 						Array asArray = (Array)(object)t2;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T2>()) {
 						IList asList = (IList)t2;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t2);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t2);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t3 != null) {
 					if (IsArrayNotBuffer<T3>()) {
 						Array asArray = (Array)(object)t3;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T3>()) {
 						IList asList = (IList)t3;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t3);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t3);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t4 != null) {
 					if (IsArrayNotBuffer<T4>()) {
 						Array asArray = (Array)(object)t4;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T4>()) {
 						IList asList = (IList)t4;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t4);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t4);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t5 != null) {
 					if (IsArrayNotBuffer<T5>()) {
 						Array asArray = (Array)(object)t5;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T5>()) {
 						IList asList = (IList)t5;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t5);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t5);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t6 != null) {
 					if (IsArrayNotBuffer<T6>()) {
 						Array asArray = (Array)(object)t6;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T6>()) {
 						IList asList = (IList)t6;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t6);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t6);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t7 != null) {
 					if (IsArrayNotBuffer<T7>()) {
 						Array asArray = (Array)(object)t7;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T7>()) {
 						IList asList = (IList)t7;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t7);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t7);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t8 != null) {
 					if (IsArrayNotBuffer<T8>()) {
 						Array asArray = (Array)(object)t8;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T8>()) {
 						IList asList = (IList)t8;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t8);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t8);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t9 != null) {
 					if (IsArrayNotBuffer<T9>()) {
 						Array asArray = (Array)(object)t9;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T9>()) {
 						IList asList = (IList)t9;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t9);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t9);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t10 != null) {
 					if (IsArrayNotBuffer<T10>()) {
 						Array asArray = (Array)(object)t10;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T10>()) {
 						IList asList = (IList)t10;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t10);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t10);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t11 != null) {
 					if (IsArrayNotBuffer<T11>()) {
 						Array asArray = (Array)(object)t11;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T11>()) {
 						IList asList = (IList)t11;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t11);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t11);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				State.Call(argN, LuauState.LUA_MULTRET);
 				int returnCount = State.GetTop() - oldTop;
@@ -2610,189 +3578,277 @@ namespace Luau.API.Types {
 				if (t1 != null) {
 					if (IsArrayNotBuffer<T1>()) {
 						Array asArray = (Array)(object)t1;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T1>()) {
 						IList asList = (IList)t1;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t1);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t1);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t2 != null) {
 					if (IsArrayNotBuffer<T2>()) {
 						Array asArray = (Array)(object)t2;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T2>()) {
 						IList asList = (IList)t2;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t2);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t2);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t3 != null) {
 					if (IsArrayNotBuffer<T3>()) {
 						Array asArray = (Array)(object)t3;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T3>()) {
 						IList asList = (IList)t3;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t3);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t3);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t4 != null) {
 					if (IsArrayNotBuffer<T4>()) {
 						Array asArray = (Array)(object)t4;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T4>()) {
 						IList asList = (IList)t4;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t4);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t4);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t5 != null) {
 					if (IsArrayNotBuffer<T5>()) {
 						Array asArray = (Array)(object)t5;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T5>()) {
 						IList asList = (IList)t5;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t5);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t5);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t6 != null) {
 					if (IsArrayNotBuffer<T6>()) {
 						Array asArray = (Array)(object)t6;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T6>()) {
 						IList asList = (IList)t6;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t6);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t6);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t7 != null) {
 					if (IsArrayNotBuffer<T7>()) {
 						Array asArray = (Array)(object)t7;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T7>()) {
 						IList asList = (IList)t7;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t7);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t7);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t8 != null) {
 					if (IsArrayNotBuffer<T8>()) {
 						Array asArray = (Array)(object)t8;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T8>()) {
 						IList asList = (IList)t8;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t8);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t8);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t9 != null) {
 					if (IsArrayNotBuffer<T9>()) {
 						Array asArray = (Array)(object)t9;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T9>()) {
 						IList asList = (IList)t9;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t9);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t9);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t10 != null) {
 					if (IsArrayNotBuffer<T10>()) {
 						Array asArray = (Array)(object)t10;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T10>()) {
 						IList asList = (IList)t10;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t10);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t10);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t11 != null) {
 					if (IsArrayNotBuffer<T11>()) {
 						Array asArray = (Array)(object)t11;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T11>()) {
 						IList asList = (IList)t11;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t11);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t11);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				State.Call(argN, 0);
 			} finally {
@@ -2815,206 +3871,302 @@ namespace Luau.API.Types {
 				if (t1 != null) {
 					if (IsArrayNotBuffer<T1>()) {
 						Array asArray = (Array)(object)t1;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T1>()) {
 						IList asList = (IList)t1;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t1);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t1);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t2 != null) {
 					if (IsArrayNotBuffer<T2>()) {
 						Array asArray = (Array)(object)t2;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T2>()) {
 						IList asList = (IList)t2;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t2);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t2);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t3 != null) {
 					if (IsArrayNotBuffer<T3>()) {
 						Array asArray = (Array)(object)t3;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T3>()) {
 						IList asList = (IList)t3;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t3);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t3);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t4 != null) {
 					if (IsArrayNotBuffer<T4>()) {
 						Array asArray = (Array)(object)t4;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T4>()) {
 						IList asList = (IList)t4;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t4);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t4);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t5 != null) {
 					if (IsArrayNotBuffer<T5>()) {
 						Array asArray = (Array)(object)t5;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T5>()) {
 						IList asList = (IList)t5;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t5);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t5);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t6 != null) {
 					if (IsArrayNotBuffer<T6>()) {
 						Array asArray = (Array)(object)t6;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T6>()) {
 						IList asList = (IList)t6;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t6);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t6);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t7 != null) {
 					if (IsArrayNotBuffer<T7>()) {
 						Array asArray = (Array)(object)t7;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T7>()) {
 						IList asList = (IList)t7;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t7);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t7);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t8 != null) {
 					if (IsArrayNotBuffer<T8>()) {
 						Array asArray = (Array)(object)t8;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T8>()) {
 						IList asList = (IList)t8;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t8);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t8);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t9 != null) {
 					if (IsArrayNotBuffer<T9>()) {
 						Array asArray = (Array)(object)t9;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T9>()) {
 						IList asList = (IList)t9;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t9);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t9);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t10 != null) {
 					if (IsArrayNotBuffer<T10>()) {
 						Array asArray = (Array)(object)t10;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T10>()) {
 						IList asList = (IList)t10;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t10);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t10);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t11 != null) {
 					if (IsArrayNotBuffer<T11>()) {
 						Array asArray = (Array)(object)t11;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T11>()) {
 						IList asList = (IList)t11;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t11);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t11);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t12 != null) {
 					if (IsArrayNotBuffer<T12>()) {
 						Array asArray = (Array)(object)t12;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T12>()) {
 						IList asList = (IList)t12;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t12);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t12);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				State.Call(argN, LuauState.LUA_MULTRET);
 				int returnCount = State.GetTop() - oldTop;
@@ -3050,206 +4202,302 @@ namespace Luau.API.Types {
 				if (t1 != null) {
 					if (IsArrayNotBuffer<T1>()) {
 						Array asArray = (Array)(object)t1;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T1>()) {
 						IList asList = (IList)t1;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t1);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t1);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t2 != null) {
 					if (IsArrayNotBuffer<T2>()) {
 						Array asArray = (Array)(object)t2;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T2>()) {
 						IList asList = (IList)t2;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t2);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t2);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t3 != null) {
 					if (IsArrayNotBuffer<T3>()) {
 						Array asArray = (Array)(object)t3;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T3>()) {
 						IList asList = (IList)t3;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t3);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t3);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t4 != null) {
 					if (IsArrayNotBuffer<T4>()) {
 						Array asArray = (Array)(object)t4;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T4>()) {
 						IList asList = (IList)t4;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t4);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t4);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t5 != null) {
 					if (IsArrayNotBuffer<T5>()) {
 						Array asArray = (Array)(object)t5;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T5>()) {
 						IList asList = (IList)t5;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t5);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t5);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t6 != null) {
 					if (IsArrayNotBuffer<T6>()) {
 						Array asArray = (Array)(object)t6;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T6>()) {
 						IList asList = (IList)t6;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t6);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t6);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t7 != null) {
 					if (IsArrayNotBuffer<T7>()) {
 						Array asArray = (Array)(object)t7;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T7>()) {
 						IList asList = (IList)t7;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t7);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t7);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t8 != null) {
 					if (IsArrayNotBuffer<T8>()) {
 						Array asArray = (Array)(object)t8;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T8>()) {
 						IList asList = (IList)t8;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t8);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t8);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t9 != null) {
 					if (IsArrayNotBuffer<T9>()) {
 						Array asArray = (Array)(object)t9;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T9>()) {
 						IList asList = (IList)t9;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t9);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t9);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t10 != null) {
 					if (IsArrayNotBuffer<T10>()) {
 						Array asArray = (Array)(object)t10;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T10>()) {
 						IList asList = (IList)t10;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t10);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t10);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t11 != null) {
 					if (IsArrayNotBuffer<T11>()) {
 						Array asArray = (Array)(object)t11;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T11>()) {
 						IList asList = (IList)t11;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t11);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t11);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t12 != null) {
 					if (IsArrayNotBuffer<T12>()) {
 						Array asArray = (Array)(object)t12;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T12>()) {
 						IList asList = (IList)t12;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t12);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t12);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				State.Call(argN, 0);
 			} finally {
@@ -3272,223 +4520,327 @@ namespace Luau.API.Types {
 				if (t1 != null) {
 					if (IsArrayNotBuffer<T1>()) {
 						Array asArray = (Array)(object)t1;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T1>()) {
 						IList asList = (IList)t1;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t1);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t1);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t2 != null) {
 					if (IsArrayNotBuffer<T2>()) {
 						Array asArray = (Array)(object)t2;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T2>()) {
 						IList asList = (IList)t2;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t2);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t2);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t3 != null) {
 					if (IsArrayNotBuffer<T3>()) {
 						Array asArray = (Array)(object)t3;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T3>()) {
 						IList asList = (IList)t3;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t3);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t3);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t4 != null) {
 					if (IsArrayNotBuffer<T4>()) {
 						Array asArray = (Array)(object)t4;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T4>()) {
 						IList asList = (IList)t4;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t4);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t4);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t5 != null) {
 					if (IsArrayNotBuffer<T5>()) {
 						Array asArray = (Array)(object)t5;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T5>()) {
 						IList asList = (IList)t5;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t5);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t5);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t6 != null) {
 					if (IsArrayNotBuffer<T6>()) {
 						Array asArray = (Array)(object)t6;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T6>()) {
 						IList asList = (IList)t6;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t6);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t6);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t7 != null) {
 					if (IsArrayNotBuffer<T7>()) {
 						Array asArray = (Array)(object)t7;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T7>()) {
 						IList asList = (IList)t7;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t7);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t7);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t8 != null) {
 					if (IsArrayNotBuffer<T8>()) {
 						Array asArray = (Array)(object)t8;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T8>()) {
 						IList asList = (IList)t8;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t8);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t8);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t9 != null) {
 					if (IsArrayNotBuffer<T9>()) {
 						Array asArray = (Array)(object)t9;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T9>()) {
 						IList asList = (IList)t9;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t9);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t9);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t10 != null) {
 					if (IsArrayNotBuffer<T10>()) {
 						Array asArray = (Array)(object)t10;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T10>()) {
 						IList asList = (IList)t10;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t10);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t10);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t11 != null) {
 					if (IsArrayNotBuffer<T11>()) {
 						Array asArray = (Array)(object)t11;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T11>()) {
 						IList asList = (IList)t11;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t11);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t11);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t12 != null) {
 					if (IsArrayNotBuffer<T12>()) {
 						Array asArray = (Array)(object)t12;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T12>()) {
 						IList asList = (IList)t12;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t12);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t12);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t13 != null) {
 					if (IsArrayNotBuffer<T13>()) {
 						Array asArray = (Array)(object)t13;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T13>()) {
 						IList asList = (IList)t13;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t13);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t13);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				State.Call(argN, LuauState.LUA_MULTRET);
 				int returnCount = State.GetTop() - oldTop;
@@ -3524,223 +4876,327 @@ namespace Luau.API.Types {
 				if (t1 != null) {
 					if (IsArrayNotBuffer<T1>()) {
 						Array asArray = (Array)(object)t1;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T1>()) {
 						IList asList = (IList)t1;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t1);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t1);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t2 != null) {
 					if (IsArrayNotBuffer<T2>()) {
 						Array asArray = (Array)(object)t2;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T2>()) {
 						IList asList = (IList)t2;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t2);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t2);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t3 != null) {
 					if (IsArrayNotBuffer<T3>()) {
 						Array asArray = (Array)(object)t3;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T3>()) {
 						IList asList = (IList)t3;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t3);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t3);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t4 != null) {
 					if (IsArrayNotBuffer<T4>()) {
 						Array asArray = (Array)(object)t4;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T4>()) {
 						IList asList = (IList)t4;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t4);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t4);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t5 != null) {
 					if (IsArrayNotBuffer<T5>()) {
 						Array asArray = (Array)(object)t5;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T5>()) {
 						IList asList = (IList)t5;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t5);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t5);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t6 != null) {
 					if (IsArrayNotBuffer<T6>()) {
 						Array asArray = (Array)(object)t6;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T6>()) {
 						IList asList = (IList)t6;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t6);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t6);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t7 != null) {
 					if (IsArrayNotBuffer<T7>()) {
 						Array asArray = (Array)(object)t7;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T7>()) {
 						IList asList = (IList)t7;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t7);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t7);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t8 != null) {
 					if (IsArrayNotBuffer<T8>()) {
 						Array asArray = (Array)(object)t8;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T8>()) {
 						IList asList = (IList)t8;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t8);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t8);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t9 != null) {
 					if (IsArrayNotBuffer<T9>()) {
 						Array asArray = (Array)(object)t9;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T9>()) {
 						IList asList = (IList)t9;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t9);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t9);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t10 != null) {
 					if (IsArrayNotBuffer<T10>()) {
 						Array asArray = (Array)(object)t10;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T10>()) {
 						IList asList = (IList)t10;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t10);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t10);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t11 != null) {
 					if (IsArrayNotBuffer<T11>()) {
 						Array asArray = (Array)(object)t11;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T11>()) {
 						IList asList = (IList)t11;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t11);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t11);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t12 != null) {
 					if (IsArrayNotBuffer<T12>()) {
 						Array asArray = (Array)(object)t12;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T12>()) {
 						IList asList = (IList)t12;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t12);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t12);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t13 != null) {
 					if (IsArrayNotBuffer<T13>()) {
 						Array asArray = (Array)(object)t13;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T13>()) {
 						IList asList = (IList)t13;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t13);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t13);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				State.Call(argN, 0);
 			} finally {
@@ -3763,240 +5219,352 @@ namespace Luau.API.Types {
 				if (t1 != null) {
 					if (IsArrayNotBuffer<T1>()) {
 						Array asArray = (Array)(object)t1;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T1>()) {
 						IList asList = (IList)t1;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t1);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t1);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t2 != null) {
 					if (IsArrayNotBuffer<T2>()) {
 						Array asArray = (Array)(object)t2;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T2>()) {
 						IList asList = (IList)t2;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t2);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t2);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t3 != null) {
 					if (IsArrayNotBuffer<T3>()) {
 						Array asArray = (Array)(object)t3;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T3>()) {
 						IList asList = (IList)t3;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t3);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t3);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t4 != null) {
 					if (IsArrayNotBuffer<T4>()) {
 						Array asArray = (Array)(object)t4;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T4>()) {
 						IList asList = (IList)t4;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t4);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t4);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t5 != null) {
 					if (IsArrayNotBuffer<T5>()) {
 						Array asArray = (Array)(object)t5;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T5>()) {
 						IList asList = (IList)t5;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t5);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t5);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t6 != null) {
 					if (IsArrayNotBuffer<T6>()) {
 						Array asArray = (Array)(object)t6;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T6>()) {
 						IList asList = (IList)t6;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t6);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t6);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t7 != null) {
 					if (IsArrayNotBuffer<T7>()) {
 						Array asArray = (Array)(object)t7;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T7>()) {
 						IList asList = (IList)t7;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t7);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t7);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t8 != null) {
 					if (IsArrayNotBuffer<T8>()) {
 						Array asArray = (Array)(object)t8;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T8>()) {
 						IList asList = (IList)t8;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t8);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t8);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t9 != null) {
 					if (IsArrayNotBuffer<T9>()) {
 						Array asArray = (Array)(object)t9;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T9>()) {
 						IList asList = (IList)t9;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t9);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t9);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t10 != null) {
 					if (IsArrayNotBuffer<T10>()) {
 						Array asArray = (Array)(object)t10;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T10>()) {
 						IList asList = (IList)t10;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t10);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t10);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t11 != null) {
 					if (IsArrayNotBuffer<T11>()) {
 						Array asArray = (Array)(object)t11;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T11>()) {
 						IList asList = (IList)t11;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t11);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t11);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t12 != null) {
 					if (IsArrayNotBuffer<T12>()) {
 						Array asArray = (Array)(object)t12;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T12>()) {
 						IList asList = (IList)t12;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t12);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t12);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t13 != null) {
 					if (IsArrayNotBuffer<T13>()) {
 						Array asArray = (Array)(object)t13;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T13>()) {
 						IList asList = (IList)t13;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t13);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t13);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t14 != null) {
 					if (IsArrayNotBuffer<T14>()) {
 						Array asArray = (Array)(object)t14;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T14>()) {
 						IList asList = (IList)t14;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t14);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t14);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				State.Call(argN, LuauState.LUA_MULTRET);
 				int returnCount = State.GetTop() - oldTop;
@@ -4032,240 +5600,352 @@ namespace Luau.API.Types {
 				if (t1 != null) {
 					if (IsArrayNotBuffer<T1>()) {
 						Array asArray = (Array)(object)t1;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T1>()) {
 						IList asList = (IList)t1;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t1);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t1);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t2 != null) {
 					if (IsArrayNotBuffer<T2>()) {
 						Array asArray = (Array)(object)t2;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T2>()) {
 						IList asList = (IList)t2;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t2);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t2);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t3 != null) {
 					if (IsArrayNotBuffer<T3>()) {
 						Array asArray = (Array)(object)t3;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T3>()) {
 						IList asList = (IList)t3;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t3);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t3);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t4 != null) {
 					if (IsArrayNotBuffer<T4>()) {
 						Array asArray = (Array)(object)t4;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T4>()) {
 						IList asList = (IList)t4;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t4);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t4);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t5 != null) {
 					if (IsArrayNotBuffer<T5>()) {
 						Array asArray = (Array)(object)t5;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T5>()) {
 						IList asList = (IList)t5;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t5);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t5);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t6 != null) {
 					if (IsArrayNotBuffer<T6>()) {
 						Array asArray = (Array)(object)t6;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T6>()) {
 						IList asList = (IList)t6;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t6);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t6);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t7 != null) {
 					if (IsArrayNotBuffer<T7>()) {
 						Array asArray = (Array)(object)t7;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T7>()) {
 						IList asList = (IList)t7;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t7);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t7);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t8 != null) {
 					if (IsArrayNotBuffer<T8>()) {
 						Array asArray = (Array)(object)t8;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T8>()) {
 						IList asList = (IList)t8;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t8);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t8);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t9 != null) {
 					if (IsArrayNotBuffer<T9>()) {
 						Array asArray = (Array)(object)t9;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T9>()) {
 						IList asList = (IList)t9;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t9);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t9);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t10 != null) {
 					if (IsArrayNotBuffer<T10>()) {
 						Array asArray = (Array)(object)t10;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T10>()) {
 						IList asList = (IList)t10;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t10);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t10);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t11 != null) {
 					if (IsArrayNotBuffer<T11>()) {
 						Array asArray = (Array)(object)t11;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T11>()) {
 						IList asList = (IList)t11;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t11);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t11);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t12 != null) {
 					if (IsArrayNotBuffer<T12>()) {
 						Array asArray = (Array)(object)t12;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T12>()) {
 						IList asList = (IList)t12;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t12);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t12);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t13 != null) {
 					if (IsArrayNotBuffer<T13>()) {
 						Array asArray = (Array)(object)t13;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T13>()) {
 						IList asList = (IList)t13;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t13);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t13);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t14 != null) {
 					if (IsArrayNotBuffer<T14>()) {
 						Array asArray = (Array)(object)t14;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T14>()) {
 						IList asList = (IList)t14;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t14);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t14);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				State.Call(argN, 0);
 			} finally {
@@ -4288,257 +5968,377 @@ namespace Luau.API.Types {
 				if (t1 != null) {
 					if (IsArrayNotBuffer<T1>()) {
 						Array asArray = (Array)(object)t1;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T1>()) {
 						IList asList = (IList)t1;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t1);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t1);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t2 != null) {
 					if (IsArrayNotBuffer<T2>()) {
 						Array asArray = (Array)(object)t2;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T2>()) {
 						IList asList = (IList)t2;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t2);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t2);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t3 != null) {
 					if (IsArrayNotBuffer<T3>()) {
 						Array asArray = (Array)(object)t3;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T3>()) {
 						IList asList = (IList)t3;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t3);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t3);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t4 != null) {
 					if (IsArrayNotBuffer<T4>()) {
 						Array asArray = (Array)(object)t4;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T4>()) {
 						IList asList = (IList)t4;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t4);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t4);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t5 != null) {
 					if (IsArrayNotBuffer<T5>()) {
 						Array asArray = (Array)(object)t5;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T5>()) {
 						IList asList = (IList)t5;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t5);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t5);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t6 != null) {
 					if (IsArrayNotBuffer<T6>()) {
 						Array asArray = (Array)(object)t6;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T6>()) {
 						IList asList = (IList)t6;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t6);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t6);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t7 != null) {
 					if (IsArrayNotBuffer<T7>()) {
 						Array asArray = (Array)(object)t7;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T7>()) {
 						IList asList = (IList)t7;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t7);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t7);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t8 != null) {
 					if (IsArrayNotBuffer<T8>()) {
 						Array asArray = (Array)(object)t8;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T8>()) {
 						IList asList = (IList)t8;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t8);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t8);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t9 != null) {
 					if (IsArrayNotBuffer<T9>()) {
 						Array asArray = (Array)(object)t9;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T9>()) {
 						IList asList = (IList)t9;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t9);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t9);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t10 != null) {
 					if (IsArrayNotBuffer<T10>()) {
 						Array asArray = (Array)(object)t10;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T10>()) {
 						IList asList = (IList)t10;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t10);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t10);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t11 != null) {
 					if (IsArrayNotBuffer<T11>()) {
 						Array asArray = (Array)(object)t11;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T11>()) {
 						IList asList = (IList)t11;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t11);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t11);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t12 != null) {
 					if (IsArrayNotBuffer<T12>()) {
 						Array asArray = (Array)(object)t12;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T12>()) {
 						IList asList = (IList)t12;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t12);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t12);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t13 != null) {
 					if (IsArrayNotBuffer<T13>()) {
 						Array asArray = (Array)(object)t13;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T13>()) {
 						IList asList = (IList)t13;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t13);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t13);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t14 != null) {
 					if (IsArrayNotBuffer<T14>()) {
 						Array asArray = (Array)(object)t14;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T14>()) {
 						IList asList = (IList)t14;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t14);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t14);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t15 != null) {
 					if (IsArrayNotBuffer<T15>()) {
 						Array asArray = (Array)(object)t15;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T15>()) {
 						IList asList = (IList)t15;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t15);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t15);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				State.Call(argN, LuauState.LUA_MULTRET);
 				int returnCount = State.GetTop() - oldTop;
@@ -4574,257 +6374,377 @@ namespace Luau.API.Types {
 				if (t1 != null) {
 					if (IsArrayNotBuffer<T1>()) {
 						Array asArray = (Array)(object)t1;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T1>()) {
 						IList asList = (IList)t1;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t1);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t1);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t2 != null) {
 					if (IsArrayNotBuffer<T2>()) {
 						Array asArray = (Array)(object)t2;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T2>()) {
 						IList asList = (IList)t2;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t2);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t2);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t3 != null) {
 					if (IsArrayNotBuffer<T3>()) {
 						Array asArray = (Array)(object)t3;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T3>()) {
 						IList asList = (IList)t3;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t3);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t3);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t4 != null) {
 					if (IsArrayNotBuffer<T4>()) {
 						Array asArray = (Array)(object)t4;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T4>()) {
 						IList asList = (IList)t4;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t4);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t4);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t5 != null) {
 					if (IsArrayNotBuffer<T5>()) {
 						Array asArray = (Array)(object)t5;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T5>()) {
 						IList asList = (IList)t5;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t5);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t5);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t6 != null) {
 					if (IsArrayNotBuffer<T6>()) {
 						Array asArray = (Array)(object)t6;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T6>()) {
 						IList asList = (IList)t6;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t6);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t6);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t7 != null) {
 					if (IsArrayNotBuffer<T7>()) {
 						Array asArray = (Array)(object)t7;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T7>()) {
 						IList asList = (IList)t7;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t7);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t7);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t8 != null) {
 					if (IsArrayNotBuffer<T8>()) {
 						Array asArray = (Array)(object)t8;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T8>()) {
 						IList asList = (IList)t8;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t8);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t8);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t9 != null) {
 					if (IsArrayNotBuffer<T9>()) {
 						Array asArray = (Array)(object)t9;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T9>()) {
 						IList asList = (IList)t9;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t9);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t9);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t10 != null) {
 					if (IsArrayNotBuffer<T10>()) {
 						Array asArray = (Array)(object)t10;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T10>()) {
 						IList asList = (IList)t10;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t10);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t10);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t11 != null) {
 					if (IsArrayNotBuffer<T11>()) {
 						Array asArray = (Array)(object)t11;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T11>()) {
 						IList asList = (IList)t11;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t11);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t11);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t12 != null) {
 					if (IsArrayNotBuffer<T12>()) {
 						Array asArray = (Array)(object)t12;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T12>()) {
 						IList asList = (IList)t12;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t12);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t12);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t13 != null) {
 					if (IsArrayNotBuffer<T13>()) {
 						Array asArray = (Array)(object)t13;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T13>()) {
 						IList asList = (IList)t13;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t13);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t13);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t14 != null) {
 					if (IsArrayNotBuffer<T14>()) {
 						Array asArray = (Array)(object)t14;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T14>()) {
 						IList asList = (IList)t14;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t14);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t14);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t15 != null) {
 					if (IsArrayNotBuffer<T15>()) {
 						Array asArray = (Array)(object)t15;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T15>()) {
 						IList asList = (IList)t15;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t15);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t15);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				State.Call(argN, 0);
 			} finally {
@@ -4847,274 +6767,402 @@ namespace Luau.API.Types {
 				if (t1 != null) {
 					if (IsArrayNotBuffer<T1>()) {
 						Array asArray = (Array)(object)t1;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T1>()) {
 						IList asList = (IList)t1;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t1);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t1);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t2 != null) {
 					if (IsArrayNotBuffer<T2>()) {
 						Array asArray = (Array)(object)t2;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T2>()) {
 						IList asList = (IList)t2;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t2);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t2);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t3 != null) {
 					if (IsArrayNotBuffer<T3>()) {
 						Array asArray = (Array)(object)t3;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T3>()) {
 						IList asList = (IList)t3;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t3);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t3);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t4 != null) {
 					if (IsArrayNotBuffer<T4>()) {
 						Array asArray = (Array)(object)t4;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T4>()) {
 						IList asList = (IList)t4;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t4);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t4);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t5 != null) {
 					if (IsArrayNotBuffer<T5>()) {
 						Array asArray = (Array)(object)t5;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T5>()) {
 						IList asList = (IList)t5;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t5);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t5);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t6 != null) {
 					if (IsArrayNotBuffer<T6>()) {
 						Array asArray = (Array)(object)t6;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T6>()) {
 						IList asList = (IList)t6;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t6);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t6);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t7 != null) {
 					if (IsArrayNotBuffer<T7>()) {
 						Array asArray = (Array)(object)t7;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T7>()) {
 						IList asList = (IList)t7;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t7);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t7);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t8 != null) {
 					if (IsArrayNotBuffer<T8>()) {
 						Array asArray = (Array)(object)t8;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T8>()) {
 						IList asList = (IList)t8;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t8);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t8);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t9 != null) {
 					if (IsArrayNotBuffer<T9>()) {
 						Array asArray = (Array)(object)t9;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T9>()) {
 						IList asList = (IList)t9;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t9);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t9);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t10 != null) {
 					if (IsArrayNotBuffer<T10>()) {
 						Array asArray = (Array)(object)t10;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T10>()) {
 						IList asList = (IList)t10;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t10);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t10);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t11 != null) {
 					if (IsArrayNotBuffer<T11>()) {
 						Array asArray = (Array)(object)t11;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T11>()) {
 						IList asList = (IList)t11;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t11);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t11);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t12 != null) {
 					if (IsArrayNotBuffer<T12>()) {
 						Array asArray = (Array)(object)t12;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T12>()) {
 						IList asList = (IList)t12;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t12);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t12);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t13 != null) {
 					if (IsArrayNotBuffer<T13>()) {
 						Array asArray = (Array)(object)t13;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T13>()) {
 						IList asList = (IList)t13;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t13);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t13);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t14 != null) {
 					if (IsArrayNotBuffer<T14>()) {
 						Array asArray = (Array)(object)t14;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T14>()) {
 						IList asList = (IList)t14;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t14);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t14);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t15 != null) {
 					if (IsArrayNotBuffer<T15>()) {
 						Array asArray = (Array)(object)t15;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T15>()) {
 						IList asList = (IList)t15;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t15);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t15);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t16 != null) {
 					if (IsArrayNotBuffer<T16>()) {
 						Array asArray = (Array)(object)t16;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T16>()) {
 						IList asList = (IList)t16;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t16);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t16);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				State.Call(argN, LuauState.LUA_MULTRET);
 				int returnCount = State.GetTop() - oldTop;
@@ -5150,274 +7198,402 @@ namespace Luau.API.Types {
 				if (t1 != null) {
 					if (IsArrayNotBuffer<T1>()) {
 						Array asArray = (Array)(object)t1;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T1>()) {
 						IList asList = (IList)t1;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t1);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t1);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t2 != null) {
 					if (IsArrayNotBuffer<T2>()) {
 						Array asArray = (Array)(object)t2;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T2>()) {
 						IList asList = (IList)t2;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t2);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t2);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t3 != null) {
 					if (IsArrayNotBuffer<T3>()) {
 						Array asArray = (Array)(object)t3;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T3>()) {
 						IList asList = (IList)t3;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t3);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t3);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t4 != null) {
 					if (IsArrayNotBuffer<T4>()) {
 						Array asArray = (Array)(object)t4;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T4>()) {
 						IList asList = (IList)t4;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t4);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t4);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t5 != null) {
 					if (IsArrayNotBuffer<T5>()) {
 						Array asArray = (Array)(object)t5;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T5>()) {
 						IList asList = (IList)t5;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t5);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t5);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t6 != null) {
 					if (IsArrayNotBuffer<T6>()) {
 						Array asArray = (Array)(object)t6;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T6>()) {
 						IList asList = (IList)t6;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t6);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t6);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t7 != null) {
 					if (IsArrayNotBuffer<T7>()) {
 						Array asArray = (Array)(object)t7;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T7>()) {
 						IList asList = (IList)t7;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t7);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t7);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t8 != null) {
 					if (IsArrayNotBuffer<T8>()) {
 						Array asArray = (Array)(object)t8;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T8>()) {
 						IList asList = (IList)t8;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t8);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t8);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t9 != null) {
 					if (IsArrayNotBuffer<T9>()) {
 						Array asArray = (Array)(object)t9;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T9>()) {
 						IList asList = (IList)t9;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t9);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t9);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t10 != null) {
 					if (IsArrayNotBuffer<T10>()) {
 						Array asArray = (Array)(object)t10;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T10>()) {
 						IList asList = (IList)t10;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t10);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t10);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t11 != null) {
 					if (IsArrayNotBuffer<T11>()) {
 						Array asArray = (Array)(object)t11;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T11>()) {
 						IList asList = (IList)t11;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t11);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t11);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t12 != null) {
 					if (IsArrayNotBuffer<T12>()) {
 						Array asArray = (Array)(object)t12;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T12>()) {
 						IList asList = (IList)t12;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t12);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t12);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t13 != null) {
 					if (IsArrayNotBuffer<T13>()) {
 						Array asArray = (Array)(object)t13;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T13>()) {
 						IList asList = (IList)t13;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t13);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t13);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t14 != null) {
 					if (IsArrayNotBuffer<T14>()) {
 						Array asArray = (Array)(object)t14;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T14>()) {
 						IList asList = (IList)t14;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t14);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t14);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t15 != null) {
 					if (IsArrayNotBuffer<T15>()) {
 						Array asArray = (Array)(object)t15;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T15>()) {
 						IList asList = (IList)t15;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t15);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t15);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				if (t16 != null) {
 					if (IsArrayNotBuffer<T16>()) {
 						Array asArray = (Array)(object)t16;
-						State.PushArray(asArray, false);
 						argN += asArray.Length;
+						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asArray, false);
 					} else if (IsImmutableArrayNotBuffer<T16>()) {
 						IList asList = (IList)t16;
-						State.PushArray(asList, false);
 						argN += asList.Count;
+						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+
+						State.PushArray(asList, false);
 					} else {
-						State.Push(t16);
 						argN++;
+						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+						State.Push(t16);
 					}
 				} else {
-					State.PushNil();
 					argN++;
+					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					State.PushNil();
 				}
 				State.Call(argN, 0);
 			} finally {

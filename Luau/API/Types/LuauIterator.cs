@@ -122,7 +122,9 @@ namespace Luau.API.Types {
 
 			_state.EnterLock();
 			try {
-				state.PushValue(index);
+				if (!_state.CheckStack(3)) throw _state.EError("Stack overflow! Unable to allocate the space on the stack to prep the iterator.");
+
+				_state.PushValue(index);
 				_objectRef = state.Ref();
 
 				_state.NewArray(8);
@@ -237,6 +239,8 @@ namespace Luau.API.Types {
 
 			state.EnterLock();
 			try {
+				if (!state.CheckStack(2)) throw state.EError("Stack overflow! Unable to allocate the space on the stack to push the iterator.");
+
 				// Push callback:
 				state.PushCFunctionPtr(&LuauIteratorMoveNext, "__iter::MoveNext", 0);
 
@@ -267,6 +271,8 @@ namespace Luau.API.Types {
 		public static unsafe int PushIteratorToLuauStack(LuauState state, IEnumerator enumerator) {
 			state.EnterLock();
 			try {
+				if (!state.CheckStack(2)) throw state.EError("Stack overflow! Unable to allocate the space on the stack to push the iterator.");
+
 				// Push callback:
 				state.PushCFunctionPtr(&LuauIteratorMoveNext, "__iter::MoveNext", 0);
 
@@ -353,6 +359,8 @@ namespace Luau.API.Types {
 		public int PushCurrent() {
 			_state.EnterLock();
 			try {
+				if (!_state.CheckStack(2)) throw _state.EError("Stack overflow! Unable to push values needed to read the number of current values to push.");
+
 				_state.PushTable(_privateValuesStorage);
 				int privateValuesStorage = _state.GetTop();
 
@@ -364,6 +372,8 @@ namespace Luau.API.Types {
 					_state.Pop(); // Pop values storage.
 					return 0;
 				} else {
+					if (!_state.CheckStack(extraPushedValueCount)) throw _state.EError("Stack overflow! Unable to allocate space needed to push all return values.");
+
 					_state.RawGetI(privateValuesStorage, INDEX_PUBLIC_STATE);
 					for (int i = 0; i < extraPushedValueCount; i++) {
 						_state.RawGetI(privateValuesStorage, INDEX_VALUES + i);
@@ -388,6 +398,8 @@ namespace Luau.API.Types {
 		public bool MoveNext() {
 			_state.EnterLock();
 			try {
+				if (!_state.CheckStack(3)) throw _state.EError("Stack overflow! Unable to push values to invoke the iterator.");
+
 				_state.PushTable(_privateValuesStorage);
 				int privateValuesStorage = _state.GetTop();
 

@@ -441,7 +441,7 @@ namespace Luau.API {
 		/// <param name="index">The index of the object to read on the Luau stack.</param>
 		/// <param name="result">The resulting object that was read.</param>
 		/// <param name="checkedArithmetic">If <see langword="true"/>, conversions to integer types are checked and will raise <see cref="OverflowException"/>.</param>
-		public LuauType? TryToObject(Type type, int index, out object? result, bool checkedArithmetic = true) {
+		public LuauType? TryToObject(int index, Type type, out object? result, bool checkedArithmetic = true) {
 			if (ValueTupleAccessor.IsValueTupleType(type)) throw new NotSupportedException($"ValueTuple types cannot be used in this method. Use {nameof(TryToManyObjectsTuple)}");
 			if (IsNonBufferArray(type)) throw new NotSupportedException($"Array types cannot be used in this method, except for byte[] to read Buffer values. Use {nameof(TryToManyObjectsArray)} to read the values, or read as {nameof(StrongTableReference)} instead.");
 
@@ -785,7 +785,7 @@ namespace Luau.API {
 				object?[] values = new object?[desiredTypes.Length];
 				for (int typeIndex = 0; typeIndex < desiredTypes.Length; typeIndex++) {
 					int stackIndex = typeIndex + startIndex;
-					LuauType? readType = TryToObject(desiredTypes[typeIndex], stackIndex, out object? value, checkedArithmetic);
+					LuauType? readType = TryToObject(stackIndex, desiredTypes[typeIndex], out object? value, checkedArithmetic);
 					if (readType == null && requireTotalSuccess) {
 						result = default!;
 						return false;
@@ -939,7 +939,7 @@ namespace Luau.API {
 				}
 
 				Array target = storage;
-				Type arrayType = target.GetType().GetElementType()!;
+				Type elemType = target.GetType().GetElementType()!;
 				int endIndexInclusive = startIndex + target.Length;
 				if (endIndexInclusive > top) {
 					if (requireTotalSuccess) return false;
@@ -952,7 +952,7 @@ namespace Luau.API {
 
 				int writeHead = 0;
 				for (int index = startIndex; index <= endIndexInclusive; index++) {
-					LuauType? readType = TryToObject(arrayType, index, out object? result, checkedArithmetic);
+					LuauType? readType = TryToObject(index, elemType, out object? result, checkedArithmetic);
 					if (readType == null && requireTotalSuccess) return false;
 					target.SetValue(result, writeHead++);
 				}
@@ -988,7 +988,7 @@ namespace Luau.API {
 				if (top - startIndex <= 0) return;
 
 				Array target = storage;
-				Type arrayElemType = target.GetType().GetElementType()!;
+				Type elemType = target.GetType().GetElementType()!;
 				int endIndexInclusive = startIndex + target.Length;
 				if (endIndexInclusive > top) {
 					endIndexInclusive = top;
@@ -998,12 +998,12 @@ namespace Luau.API {
 				for (int index = startIndex; index <= endIndexInclusive; index++) {
 					object? result;
 					try {
-						LuauType? type = TryToObject(arrayElemType, index, out result, checkedArithmetic);
+						LuauType? type = TryToObject(index, elemType, out result, checkedArithmetic);
 						if (type == null) {
-							throw EError($"Invalid type for parameter '{parameterName}[{writeHead + 1}]' (expected {GetBestLuauTypeName(arrayElemType)}, got {RichTypeNameOf(index)}).");
+							throw EError($"Invalid type for parameter '{parameterName}[{writeHead + 1}]' (expected {GetBestLuauTypeName(elemType)}, got {RichTypeNameOf(index)}).");
 						}
 					} catch (OverflowException) {
-						throw EError($"Invalid value for parameter '{parameterName}[{writeHead + 1}]' ({ToNumberImplicit(index):R} exceeds the limits of type {arrayElemType}).");
+						throw EError($"Invalid value for parameter '{parameterName}[{writeHead + 1}]' ({ToNumberImplicit(index):R} exceeds the limits of type {elemType}).");
 					}
 					target.SetValue(result, writeHead++);
 				}
@@ -1460,24 +1460,29 @@ namespace Luau.API {
 		public LuauCFunction PushCSDelegate(Delegate @delegate) {
 			LuauCFunction cfunc = MethodAdapter.MakeAdapter(@delegate);
 
-			// Push it as a closure. We also have to support multicast delegates just in case!
-			// From MSDN: "Each delegate in the array represents exactly one method."
-			// ^ https://learn.microsoft.com/en-us/dotnet/api/system.delegate.getinvocationlist?view=net-10.0
-			Delegate[] invocationList = @delegate.GetInvocationList();
-			PushCFunction(cfunc, cfunc.Method.Name, 0);
-			PushInteger(invocationList.Length);
-			if (!@delegate.Method.IsStatic) {
-				NewArray(invocationList.Length);
-				for (int i = 0; i < invocationList.Length; i++) {
-					Push(invocationList[i].Target);
-					RawSetI(-2, i + 1);
+			lock (_stateLock) {
+				// Push it as a closure. We also have to support multicast delegates just in case!
+				// From MSDN: "Each delegate in the array represents exactly one method."
+				// ^ https://learn.microsoft.com/en-us/dotnet/api/system.delegate.getinvocationlist?view=net-10.0
+				if (!CheckStack(4)) {
+					Error("Stack overflow! Unable to allocate the stack space to push upvalues for C# delegate.");
 				}
-			} else {
-				PushNil();
+				Delegate[] invocationList = @delegate.GetInvocationList();
+				PushCFunction(cfunc, cfunc.Method.Name, 0);
+				PushInteger(invocationList.Length);
+				if (!@delegate.Method.IsStatic) {
+					NewArray(invocationList.Length);
+					for (int i = 0; i < invocationList.Length; i++) {
+						Push(invocationList[i].Target);
+						RawSetI(-2, i + 1);
+					}
+				} else {
+					PushNil();
+				}
+				PushCFunctionPtr(&CSClosureInvocationHelper, "CSFunctionClosureInvocationHelper", 3);
+
+				return cfunc;
 			}
-			PushCFunctionPtr(&CSClosureInvocationHelper, "CSFunctionClosureInvocationHelper", 3);
-				
-			return cfunc;
 		}
 
 		/// <summary>
@@ -1490,6 +1495,7 @@ namespace Luau.API {
 		private static int CSClosureInvocationHelper(PLuaState L) {
 			using LuauState state = new LuauState(L);
 			state.EnterLock();
+			int oldTop = state.GetTop();
 			try {
 				// The function is in upvalue slot 1.
 				// The number of closures (invocations) is in slot 2.
@@ -1523,6 +1529,7 @@ namespace Luau.API {
 				}
 				return 0;
 			} finally {
+				state.SetTop(oldTop);
 				state.ExitLock();
 			}
 		}
@@ -1888,7 +1895,10 @@ namespace Luau.API {
 				string message = exc.Message;
 				try {
 					LuauDebugInfo debugInfo = Current.GetDebugInfoForLog(1);
-					if (exc is not LuauStatusException) {
+					if (exc is LuauStatusException lse) {
+						//message += "\n" + exc.StackTrace;
+						InvokeLog(Current, LogKind.Error, message, debugInfo);
+					} else {
 						// If it is, the message already includes the relevant text. And it's more accurate.
 						//message += "\n" + exc.StackTrace;
 						string? trace = Current.DebugTrace();
@@ -1896,10 +1906,8 @@ namespace Luau.API {
 							//trace = string.Join('\n', trace.Split('\n').SkipWhile(static seg => seg.StartsWith("[C]")));
 							message += "\n" + trace;
 						}
-					} else {
-						//message += "\n" + exc.StackTrace;
+						InvokeLog(Current, LogKind.Error, message, debugInfo);
 					}
-					InvokeLog(Current, LogKind.Error, message, debugInfo);
 				} catch { }
 
 				// And perhaps the most vital thing here:

@@ -53,20 +53,15 @@ namespace Luau.API {
 			using LuauState state = new LuauState(L);
 			state.EnterLock();
 			try {
+				if (!state.CheckStack(1)) return state.Error("Stack overflow! Unable to allocate stack space for C# Type return.");
 				if (!state.IsString(1)) return state.Error($"Invalid type for parameter 'fullname' (expected string, got {state.RichTypeNameOf(1)}).");
 				string fullName = state.ToStringImplicit(1)!;
 
 				foreach (MemberAccessMarshal accessMarshal in MemberAccessMarshals) {
 					Type? resolved = accessMarshal.GetTypeByName(fullName);
 					if (resolved != null) {
-						if (state.ToBooleanImplicit(UpvalueIndex(1))) {
-							state.Push(resolved);
-							state.SetGlobal(resolved.Name);
-							return 0;
-						} else {
-							state.Push(resolved);
-							return 1;
-						}
+						state.Push(resolved);
+						return 1;
 					}
 				}
 
@@ -86,6 +81,10 @@ namespace Luau.API {
 			using LuauState state = new LuauState(L);
 			state.EnterLock();
 			try {
+				if (!state.CheckStack(4)) {
+					return state.Error("Stack overflow! Unable to allocate space for necessary upvalues in deferred require.");
+				}
+
 				// We need two elements on the stack before this is over.
 				// The first is the argument(s) to pass into require()
 				// The second is the amount of those arguments.
@@ -135,20 +134,23 @@ namespace Luau.API {
 			try {
 				// First: Check the cache. If we have a cached result, return it.
 				if (!state.IsNil(UpvalueIndex(4))) {
-					state.GetUpvalue(4);
+					if (!state.CheckStack(1)) return state.Error("Stack overflow! Unable to allocate the slot to return the cached module.");
+					state.PushUpvalue(4);
 					return 1;
 				}
 
 				//state.PushCFunctionPtr(&_Require, "require", 0);
-				// The third upvalue is the require function.
-				state.PushValue(UpvalueIndex(3));
 
 				// The number of arguments determines the behavior of how we read the passed first argument.
 				int argN = (int)state.ToIntegerExplicit(UpvalueIndex(2));
+				if (!state.CheckStack(argN + 1)) return state.Error("Stack overflow! Unable to allocate the slots to push the argument(s) for the require call.");
+
+				// The third upvalue is the require function.
+				state.PushUpvalue(3);
 				if (argN == 1) {
 					// Fast path: We store the argument directly, instead of an array of arguments, when there's just one.
 					// Push it directly.
-					state.PushValue(UpvalueIndex(1));
+					state.PushUpvalue(1);
 				} else if (argN > 1) {
 					// Slow path: More than one argument was defined, so we use an array to store them. We need to unpack it.
 					for (int i = 1; i <= argN; i++) {
@@ -158,8 +160,8 @@ namespace Luau.API {
 
 				// With everything on the stack, require can be called.
 				state.Call(argN, 1);
-				state.Dup();
-				state.SetUpvalue(4); // Store it in the cache also.
+				state.ReplaceUpvalue(4); // Store it in the cache also.
+				state.PushUpvalue(4); // n.b. I don't use my normal dup trick here because this way I guarantee the stack check above is still good.
 				return 1;
 			} finally {
 				state.ExitLock();
@@ -268,6 +270,7 @@ namespace Luau.API {
 			using LuauState state = new LuauState(L);
 			state.EnterLock();
 			try {
+				if (!state.CheckStack(1)) return state.Error("Stack overflow! Unable to allocate stack slot for the name of the type.");
 				state.Push(state.RichTypeNameOf(1));
 				return 1;
 			} finally {
@@ -289,11 +292,15 @@ namespace Luau.API {
 					return 1;
 
 				} else if (state.IsNumber(1)) {
+					if (!state.CheckStack(1)) return state.Error("Stack overflow! Unable to allocate stack slot for the integer result.");
+
 					double value = state.ToNumberImplicit(1);
 					state.PushInteger((long)value);
 					return 1;
 
 				} else if (state.IsString(1)) {
+					if (!state.CheckStack(1)) return state.Error("Stack overflow! Unable to allocate stack slot for the integer result.");
+
 					string text = state.ToStringImplicit(1)!;
 					bool success;
 					long value;
@@ -310,6 +317,7 @@ namespace Luau.API {
 					return 1;
 				}
 
+				if (!state.CheckStack(1)) return state.Error("Stack overflow! Unable to allocate stack slot for the integer result.");
 				state.PushNil();
 				return 1;
 			} finally {
@@ -327,6 +335,8 @@ namespace Luau.API {
 			using LuauState state = new LuauState(L);
 			state.EnterLock();
 			try {
+				if (!state.CheckStack(1)) return state.Error("Stack overflow! Unable to allocate stack slot for the boolean result.");
+
 				const long MAX_SAFE = 1 << 53;
 				const long MIN_SAFE = -MAX_SAFE;
 				state.AssertIsInteger("value", 1, false);
@@ -350,6 +360,7 @@ namespace Luau.API {
 				using LuauState state = new LuauState(L);
 				state.EnterLock();
 				try {
+					if (!state.CheckStack(1)) return state.Error("Stack overflow! Unable to allocate stack slot for the table result.");
 					state.PushValue(UpvalueIndex(1));
 					return 1;
 				} finally {
@@ -362,7 +373,7 @@ namespace Luau.API {
 			state.EnterLock();
 			try {
 				int argN = state.GetTop();
-				if (!state.CheckStack(4)) return state.Error("Stack overflow!");
+				if (!state.CheckStack(4)) return state.Error("Stack overflow! Unable to allocate the space for the packing closure.");
 
 				state.NewArray(argN);
 				state.NewTable(0, 1);
