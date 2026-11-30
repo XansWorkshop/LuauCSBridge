@@ -3,7 +3,8 @@ using System;
 using System.Collections.Generic;
 using System.Text;
 
-using Luau.Implementation.Attributes;
+
+using Luau.API.Attributes;
 
 namespace Luau.API.Tests {
 	

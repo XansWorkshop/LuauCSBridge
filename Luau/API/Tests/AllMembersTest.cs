@@ -7,8 +7,8 @@ using System.Text;
 using Godot;
 
 using Luau.API.Access;
+using Luau.API.Attributes;
 using Luau.API.Types;
-using Luau.Implementation.Attributes;
 
 namespace Luau.API.Tests {
 
@@ -46,6 +46,9 @@ namespace Luau.API.Tests {
 
 		[ExposeToLuau]
 		public string Property { get; set; } = "aaaa";
+
+		[ExposeToLuau]
+		public int IntProperty { get; set; }
 
 		[ExposeToLuau(AllowPropertySetter = false)]
 		public string ThisIsReadOnlyInLuau { get; set; } = "asdfasdfa";

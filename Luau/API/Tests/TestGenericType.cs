@@ -6,7 +6,8 @@ using System.Text;
 
 using Godot;
 
-using Luau.Implementation.Attributes;
+
+using Luau.API.Attributes;
 
 namespace Luau.API.Tests {
 	
