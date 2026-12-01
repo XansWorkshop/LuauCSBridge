@@ -37,18 +37,40 @@ namespace Luau.API {
 
 		#region Luau => C#
 
-		/// <inheritdoc cref="TryToObject"/>
-		/// <remarks>
-		/// This variation of the method is intended for reading method parameters. As such this also uses a <see langword="ref"/> parameter
-		/// so that its existing value can be kept if the read value is <see cref="LuauType.Nil"/> or <see cref="LuauType.None"/>, thus implementing
-		/// default parameters.
-		/// </remarks>
-		/// <param name="parameterName">The name of the parameter for the invalid type error.</param>
+		/// <summary>
+		/// <strong>Note:</strong> This variation of the method is intended for reading parameters.
+		/// <para/>
+		/// Reads the value at the provided <paramref name="index"/> on the Luau stack as an object reference or struct.
+		/// This returns the <see cref="LuauType"/> of the value that was read, or causes this state to error if the value could not be read
+		/// specifically due to a type mismatch (i.e. the value on the Luau stack could not be interpreted as an instance of <typeparamref name="T"/>,
+		/// or the type was userdata but it could not be cast into an instance of <typeparamref name="T"/>; note that <c>nil</c> is <em>not</em> considered
+		/// invalid, and returns <see cref="LuauType.Nil"/> or <see cref="LuauType.None"/> depending on why the value was nil).
+		/// <para/>
+		/// In addition to managed objects and unmanaged memory stored as <c>userdata</c>, this also supports all primitive types
+		/// (<see cref="bool"/>, <see cref="sbyte"/>, <see cref="byte"/>, <see cref="short"/>, <see cref="ushort"/>, <see cref="int"/>, <see cref="uint"/>,
+		/// <see cref="long"/>, <see cref="ulong"/>, <see cref="ssize_t"/>, <see cref="size_t"/>, <see cref="char"/>, <see cref="float"/>, and <see cref="double"/>),
+		/// <see cref="byte"/>[], <see cref="Type"/>, <see cref="RuntimeTypeHandle"/>, Vector types (<see cref="Vector2"/>, <see cref="Vector3"/>, <see cref="Vector4"/>, 
+		/// <see cref="Vector128{T}"/> of <see cref="float"/>), <see cref="Quaternion"/>, <see cref="Plane"/>, <see cref="string"/>, <see cref="Godot.StringName"/>, 
+		/// <see cref="Half"/>, <see cref="decimal"/>, the intermediary types provided by this library (<see cref="StrongFunctionReference"/>, 
+		/// <see cref="StrongTableReference"/> (and <see cref="IEnumerable{T}"/> of <see cref="ReadOnlySpan{T}"/> of <see cref="object"/>, which it implements), 
+		/// <see cref="StrongUserdataReference"/>, <see cref="LuauState"/>, <see cref="EventHandle"/>, and <see cref="EventConnection"/>). 
+		/// <para/>
+		/// This also supports boxing values, including into <see cref="ValueType"/> and <see cref="Enum"/>, where applicable. When boxing, the "most default" type
+		/// will be used (<see cref="long"/> for integer, <see cref="double"/> for number, <see cref="Vector4"/> for vector. Type declaration userdatas will box into
+		/// <see cref="Type"/> if the type parameter is <see cref="object"/>, or <see cref="RuntimeTypeHandle"/> if the type parameter is <see cref="ValueType"/>. 
+		/// Note that numbers/integers stored in Luau cannot be <em>cast into and boxed</em> as <see cref="Enum"/> itself, as <see cref="Enum"/> requires a type 
+		/// to be attached to it to function. However, casting numbers/integers to enums with a concrete type <em>is</em> supported).
+		/// <para/>
+		/// The standard numeric types of Luau are <see cref="long"/> and <see cref="double"/>. These will never overflow, and are considered the "safe" options for
+		/// numeric conversions. For convenience, non-boxed enum types can be converted into integer values as well.
+		/// </summary>
+		/// <typeparam name="T"></typeparam>
+		/// <param name="parameterName">The name of the parameter this is from, for the error message.</param>
 		/// <param name="index">The index of the object to read on the Luau stack.</param>
 		/// <param name="result">The resulting object or value that was read.</param>
-		/// <param name="checkedArithmetic">If <see langword="true"/>, conversions to integer types are checked and will raise a Luau error.</param>
+		/// <param name="checkedArithmetic">If <see langword="true"/>, conversions to integer types are checked and will raise <see cref="OverflowException"/>.</param>
 		/// <returns></returns>
-		/// <exception cref="SEHException">Conversion failed due to a type mismatch.</exception>
+		/// <exception cref="OverflowException">If <paramref name="checkedArithmetic"/> is <see langword="true"/> and <typeparamref name="T"/> is an integer type that is unable to represent what is stored in Luau.</exception>
 		public LuauType ToObjectOrLuauError<T>(string parameterName, int index, ref T? result, bool checkedArithmetic = true) {
 			try {
 				LuauType? type = TryToObject(index, out T? resultStorage, checkedArithmetic);
