@@ -88,8 +88,9 @@ namespace Luau.API.Access {
 		/// <paramref name="name"/> as requested by Luau.
 		/// <para/>
 		/// This may return a <see cref="MethodInfo"/> (which will be called with no arguments), a <see cref="PropertyInfo"/> 
-		/// (which will have its getter invoked with no arguments), or a <see cref="FieldInfo"/> (which will have its value read).
-		/// It can also return an <see cref="EventInfo"/>, which will automatically be wrapped into a <see cref="EventHandle"/>.
+		/// (which is identical to returning its <see cref="PropertyInfo.GetMethod"/>), or a <see cref="FieldInfo"/> (which will have
+		/// its value read). It can also return an <see cref="EventInfo"/>, which will automatically be wrapped into a 
+		/// <see cref="EventHandle"/>.
 		/// <para/>
 		/// <strong>Enum Type Warning:</strong> Enums <strong>do not call this method</strong> and always expose every field.
 		/// </summary>
@@ -112,8 +113,9 @@ namespace Luau.API.Access {
 		/// In the case of C#, this should return the member with the provided <paramref name="name"/>. As part of Lua's semantics,
 		/// assignments cannot be method calls, so this should ideally return a <see cref="PropertyInfo"/> or a <see cref="FieldInfo"/>.
 		/// <para/>
-		/// This may return a <see cref="PropertyInfo"/> (which will have its setter invoked with one argument), or a <see cref="FieldInfo"/> 
-		/// (which will have its value written to).
+		/// This may return a <see cref="MethodInfo"/> (which will be called with one argument), a <see cref="PropertyInfo"/> (which is
+		/// identical to returning its <see cref="PropertyInfo.SetMethod"/>), or a <see cref="FieldInfo"/> (which will have its value written to).
+		/// <see cref="EventInfo"/> returns are not valid in setters.
 		/// </summary>
 		/// <remarks>
 		/// <strong>Method Overloads:</strong> Due to how Lua works, method overloads are not easily possible. This is because at
@@ -151,5 +153,6 @@ namespace Luau.API.Access {
 		/// <param name="rejectionReason">If this method returns <see langword="null"/>, this is why.</param>
 		/// <returns></returns>
 		public abstract PropertyInfo? OnIntegerSet(Type declaringType, out Type? indexType, out RejectionReason rejectionReason);
+
 	}
 }
