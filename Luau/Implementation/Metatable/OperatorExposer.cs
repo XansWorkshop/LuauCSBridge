@@ -21,6 +21,10 @@ namespace Luau.Implementation.Metatable {
 	/// </summary>
 	internal static class OperatorExposer {
 
+		// FIXME: This class works. But it's slow, and it's really messy and icky and I don't like it being in my codebase.
+		// I'd like some cleaner way to resolve operators by parameter type, but I don't know if that's possible.
+		// The caching is also less than ideal, it wastes a lot of memory.
+
 		private static readonly Dictionary<Type, Dictionary<Type, OperatorDelegateStorage>> BINARY_CACHE = [];
 
 		private static readonly Dictionary<Type, OperatorDelegateStorage> UNARY_CACHE = [];

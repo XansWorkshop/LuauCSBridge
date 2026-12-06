@@ -38,6 +38,14 @@ namespace Luau.API.Tests {
 			}
 		}
 
+		private int[] _backing = new int[3];
+
+		[ExposeToLuau]
+		public int this[int index] {
+			get => _backing[index];
+			set => _backing[index] = value;
+		}
+
 		[ExposeToLuau]
 		public int field;
 
@@ -73,6 +81,19 @@ namespace Luau.API.Tests {
 			for (int i = 0; i < extra.Length; i++) {
 				GD.Print($"extra[{i}]: {extra[i]}");
 			}
+		}
+
+		/// <summary>
+		/// Not functional at this time.
+		/// </summary>
+		/// <param name="okay"></param>
+		[ExposeToLuau]
+		public void EnumerableMethod(IEnumerable<string> okay) {
+			foreach (string value in okay) GD.Print(value);
+		}
+		[ExposeToLuau]
+		public void EnumerableMethodTable(StrongTableReference table) {
+			
 		}
 
 

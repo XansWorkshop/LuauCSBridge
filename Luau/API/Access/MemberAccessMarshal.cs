@@ -125,5 +125,31 @@ namespace Luau.API.Access {
 		/// <param name="rejectionReason">If this method returns <see langword="null"/>, this is why.</param>
 		/// <returns></returns>
 		public abstract MemberInfo? OnMemberSet(Type declaringType, string name, out RejectionReason rejectionReason);
+
+		/// <summary>
+		/// Invoked as part of both Luau's <c>__index</c> method, this is used when reading from a C# type with a number or integer.
+		/// String keys go to <see cref="OnMemberGet(Type, string, out RejectionReason)"/>.
+		/// <para/>
+		/// Note that this is intended for array-like access, so the Luau value is adjusted appropriately such that [1] in Luau is passed to C# as [0] (as
+		/// these refer to the same position in the array between the two languages).
+		/// </summary>
+		/// <param name="declaringType">The type that is being read from or written to.</param>
+		/// <param name="indexType">The type of the index, which should be an integer type.</param>
+		/// <param name="rejectionReason">If this method returns <see langword="null"/>, this is why.</param>
+		/// <returns></returns>
+		public abstract PropertyInfo? OnIntegerGet(Type declaringType, out Type? indexType, out RejectionReason rejectionReason);
+
+		/// <summary>
+		/// Invoked as part of both Luau's <c>__newindex</c> method, this is used when writing to a C# type with a number or integer.
+		/// String keys go to <see cref="OnMemberSet(Type, string, out RejectionReason)"/>.
+		/// <para/>
+		/// Note that this is intended for array-like access, so the Luau value is adjusted appropriately such that [1] in Luau is passed to C# as [0] (as
+		/// these refer to the same position in the array between the two languages).
+		/// </summary>
+		/// <param name="declaringType">The type that is being read from or written to.</param>
+		/// <param name="indexType">The type of the index, which should be an integer type.</param>
+		/// <param name="rejectionReason">If this method returns <see langword="null"/>, this is why.</param>
+		/// <returns></returns>
+		public abstract PropertyInfo? OnIntegerSet(Type declaringType, out Type? indexType, out RejectionReason rejectionReason);
 	}
 }

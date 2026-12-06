@@ -480,12 +480,48 @@ namespace Luau.Implementation.Metatable {
 				if (type == null) return state.Error("This __index metamethod can only be used on an instance of a C# type, or a type table.");
 				bool targetIsType = state.GetUserdataTag(1) == LuauTypeStorage.USERDATA_TAG_CSHARP_TYPE_DECLARATION;
 
-				state.AssertIsString("memberName", 2, false);
-				string key = state.ToStringExplicit(2, false)!;
-
 				if (!LuauState.MemberAccessMarshals.Any(marshal => marshal.IsTypeAllowed(type))) {
 					return state.Error($"Type '{type.Name}' is restricted. New instances cannot be created, and no properties nor functions are accessible.");
 				}
+
+				// Special case:
+				LuauType typeOfKey = state.TypeOf(2);
+				if (typeOfKey == LuauType.Number || typeOfKey == LuauType.Integer) {
+					if (type.IsEnum) {
+						// Special case.
+						return state.Error(RejectionReasonHelpers.MakeErrorMessage(RejectionReason.NoSuchMember, type.Name, "[indexer]", false));
+					}
+
+					double value = state.ToNumberImplicit(2);
+					long intValue = state.ToIntegerImplicit(2);
+					if (value == intValue) {
+						ImmutableArray<MemberAccessMarshal> intAllowance = LuauState.MemberAccessMarshals;
+						RejectionReason intLastRejectionReason = RejectionReason.NoSuchMember;
+						for (int i = 0; i < intAllowance.Length; i++) {
+							PropertyInfo? getter = intAllowance[i].OnIntegerGet(type, out Type? indexType, out intLastRejectionReason);
+							if (getter != null)  {
+								if (getter.GetMethod != null) {
+									if (!state.CheckStack(1)) return state.Error("Stack overflow! Insufficient space to prepare indexer.");
+
+									object? instance = null;
+									if (!getter.GetMethod.IsStatic) state.TryToObject(1, type, out instance);
+									state.TryToObject(2, indexType!, out object? boxedIndex);
+									boxedIndex = DecrementBoxedIntegerOrIOR(boxedIndex!);
+									state.Push(getter.GetValue(instance, [boxedIndex]));
+									return 1;
+								} else {
+									return state.Error(RejectionReasonHelpers.MakeErrorMessage(RejectionReason.ReadOrWriteOnly, type.Name, "[indexer]", true));
+								}
+							}
+						}
+						return state.Error(RejectionReasonHelpers.MakeErrorMessage(RejectionReason.NoSuchMember, type.Name, "[indexer]", true));
+					} else {
+						return state.Error($"Invalid value for parameter 'memberName' (as a number, it should be a whole number with no decimals).");
+					}
+				} else if (typeOfKey != LuauType.String) {
+					return state.Error($"Invalid type for parameter 'memberName' (expected (string | number | integer), got {state.RichTypeNameOf(2)}).");
+				}
+				string key = state.ToStringExplicit(2, false)!;
 
 				// Special:
 				int builtIn = TryIndexingBuiltInMethod(state, key);
@@ -800,12 +836,50 @@ namespace Luau.Implementation.Metatable {
 					return state.Error($"Type '{type.Name}' is restricted. New instances cannot be created, and no properties nor functions are accessible.");
 				}
 
-				// TODO:
-				// Should __newindex also access Item (the indexer in C#)?
+				// Special case:
+				LuauType typeOfKey = state.TypeOf(2);
+				if (typeOfKey == LuauType.Number || typeOfKey == LuauType.Integer) {
+					if (type.IsEnum) {
+						// Special case.
+						return state.Error(RejectionReasonHelpers.MakeErrorMessage(RejectionReason.NoSuchMember, type.Name, "[indexer]", false));
+					}
 
-				state.AssertIsString("memberName", 2, false);
+					double value = state.ToNumberImplicit(2);
+					long intValue = state.ToIntegerImplicit(2);
+
+					// n.b. number is implicit and integer is explicit intentionally.
+					// The former skips an IsNumber() call.
+					// The latter skips an IsNumber()/IsString() call to convert/parse.
+					if (value == intValue) {
+						ImmutableArray<MemberAccessMarshal> intAllowance = LuauState.MemberAccessMarshals;
+						RejectionReason intLastRejectionReason = RejectionReason.NoSuchMember;
+						for (int i = 0; i < intAllowance.Length; i++) {
+							PropertyInfo? setter = intAllowance[i].OnIntegerSet(type, out Type? indexType, out intLastRejectionReason);
+							if (setter != null) {
+								if (setter.SetMethod != null) {
+									if (!state.CheckStack(1)) return state.Error("Stack overflow! Insufficient space to prepare newindexer.");
+
+									object? instance = null;
+									if (!setter.SetMethod.IsStatic) state.TryToObject(1, type, out instance);
+									state.TryToObject(2, indexType!, out object? boxedIndex);
+									state.TryToObject(3, setter.PropertyType, out object? boxedValue);
+									boxedIndex = DecrementBoxedIntegerOrIOR(boxedIndex!);
+									setter.SetValue(instance, boxedValue, [boxedIndex]);
+
+									return 0;
+								} else {
+									return state.Error(RejectionReasonHelpers.MakeErrorMessage(RejectionReason.ReadOrWriteOnly, type.Name, "[indexer]", false));
+								}
+							}
+						}
+						return state.Error(RejectionReasonHelpers.MakeErrorMessage(RejectionReason.NoSuchMember, type.Name, "[indexer]", false));
+					} else {
+						return state.Error($"Invalid value for parameter 'memberName' (as a number, it should be a whole number with no decimals).");
+					}
+				} else if (typeOfKey != LuauType.String) {
+					return state.Error($"Invalid type for parameter 'memberName' (expected (string | number | integer), got {state.RichTypeNameOf(2)}).");
+				}
 				string key = state.ToStringExplicit(2, false)!;
-
 				if (type.IsEnum) {
 					// Special case.
 					return state.Error(RejectionReasonHelpers.MakeErrorMessage(RejectionReason.ReadOrWriteOnly, type.Name, key, false));
@@ -1351,6 +1425,38 @@ namespace Luau.Implementation.Metatable {
 			};
 		}
 
+		private static object DecrementBoxedIntegerOrIOR(object boxedInt) {
+			checked {
+				if (boxedInt is sbyte i8) {
+					//if (i8 == sbyte.MinValue) throw new IndexOutOfRangeException();
+					return i8 - 1;
+				} else if (boxedInt is byte u8) {
+					//if (u8 == byte.MinValue) throw new IndexOutOfRangeException();
+					return u8 - 1;
+				} else if (boxedInt is short s16) {
+					//if (s16 == short.MinValue) throw new IndexOutOfRangeException();
+					return s16 - 1;
+				} else if (boxedInt is ushort u16) {
+					//if (u16 == ushort.MinValue) throw new IndexOutOfRangeException();
+					return u16 - 1;
+				} else if (boxedInt is int s32) {
+					//if (s32 == int.MinValue) throw new IndexOutOfRangeException();
+					return s32 - 1;
+				} else if (boxedInt is uint u32) {
+					//if (u32 == uint.MinValue) throw new IndexOutOfRangeException();
+					return u32 - 1;
+				} else if (boxedInt is long s64) {
+					//if (s64 == long.MinValue) throw new IndexOutOfRangeException();
+					return s64 - 1;
+				} else if (boxedInt is ulong u64) {
+					//if (u64 == ulong.MinValue) throw new IndexOutOfRangeException();
+					return u64 - 1;
+				} else {
+					throw new NotSupportedException("The numeric type provided is not supported for use in indices.");
+				}
+			}
+		}
+
 		#region ...For Enums
 
 		private static (Type enumType, ulong[] valuesAsUInt64) CommonEnumFilter(LuauState state, bool mustBeFlags, [CallerMemberName] string methodName = "<? metadata failure in C# ?>") {
@@ -1483,21 +1589,6 @@ namespace Luau.Implementation.Metatable {
 				}
 				state.Pop(); // Free up space.
 				state.PushBoolean((testValue & joinedOtherValues) == 0);
-				return 1;
-			} finally {
-				state.ExitLock();
-			}
-		}
-
-		[UnmanagedCallersOnly]
-		private static int GetName(PLuaState L) {
-			using LuauState state = new LuauState(L);
-			state.EnterLock();
-			try {
-				state.TryToObject(1, out Enum? boxedEnum);
-				if (boxedEnum == null) return state.Error($"Unexpected type for parameter 'self' (expected any Enum, got {state.RichTypeNameOf(1)}).");
-				state.Pop(); // Free up space.
-				state.PushString(Enum.GetName(boxedEnum.GetType(), boxedEnum));
 				return 1;
 			} finally {
 				state.ExitLock();

@@ -87,6 +87,8 @@ namespace Luau.API.Types {
 		~StrongTableReference() => Dispose(false);
 
 		/// <summary>
+		/// <strong>Danger:</strong> This uses Luau's indexing semantics; <em>1</em> is the first index, <em>not 0!</em>
+		/// <para/>
 		/// Access this table as you might in Luau. This will use <c>__index</c> and <c>__newindex</c> where applicable.
 		/// <para/>
 		/// It is valid to set <see langword="null"/> - this will remove the value from the table.
@@ -342,13 +344,17 @@ namespace Luau.API.Types {
 		}
 
 		/// <summary>
+		/// <strong>Danger:</strong> This uses Luau's indexing semantics; <em>1</em> is the first index, <em>not 0!</em>
+		/// <para/>
 		/// Accesses this table using <see cref="LuauState.RawGetI(int, int)"/>.
 		/// <para/>
 		/// This is the best method to use when reading integer keys from a table. Bypasses <c>__index</c>.
 		/// </summary>
 		/// <param name="key">The integer key of the field.</param>
-		public T? RawGetI<T>(int key) {
+		/// <param name="yesIKnow1IsTheStart">Set to true to disable the error that occurs when <paramref name="key"/> is set to 0.</param>
+		public T? RawGetI<T>(int key, bool yesIKnow1IsTheStart = false) {
 			ObjectDisposedException.ThrowIf(_state == null, this);
+			if (key == 0 && !yesIKnow1IsTheStart) throw new ArgumentOutOfRangeException(nameof(key), $"A key of 0 was input, but Luau arrays index starting at [1], not from [0]. If this is intentional, set the avidly named {nameof(yesIKnow1IsTheStart)} parameter to true.");
 
 			_state.EnterLock();
 			int originalTop = _state.GetTop();
@@ -365,14 +371,18 @@ namespace Luau.API.Types {
 		}
 
 		/// <summary>
+		/// <strong>Danger:</strong> This uses Luau's indexing semantics; <em>1</em> is the first index, <em>not 0!</em>
+		/// <para/>
 		/// Accesses this table using <see cref="LuauState.RawSetI(int, int)"/>.
 		/// <para/>
 		/// This is the best method to use when writing integer keys to a table. Bypasses <c>__newindex</c>.
 		/// </summary>
 		/// <param name="key">The integer key of the field.</param>
 		/// <param name="value">The value to assign, or <see langword="null"/> to erase the value.</param>
-		public void RawSetI<T>(int key, T? value) {
+		/// <param name="yesIKnow1IsTheStart">Set to true to disable the error that occurs when <paramref name="key"/> is set to 0.</param>
+		public void RawSetI<T>(int key, T? value, bool yesIKnow1IsTheStart = false) {
 			ObjectDisposedException.ThrowIf(_state == null, this);
+			if (key == 0 && !yesIKnow1IsTheStart) throw new ArgumentOutOfRangeException(nameof(key), $"A key of 0 was input, but Luau arrays index starting at [1], not from [0]. If this is intentional, set the avidly named {nameof(yesIKnow1IsTheStart)} parameter to true.");
 
 			_state.EnterLock();
 			int originalTop = _state.GetTop();
@@ -454,6 +464,99 @@ namespace Luau.API.Types {
 				}
 				_state.Pop();
 				return ret;
+			} finally {
+				_state.ExitLock();
+			}
+		}
+
+		/// <summary>
+		/// Reads this table into an array. This assumes the table is an array-like table, using the same behavior as a Luau
+		/// <c>for i = 1, #table do</c> loop to read the values. This is "unsafe" because there is no actual way to discern this
+		/// as the truth, and so dictionaries or mixed index tables will read incorrectly.
+		/// <para/>
+		/// If a value in the table is the wrong type, this will fail, but it can optionally be configured to raise an error instead.
+		/// Note that this translates indices so <paramref name="result"/>[0] is the same as <c>table[1]</c>
+		/// <para/>
+		/// This will invoke metamethods, which may have a performance drawback. If this is undesirable, use <see cref="ToArrayRawUnsafe{T}"/> instead.
+		/// </summary>
+		/// <typeparam name="T"></typeparam>
+		/// <param name="result">The resulting table, if successful.</param>
+		/// <param name="allowNil">If <see langword="true"/>, <c>nil</c> can be translated to <see langword="null"/> in reference types, or to <see langword="default"/> in value types.</param>
+		/// <param name="errorOnTypeMismatch">If <see langword="true"/>, raise an exception if a value isn't read due to being the wrong type. Otherwise, this just fails.</param>
+		/// <returns></returns>
+		public bool ToArrayUnsafe<T>([NotNullWhen(true)] out T?[]? result, bool allowNil, bool errorOnTypeMismatch = false) {
+			ObjectDisposedException.ThrowIf(_state == null, this);
+			_state.EnterLock();
+			try {
+				if (!_state.CheckStack(2)) throw _state.EError("Stack overflow! Unable to load the values needed to acquire the table's contents.");
+
+				_state.GetRef(_ref);
+				int length = _state.ObjLenOverridable(-1);
+				if (length > Array.MaxLength) throw new InvalidOperationException("The desired length is greater than the maximum allowed length of a table.");
+
+				result = new T?[length];
+				for (int i = 0; i < length; i++) {
+					int luauIndex = i + 1;
+					_state.PushNumber(luauIndex);
+					LuauType readType = _state.GetTable(-2);
+					if (readType == LuauType.Nil && allowNil) continue; // Leave default value there.
+					if (!_state.TryToObject(-1, out result[i]).HasValue) {
+						string richTypeName = _state.RichTypeNameOf(-1);
+						_state.Pop(2);
+						if (errorOnTypeMismatch) throw new InvalidOperationException($"Unexpected type for table value at Luau index [{luauIndex}] (expected {typeof(T).Name}, got {richTypeName}).");
+						result = null;
+						return false;
+					}
+				}
+
+				return true;
+
+			} finally {
+				_state.ExitLock();
+			}
+		}
+
+		/// <summary>
+		/// Reads this table into an array. This assumes the table is an array-like table, using the same behavior as a Luau
+		/// <c>for i = 1, #table do</c> loop to read the values. This is "unsafe" because there is no actual way to discern this
+		/// as the truth, and so dictionaries or mixed index tables will read incorrectly.
+		/// <para/>
+		/// If a value in the table is the wrong type, this will fail, but it can optionally be configured to raise an error instead.
+		/// Note that this translates indices so <paramref name="result"/>[0] is the same as <c>table[1]</c>
+		/// <para/>
+		/// This will bypass metamethods, making it faster, but it will not respect custom table behavior.
+		/// </summary>
+		/// <typeparam name="T"></typeparam>
+		/// <param name="result">The resulting table, if successful.</param>
+		/// <param name="allowNil">If <see langword="true"/>, <c>nil</c> can be translated to <see langword="null"/> in reference types, or to <see langword="default"/> in value types.</param>
+		/// <param name="errorOnTypeMismatch">If <see langword="true"/>, raise an exception if a value isn't read due to being the wrong type. Otherwise, this just fails.</param>
+		/// <returns></returns>
+		public bool ToArrayRawUnsafe<T>([NotNullWhen(true)] out T?[]? result, bool allowNil, bool errorOnTypeMismatch = false) {
+			ObjectDisposedException.ThrowIf(_state == null, this);
+			_state.EnterLock();
+			try {
+				if (!_state.CheckStack(2)) throw _state.EError("Stack overflow! Unable to load the values needed to acquire the table's contents.");
+
+				_state.GetRef(_ref);
+				int length = _state.ObjLen(-1);
+				if (length > Array.MaxLength) throw new InvalidOperationException("The desired length is greater than the maximum allowed length of a table.");
+
+				result = new T?[length];
+				for (int i = 0; i < length; i++) {
+					int luauIndex = i + 1;
+					LuauType readType = _state.RawGetI(-2, luauIndex);
+					if (readType == LuauType.Nil && allowNil) continue; // Leave default value there.
+					if (!_state.TryToObject(-1, out result[i]).HasValue) {
+						string richTypeName = _state.RichTypeNameOf(-1);
+						_state.Pop(2);
+						if (errorOnTypeMismatch) throw new InvalidOperationException($"Unexpected type for table value at Luau index [{luauIndex}] (expected {typeof(T).Name}, got {richTypeName}).");
+						result = null;
+						return false;
+					}
+				}
+
+				return true;
+
 			} finally {
 				_state.ExitLock();
 			}

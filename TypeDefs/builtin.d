@@ -1,5 +1,8 @@
-export type Void = never
+export type void = never
 type ValidGenericCSTypeNames = "boolean" | "sbyte" | "byte" | "short" | "ushort" | "int" | "uint" | "long" | "integer" | "ulong" | "ssize_t" | "nint" | "size_t" | "nuint" | "float" | "double" | "number" | "string" | "vector" | "table" | "function" | "delegate" | "userdata" | "object" | "buffer" | "thread" | "coroutine"
+
+-- TODO: When Luau updates and includes integer as it should, remove this. Integer is a built-in type and Luau doesn't recognize it.
+type integer = number
 
 type _TypeMetatable = {
 	__index: (self: Type, key: string) -> any,
@@ -68,9 +71,6 @@ export type LuauScript = Instance & {
 
 export type IteratorImpl<TPublic, TPrivate> = (private: TPrivate, public: TPublic) -> (...any)
 export type Iterator<TPublic, TPrivate> = (...any) -> (IteratorImpl<TPublic, TPrivate>, TPrivate, TPublic)
-
--- TODO: When Luau updates and includes integer as it should, remove this. Integer is a built-in type and Luau doesn't recognize it.
-type integer = number
 
 -- Syntax for Luau-LSP. This isn't valid Luau.
 

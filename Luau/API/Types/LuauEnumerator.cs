@@ -33,7 +33,7 @@ namespace Luau.API.Types {
 		/// Note that integers may be represented as <see cref="double"/> because Luau does not have an
 		/// integer type.
 		/// </summary>
-		public ReadOnlySpan<object?> Current => _returnValues.AsSpan()[.._lastReturnValueCount];
+		public ReadOnlySpan<object?> Current => _returnValues != null ? _returnValues.AsSpan()[.._lastReturnValueCount] : default;
 
 		object IEnumerator.Current => ImmutableArray.Create(Current);
 
@@ -324,6 +324,7 @@ namespace Luau.API.Types {
 			__iter?.Dispose();
 			_privateValuesStorage.Dispose();
 			_state.DecrementRefCount();
+			_returnValues = null!;
 		}
 #pragma warning restore IDE0060
 

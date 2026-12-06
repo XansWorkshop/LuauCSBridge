@@ -1,12 +1,14 @@
+--!strict
 const AllMembersTest = ManagedType "Luau.API.Tests.AllMembersTest"
+type AllMembersTest = Instance & typeof(AllMembersTest)
 
-local instance = AllMembersTest("a", "b")
-print(instance.Property)
-instance.field = 12345
-instance.IntProperty = 12345
-instance.TestEvent:Connect(function (i, b)
-	print(i, b)
-end)
-instance:FireEvent(1, true)
-instance:MethodWithDefaultParameter()
-instance:MethodWithDefaultParameter(69)
+local instance: AllMembersTest = AllMembersTest("a", "b")
+print(instance[1])
+print(instance[2])
+print(instance[3])
+instance[1] = 123
+instance[2] = 69
+instance[3] = 420
+print(instance[1])
+print(instance[2])
+print(instance[3])
