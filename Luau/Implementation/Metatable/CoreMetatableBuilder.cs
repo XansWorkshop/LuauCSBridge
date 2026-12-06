@@ -1003,31 +1003,36 @@ namespace Luau.Implementation.Metatable {
 					}
 
 
+					bool isProperty = false;
 					if (mbr is PropertyInfo property) {
 						if (property.SetMethod == null) {
 							lastRejectionReason = RejectionReason.ReadOrWriteOnly;
 							break;
 						}
 
-						MethodInfo setter = property.SetMethod;
-						bool isStatic = setter.IsStatic;
-
-						state.PushCFunction(MethodAdapter.MakeAdapter(setter), setter.Name, 0);
+						isProperty = true;
+						mbr = property.SetMethod;
+					}
+					if (mbr is MethodInfo method) {
+						state.PushCFunction(MethodAdapter.MakeAdapter(method), method.Name, 0);
 						state.NewArray(3);
 
-						state.PushInteger(1); // 1 = property
-						state.RawSetI(-2, 1); // [1] = kind
+						state.PushInteger(isProperty ? 1 : 0);
+						state.RawSetI(-2, 1);
 
 						state.PushValue(-2);
-						state.RawSetI(-2, 2); // [2] = value
+						state.RawSetI(-2, 2);
 
+						bool isStatic = method.IsStatic;
 						state.PushBoolean(isStatic);
-						state.RawSetI(-2, 3); // [3] = isStatic for properties
+						state.RawSetI(-2, 3);
 
+						// Cache the method reference table:
 						state.RawSetField(cachedResultStorage, key);
 
-						// Function is on the stack now.
-						if (isStatic != targetIsType) return state.Error(MakeStaticAccessError("Property", key, isStatic));
+						// Now only the function is on the stack.
+						if (targetIsType != isStatic) return state.Error(MakeStaticAccessError(isProperty ? "Property" : "Method", key, isStatic));
+
 						if (!isStatic) state.PushValue(1); // Push this
 						state.PushValue(3); // Push value
 						state.Call(isStatic ? 1 : 2, 0);
@@ -1084,9 +1089,6 @@ namespace Luau.Implementation.Metatable {
 						}
 						return 0;
 
-
-						// BELOW: Not supported, but we can still use this to our advantage.
-
 					} else if (mbr is EventInfo @event) {
 						if (targetIsType) {
 							if (@event.AddMethod!.IsStatic) {
@@ -1103,7 +1105,7 @@ namespace Luau.Implementation.Metatable {
 								// Store cache.
 								state.RawSetField(cachedResultStorage, key);
 
-								// Get rid of the event for __newindex; we can't set it, we just wanted to cache it.
+								// Get rid of the event for __newindex; we can't set it, we just wanted to cache it ahead of time to be useful.
 								state.Pop();
 
 								return state.Error(RejectionReasonHelpers.MakeErrorMessage(RejectionReason.MemberNotVariable, type.Name, key, false));
@@ -1128,27 +1130,10 @@ namespace Luau.Implementation.Metatable {
 								// Store cache.
 								state.RawSetField(cachedResultStorage, key);
 
-								// No need to return the event. Just fail. We can't set an event.
+								// No need to return the event. Just fail. We can't set an event, we just wanted to cache it ahead of time to be useful.
 								return state.Error(RejectionReasonHelpers.MakeErrorMessage(RejectionReason.MemberNotVariable, type.Name, key, false));
 							}
 						}
-					} else if (mbr is MethodInfo method) {
-						state.PushCFunction(MethodAdapter.MakeAdapter(method), method.Name, 0);
-						state.NewArray(3);
-
-						state.PushInteger(0); // 0 = literal value
-						state.RawSetI(-2, 1); // [1] = kind
-
-						state.PushValue(-2);
-						state.RawSetI(-2, 2); // [2] = value
-
-						state.PushBoolean(method.IsStatic);
-						state.RawSetI(-2, 3); // [3] = isStatic for properties
-
-						state.RawSetField(cachedResultStorage, key);
-
-						// No need to return the method. Just fail. We can't set a method.
-						return state.Error(RejectionReasonHelpers.MakeErrorMessage(RejectionReason.MemberNotVariable, type.Name, key, false));
 					} else {
 						return state.Error($"Internal error: '{key}' from {type.FullName} was associated with unsupported member type {mbr.GetType().Name}. This is not your mistake; please contact whoever made the program you are writing a script for.");
 					}
