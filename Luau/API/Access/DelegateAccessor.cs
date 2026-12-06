@@ -67,7 +67,7 @@ namespace Luau.API.Access {
 
 		/// <inheritdoc cref="ConstructDelegate{TDelegate}(object?, MethodInfo)"/>
 		internal static Delegate ConstructDelegate(Type delegateType, object? target, ssize_t method) {
-			if (!delegateType.IsDelegateImplementation) throw new ArgumentException("The provided type must be a delegate type.");
+			if (!delegateType.IsDelegateImplementation) throw new ArgumentException("The provided type must be a delegate type, and not Delegate itself.");
 			ConstructorInfo ctor = delegateType.GetConstructor(DELEGATE_CTOR_ARG_TYPES) ?? throw new InvalidOperationException("Unable to find Delegate constructor?!");
 			CACHED_CTOR_ARGS ??= new object[2];
 			CACHED_CTOR_ARGS[0] = target;
