@@ -33,7 +33,12 @@ namespace Luau.API.Types {
 		[ExposeToLuau]
 		public bool IsConnected => _disconnect != null;
 
-		internal EventConnection(Action disconnect) {
+		/// <summary>
+		/// Create a new <see cref="EventConnection"/> which invokes the provided <paramref name="disconnect"/> action when
+		/// <see cref="Disconnect"/> is called.
+		/// </summary>
+		/// <param name="disconnect"></param>
+		public EventConnection(Action disconnect) {
 			_disconnect = disconnect;
 		}
 
@@ -47,7 +52,7 @@ namespace Luau.API.Types {
 					_disconnect();
 					_disconnect = null;
 				} else {
-					throw new InvalidOperationException("This connection has already been disconnected.");
+					throw new InvalidOperationException($"This {nameof(EventConnection)} has already been disconnected.");
 				}
 			}
 		}

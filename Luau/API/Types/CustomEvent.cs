@@ -48,7 +48,7 @@ namespace Luau.API.Types {
 
 			CustomEvent evt = new CustomEvent(isPrivate);
 			if (isPrivate) {
-				return (evt, evt.Raise);
+				return (evt, evt.Fire);
 			}else {
 				return (evt, null);
 			}
@@ -58,12 +58,12 @@ namespace Luau.API.Types {
 		/// Can be invoked to raise <see cref="Event"/>. Luau uses <c>:Fire()</c> instead of <c>:Raise()</c>.
 		/// </summary>
 		/// <param name="args">The arguments to pass into the event.</param>
-		public void Raise(params object?[] args) => Event?.Invoke(args);
+		public void Fire(params object?[] args) => Event?.Invoke(args);
 
-		[ExposeToLuau]
-		private void Fire(params object?[] args) {
+		[ExposeToLuau("Fire")]
+		private void FireLuau(params object?[] args) {
 			if (!CanUseFireMethod) throw new InvalidOperationException($"This event is private, and cannot be fired with the :{nameof(Fire)}(...) method");
-			Raise(args);
+			Fire(args);
 		}
 
 		/// <summary>
