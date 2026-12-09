@@ -19,6 +19,13 @@ namespace Luau.API.Access {
 		/// </summary>
 		public class ByAttribute : MemberAccessMarshal {
 
+			/// <summary>
+			/// If <see langword="true"/>, getters/setters will be disallowed if they are not <see langword="public"/>.
+			/// Notably, this even includes <see langword="protected"/> members, which will not be accessible unless
+			/// explicitly set to enabled.
+			/// </summary>
+			public bool RestrictPropertyByVisibility { get; init; }
+
 			private readonly FrozenSet<Assembly> _assemblies;
 
 			private readonly RejectionReason _addend = 0;
@@ -157,14 +164,17 @@ namespace Luau.API.Access {
 									continue;
 								}
 							}
+							collection[name] = (mbr, true, true, RejectionReason.None);
 						} else if (mbr is PropertyInfo property) {
-							if (!mbrExpose.AllowPropertyGetter) {
+							bool canGet = mbrExpose.ComputeAllowPropertyGetter(this, property);
+							bool canSet = mbrExpose.ComputeAllowPropertySetter(this, property);
+							if (!canGet) {
 								rejectionReason = RejectionReason.ReadOrWriteOnly | _addend;
-								collection[name] = (property, mbrExpose.AllowPropertyGetter, mbrExpose.ComputeAllowPropertySetter(property), rejectionReason);
+								collection[name] = (property, canGet, canSet, rejectionReason);
 								return null;
 							}
+							collection[name] = (mbr, canGet, canSet, RejectionReason.None);
 						}
-						collection[name] = (mbr, true, true, RejectionReason.None);
 						rejectionReason = RejectionReason.None;
 						return mbr;
 					}
@@ -208,7 +218,7 @@ namespace Luau.API.Access {
 					if (declaringType.IsConstructedGenericType && declaringType.GetGenericTypeDefinition() == typeof(KeyValuePair<,>)) {
 						if (name == "Key" || name == "Value") {
 							PropertyInfo property = declaringType.GetProperty(name)!;
-							collection[name] = (property, true, true, RejectionReason.None);
+							collection[name] = (property, true, false, RejectionReason.None);
 							rejectionReason = RejectionReason.None;
 							return property;
 						}
@@ -233,13 +243,14 @@ namespace Luau.API.Access {
 						if ((mbrExpose.NameOverride ?? mbr.Name) != name) continue;
 
 						if (mbr is PropertyInfo property) {
-							bool canSet = mbrExpose.ComputeAllowPropertySetter(property);
+							bool canGet = mbrExpose.ComputeAllowPropertyGetter(this, property);
+							bool canSet = mbrExpose.ComputeAllowPropertySetter(this, property);
 							if (!canSet) {
 								rejectionReason = RejectionReason.ReadOrWriteOnly | _addend;
-								collection[name] = (property, mbrExpose.AllowPropertyGetter, canSet, rejectionReason);
+								collection[name] = (property, canGet, canSet, rejectionReason);
 								return null;
 							}
-							collection[name] = (mbr, mbrExpose.AllowPropertyGetter, true, RejectionReason.None);
+							collection[name] = (mbr, canGet, canSet, RejectionReason.None);
 							rejectionReason = RejectionReason.None;
 							return mbr;
 						} else if (mbr is FieldInfo) {
@@ -342,6 +353,7 @@ namespace Luau.API.Access {
 				type = null;
 				return false;
 			}
+
 		}
 	}
 }

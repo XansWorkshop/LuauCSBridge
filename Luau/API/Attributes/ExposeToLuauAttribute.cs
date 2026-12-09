@@ -39,7 +39,13 @@ namespace Luau.API.Attributes {
 		/// <value>
 		/// Default: <see langword="true"/>
 		/// </value>
-		public bool AllowPropertyGetter { get; init; } = true;
+		public bool AllowPropertyGetter {
+			[Obsolete($"You cannot read this property; the getter is here to fulfil a C# contract. Use {nameof(ComputeAllowPropertyGetter)} instead.", true)]
+			get => throw new NotSupportedException();
+			init {
+				_allowPropertyGetter = value ? 1 : 0;
+			}
+		}
 
 		/// <summary>
 		/// By default, whether a property's setter can be used is dynamic, such that an <see langword="init"/> property can <em>not</em>
@@ -54,9 +60,9 @@ namespace Luau.API.Attributes {
 		/// I think this is the only time in my 12 years of knowing C# that I have ever written a set-only property. First time for everything I suppose.
 		/// </remarks>
 		public bool AllowPropertySetter {
-			[Obsolete("You cannot read this property; the getter is here to fulfil a C# contract.", true)]
+			[Obsolete($"You cannot read this property; the getter is here to fulfil a C# contract. Use {nameof(ComputeAllowPropertySetter)} instead.", true)]
 			get => throw new NotSupportedException();
-			set {
+			init {
 				_allowPropertySetter = value ? 1 : 0;
 			}
 		}
@@ -67,7 +73,14 @@ namespace Luau.API.Attributes {
 		public Handling SpecialHandling { get; init; }
 
 		/// <summary>
+		/// Used with the <see cref="MemberAccessMarshal.ByAttribute.RestrictPropertyByVisibility"/> option.
+		/// When negative, this uses the property visibility. When positive, the getter can be used.
+		/// </summary>
+		private int _allowPropertyGetter = -1;
+
+		/// <summary>
 		/// <strong>Used when this attribute is on a <see cref="PropertyInfo"/>.</strong> Ignored otherwise.
+		/// Also used when the <see cref="MemberAccessMarshal.ByAttribute.RestrictPropertyByVisibility"/> option is set.
 		/// <para/>
 		/// If this is positive, the setter can be used by Luau. If this is zero, it cannot.
 		/// If this is negative, <see cref="UsesInitNotSet(PropertyInfo)"/> is used (allows <see langword="set"/>
@@ -92,14 +105,35 @@ namespace Luau.API.Attributes {
 		}
 
 		/// <summary>
+		/// Returns the appropriate <see cref="bool"/> value given <see cref="_allowPropertyGetter"/> and the given <paramref name="property"/>.
+		/// </summary>
+		/// <param name="marshal">The <see cref="MemberAccessMarshal.ByAttribute"/> which is testing for this, or <see langword="null"/> otherwise. Used to read configs.</param>
+		/// <param name="property">The property to test.</param>
+		/// <returns></returns>
+		public bool ComputeAllowPropertyGetter(MemberAccessMarshal.ByAttribute? marshal, PropertyInfo property) {
+			if (_allowPropertyGetter > 0) return true;
+			if (_allowPropertyGetter == 0) return false;
+			if (marshal != null && marshal.RestrictPropertyByVisibility && property.GetMethod != null) {
+				return property.GetMethod.IsPublic;
+			}
+			return true;
+		}
+
+		/// <summary>
 		/// Returns the appropriate <see cref="bool"/> value given <see cref="_allowPropertySetter"/> and the given <paramref name="property"/>.
 		/// </summary>
-		/// <param name="property"></param>
+		/// <param name="marshal">The <see cref="MemberAccessMarshal.ByAttribute"/> which is testing for this, or <see langword="null"/> otherwise. Used to read configs.</param>
+		/// <param name="property">The property to test.</param>
 		/// <returns></returns>
-		public bool ComputeAllowPropertySetter(PropertyInfo property) {
+		public bool ComputeAllowPropertySetter(MemberAccessMarshal.ByAttribute? marshal, PropertyInfo property) {
 			if (_allowPropertySetter > 0) return true;
 			if (_allowPropertySetter == 0) return false;
-			return !UsesInitNotSet(property);
+			if (UsesInitNotSet(property)) return false;
+
+			if (marshal != null && marshal.RestrictPropertyByVisibility && property.SetMethod != null) {
+				return property.SetMethod.IsPublic;
+			}
+			return true;
 		}
 
 		/// <summary>
