@@ -18,13 +18,67 @@ using System;
 using System.Collections;
 using System.Collections.Immutable;
 using System.CodeDom.Compiler;
+using System.Runtime.CompilerServices;
 
 using Luau.API.Access;
 
 namespace Luau.API.Types {
 	partial class StrongFunctionReference {
+
+		// TODO: This technique is genuinely horrible but I can't think of a better way to do it.
+		// I need a way to detect arrays for conditional reading.
+		
+		[MethodImpl(MethodImplOptions.AggressiveInlining)]
 		private static bool IsArrayNotBuffer<T>() => typeof(T).IsArray && typeof(T) != typeof(byte[]);
+		
+		[MethodImpl(MethodImplOptions.AggressiveInlining)]
 		private static bool IsImmutableArrayNotBuffer<T>() => typeof(T).IsConstructedGenericType && typeof(T).GetGenericTypeDefinition() == typeof(ImmutableArray<>) && typeof(T) != typeof(ImmutableArray<byte>);
+
+		private static int PushHelper<T>(LuauState state, T value) {
+			int argN;
+			if (value is not null) {
+				if (IsArrayNotBuffer<T>()) {
+					Array asArray = (Array)(object)value;
+					argN = asArray.Length;
+					if (!state.CheckStack(argN)) throw state.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+				
+					state.PushArray(asArray, false);
+				} else if (IsImmutableArrayNotBuffer<T>()) {
+					IList asList = (IList)value;
+					argN = asList.Count;
+					if (!state.CheckStack(argN)) throw state.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
+				
+					state.PushArray(asList, false);
+				} else {
+					argN = 1;
+					if (!state.CheckStack(1)) throw state.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+					state.Push(value);
+				}
+			} else {
+				argN = 1;
+				if (!state.CheckStack(1)) throw state.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
+
+				state.PushNil();
+			}
+			return argN;
+		}
+
+		private static TReturn? ReturnHelper<TReturn>(LuauState state, int oldTop) {
+			int returnCount = state.GetTop() - oldTop;
+			TReturn? retval;
+			if (ValueTupleAccessor.IsValueTupleType(typeof(TReturn))) {
+				state.TryToManyObjectsTuple(-returnCount, out retval);
+			} else if (typeof(TReturn).IsArray) {
+				Array result = Array.CreateInstanceFromArrayType(typeof(TReturn), returnCount);
+				state.TryToManyObjectsArray(-returnCount, ref result, allowUnsafePartialCommit: true);
+				retval = (TReturn)(object)result;
+				// No ImmutableArray here. No way to do it nongenerically, want to avoid reflection
+			} else {
+				state.TryToObject(-1, out retval);
+			}
+			return retval;
+		}
 
 <#
 string genericArguments = "T1?";
@@ -43,53 +97,23 @@ for (int i = 0; i < OVERLOADS_TO_GENERATE; i++) {
 			try {
 				int oldTop = State.GetTop();
 				PushToStack();
-				int argN = 0;
+
 <#
 	for (int j = 0; j <= i; j++) {
+		if (j == 0) {
 #>
-				if (t<#=j+1#> != null) {
-					if (IsArrayNotBuffer<T<#=j+1#>>()) {
-						Array asArray = (Array)(object)t<#=j+1#>;
-						argN += asArray.Length;
-						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
-
-						State.PushArray(asArray, false);
-					} else if (IsImmutableArrayNotBuffer<T<#=j+1#>>()) {
-						IList asList = (IList)t<#=j+1#>;
-						argN += asList.Count;
-						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
-
-						State.PushArray(asList, false);
-					} else {
-						argN++;
-						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
-
-						State.Push(t<#=j+1#>);
-					}
-				} else {
-					argN++;
-					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
-
-					State.PushNil();
-				}
+				int argN = PushHelper(State, t<#=j+1#>)
 <#
+		} else {
+#>
+				+ PushHelper(State, t<#=j+1#>)<#=(j == i ? ";" : "")#>
+<#
+		}
 	}
 #>
-				State.Call(argN, LuauState.LUA_MULTRET);
-				int returnCount = State.GetTop() - oldTop;
 
-				TReturn? retval;
-				if (ValueTupleAccessor.IsValueTupleType(typeof(TReturn))) {
-					State.TryToManyObjectsTuple(-returnCount, out retval);
-				} else if (typeof(TReturn).IsArray) {
-					Array result = Array.CreateInstanceFromArrayType(typeof(TReturn), returnCount);
-					State.TryToManyObjectsArray(-returnCount, ref result, allowUnsafePartialCommit: true);
-					retval = (TReturn)(object)result;
-				// No ImmutableArray here. No way to do it nongenerically, want to avoid reflection
-				} else {
-					State.TryToObject(-1, out retval);
-				}
-				return retval;
+				State.Call(argN, LuauState.LUA_MULTRET);
+				return ReturnHelper<TReturn>(State, oldTop);
 			} finally {
 				State.ExitLock();
 			}
@@ -105,38 +129,21 @@ for (int i = 0; i < OVERLOADS_TO_GENERATE; i++) {
 			State.EnterLock();
 			try {
 				PushToStack();
-				int argN = 0;
+
 <#
 	for (int j = 0; j <= i; j++) {
+		if (j == 0) {
 #>
-				if (t<#=j+1#> != null) {
-					if (IsArrayNotBuffer<T<#=j+1#>>()) {
-						Array asArray = (Array)(object)t<#=j+1#>;
-						argN += asArray.Length;
-						if (!State.CheckStack(asArray.Length)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
-
-						State.PushArray(asArray, false);
-					} else if (IsImmutableArrayNotBuffer<T<#=j+1#>>()) {
-						IList asList = (IList)t<#=j+1#>;
-						argN += asList.Count;
-						if (!State.CheckStack(asList.Count)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the array argument!");
-
-						State.PushArray(asList, false);
-					} else {
-						argN++;
-						if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
-
-						State.Push(t<#=j+1#>);
-					}
-				} else {
-					argN++;
-					if (!State.CheckStack(1)) throw State.EError("Stack overflow! Unable to allocate the stack space necessary to push the argument!");
-
-					State.PushNil();
-				}
+				int argN = PushHelper(State, t<#=j+1#>)
 <#
+		} else {
+#>
+				+ PushHelper(State, t<#=j+1#>)<#=(j == i ? ";" : "")#>
+<#
+		}
 	}
 #>
+
 				State.Call(argN, 0);
 			} finally {
 				State.ExitLock();
