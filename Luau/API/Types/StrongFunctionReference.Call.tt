@@ -102,7 +102,7 @@ for (int i = 0; i < OVERLOADS_TO_GENERATE; i++) {
 	for (int j = 0; j <= i; j++) {
 		if (j == 0) {
 #>
-				int argN = PushHelper(State, t<#=j+1#>)
+				int argN = PushHelper(State, t<#=j+1#>)<#=(j == i ? ";" : "")#>
 <#
 		} else {
 #>
@@ -134,7 +134,7 @@ for (int i = 0; i < OVERLOADS_TO_GENERATE; i++) {
 	for (int j = 0; j <= i; j++) {
 		if (j == 0) {
 #>
-				int argN = PushHelper(State, t<#=j+1#>)
+				int argN = PushHelper(State, t<#=j+1#>)<#=(j == i ? ";" : "")#>
 <#
 		} else {
 #>

@@ -83,7 +83,7 @@ namespace Luau.API.Types {
 				int oldTop = State.GetTop();
 				PushToStack();
 
-				int argN = PushHelper(State, t1)
+				int argN = PushHelper(State, t1);
 
 				State.Call(argN, LuauState.LUA_MULTRET);
 				return ReturnHelper<TReturn>(State, oldTop);
@@ -103,7 +103,7 @@ namespace Luau.API.Types {
 			try {
 				PushToStack();
 
-				int argN = PushHelper(State, t1)
+				int argN = PushHelper(State, t1);
 
 				State.Call(argN, 0);
 			} finally {
