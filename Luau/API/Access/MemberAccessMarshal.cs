@@ -126,18 +126,6 @@ namespace Luau.API.Access {
 		/// <returns></returns>
 		public abstract MemberInfo? OnMemberSet(Type declaringType, string name, out RejectionReason rejectionReason);
 
-		/*
-		/// <summary>
-		/// This is shimmed into every Luau adapter method and verifies that the method call is actually valid.
-		/// Notably, the provided <paramref name="method"/> has been resolved from the CLR's virtual function table. This means
-		/// it is <em>guaranteed</em> to be <em>the</em> method containing the code that is about to be run, precisely so.
-		/// </summary>
-		/// <param name="argumentType">If this is an instance method call, this is the type of the "this" parameter.</param>
-		/// <param name="method">The <em>exact</em> method which contains the code that is about to be executed.</param>
-		/// <returns></returns>
-		public abstract bool CanMethodBeCalled(Type? argumentType, MethodBase method);
-		*/
-
 		/// <summary>
 		/// Invoked as part of both Luau's <c>__index</c> method, this is used when reading from a C# type with a number or integer.
 		/// String keys go to <see cref="OnMemberGet(Type, string, out RejectionReason)"/>.

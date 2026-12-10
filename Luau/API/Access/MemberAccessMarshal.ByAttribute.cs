@@ -55,7 +55,7 @@ namespace Luau.API.Access {
 					if (type.IsConstructedGenericType && type.GetGenericTypeDefinition() == typeof(KeyValuePair<,>)) return true;
 				}
 				return _assemblies.Contains(type.Assembly) && type.GetCustomAttribute<ExposeToLuauAttribute>(false) != null;
-				// I don't want it inherited on types.
+				// I don't want it inherited on types. n.b. explicit boolean overrides inheritance.
 			}
 
 			/// <inheritdoc/>
@@ -64,7 +64,7 @@ namespace Luau.API.Access {
 
 				foreach (Assembly asm in _assemblies) {
 					Type? resolved = asm.GetType(name, false);
-					if (resolved != null && resolved.GetCustomAttribute<ExposeToLuauAttribute>(true) != null) {
+					if (resolved != null && resolved.GetCustomAttribute<ExposeToLuauAttribute>(false) != null) {
 						_cachedTypesByName[name] = resolved;
 						return resolved;
 					}
@@ -79,7 +79,7 @@ namespace Luau.API.Access {
 					return result;
 				}
 
-				ExposeToLuauAttribute? expose = declaringType.GetCustomAttribute<ExposeToLuauAttribute>(true);
+				ExposeToLuauAttribute? expose = declaringType.GetCustomAttribute<ExposeToLuauAttribute>(false);
 				if (expose == null) {
 					rejectionReason = RejectionReason.NotCreatable | _addend;
 					return null;
@@ -88,7 +88,7 @@ namespace Luau.API.Access {
 				for (int i = 0; i < mbrs.Length; i++) {
 					MemberInfo mbr = mbrs[i];
 					if (mbr is ConstructorInfo ctor) {
-						if (ctor.GetCustomAttribute<ExposeToLuauAttribute>(true) != null) {
+						if (ctor.GetCustomAttribute<ExposeToLuauAttribute>(false) != null) {
 							_cachedConstructors[declaringType] = ctor;
 							rejectionReason = RejectionReason.None;
 							return ctor;
@@ -140,7 +140,7 @@ namespace Luau.API.Access {
 					}
 				}
 
-				ExposeToLuauAttribute? expose = declaringType.GetCustomAttribute<ExposeToLuauAttribute>(true);
+				ExposeToLuauAttribute? expose = declaringType.GetCustomAttribute<ExposeToLuauAttribute>(false);
 				if (expose == null) {
 					// Explicitly store null since this is expensive.
 					rejectionReason = RejectionReason.NoSuchMember | _addend;
@@ -153,10 +153,14 @@ namespace Luau.API.Access {
 				}
 				foreach (MemberInfo mbr in declaringType.GetMembers(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance)) {
 					if (mbr is MethodInfo or PropertyInfo or EventInfo or FieldInfo) {
-						ExposeToLuauAttribute? mbrExpose = mbr.GetCustomAttribute<ExposeToLuauAttribute>(true);
+						ExposeToLuauAttribute? mbrExpose = mbr.GetCustomAttribute<ExposeToLuauAttribute>(mbr is MethodInfo or PropertyInfo);
 						if (mbrExpose == null) continue;
 						if ((mbrExpose.NameOverride ?? mbr.Name) != name) continue;
 						if (mbr is MethodInfo method) {
+							if (method.GetBaseDefinition() != method && method.GetCustomAttribute<HideOverrideFromLuauAttribute>() != null) {
+								rejectionReason = RejectionReason.AccessDenied | _addend;
+								return null;
+							}
 							if (method.IsStatic) {
 								const ExposeToLuauAttribute.Handling MTD_IS_CTOR = ExposeToLuauAttribute.Handling.SupplementalConstructor;
 								const ExposeToLuauAttribute.Handling SHOW_CTOR = ExposeToLuauAttribute.Handling.ShowMethodConstructor;
@@ -168,6 +172,10 @@ namespace Luau.API.Access {
 						} else if (mbr is PropertyInfo property) {
 							bool canGet = mbrExpose.ComputeAllowPropertyGetter(this, property);
 							bool canSet = mbrExpose.ComputeAllowPropertySetter(this, property);
+							if (property.GetCustomAttribute<HideOverrideFromLuauAttribute>() is HideOverrideFromLuauAttribute hideAttr) {
+								canGet &= hideAttr.RetainGetter;
+								canSet &= hideAttr.RetainSetter;
+							}
 							if (!canGet) {
 								rejectionReason = RejectionReason.ReadOrWriteOnly | _addend;
 								collection[name] = (property, canGet, canSet, rejectionReason);
@@ -225,7 +233,7 @@ namespace Luau.API.Access {
 					}
 				}
 
-				ExposeToLuauAttribute? expose = declaringType.GetCustomAttribute<ExposeToLuauAttribute>(true);
+				ExposeToLuauAttribute? expose = declaringType.GetCustomAttribute<ExposeToLuauAttribute>(false);
 				if (expose == null) {
 					// Explicitly store null since this is expensive.
 					rejectionReason = RejectionReason.NoSuchMember | _addend;
@@ -238,13 +246,17 @@ namespace Luau.API.Access {
 				}
 				foreach (MemberInfo mbr in declaringType.GetMembers(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance)) {
 					if (mbr is MethodInfo or PropertyInfo or EventInfo or FieldInfo) {
-						ExposeToLuauAttribute? mbrExpose = mbr.GetCustomAttribute<ExposeToLuauAttribute>(true);
+						ExposeToLuauAttribute? mbrExpose = mbr.GetCustomAttribute<ExposeToLuauAttribute>(mbr is MethodInfo or PropertyInfo);
 						if (mbrExpose == null) continue;
 						if ((mbrExpose.NameOverride ?? mbr.Name) != name) continue;
 
 						if (mbr is PropertyInfo property) {
 							bool canGet = mbrExpose.ComputeAllowPropertyGetter(this, property);
 							bool canSet = mbrExpose.ComputeAllowPropertySetter(this, property);
+							if (property.GetCustomAttribute<HideOverrideFromLuauAttribute>() is HideOverrideFromLuauAttribute hideAttr) {
+								canGet &= hideAttr.RetainGetter;
+								canSet &= hideAttr.RetainSetter;
+							}
 							if (!canSet) {
 								rejectionReason = RejectionReason.ReadOrWriteOnly | _addend;
 								collection[name] = (property, canGet, canSet, rejectionReason);
@@ -274,49 +286,6 @@ namespace Luau.API.Access {
 				return null;
 			}
 
-			/*
-			/// <inheritdoc/>
-			public override bool CanMethodBeCalled(Type? argumentType, MethodBase method) {
-				ExposeToLuauAttribute? attr = method.GetCustomAttribute<ExposeToLuauAttribute>();
-				if (attr != null) {
-					return true;
-				} else if (method.DeclaringType != null) {
-					bool isPropGetter = method.Name.StartsWith("get_", StringComparison.Ordinal);
-					bool isProp = isPropGetter || method.Name.StartsWith("set_", StringComparison.Ordinal);
-
-					bool isEventAdder = method.Name.StartsWith("add_", StringComparison.Ordinal);
-					bool isEvent = isEventAdder || method.Name.StartsWith("remove_", StringComparison.Ordinal);
-
-					if (isProp) {
-						PropertyInfo? prop = method.DeclaringType.GetProperty(method.Name[4..], BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance);
-						if (prop != null) {
-							attr = prop.GetCustomAttribute<ExposeToLuauAttribute>();
-							if (attr != null) {
-								// Special case: Can we get/set?
-								bool canGet = attr.ComputeAllowPropertyGetter(this, prop);
-								bool canSet = attr.ComputeAllowPropertySetter(this, prop);
-								if ((isPropGetter && !canGet) || (!isPropGetter && !canSet)) {
-									return false;
-								}
-							} else {
-								// No attribute? No access.
-								return false;
-							}
-						}
-					} else if (isEvent) {
-						EventInfo? evt = method.DeclaringType.GetEvent(method.Name[(isEventAdder ? 4 : 7)..], BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance);
-						if (evt != null) {
-							// Simpler than properties.
-							return evt.GetCustomAttribute<ExposeToLuauAttribute>() != null;
-						}
-					}
-
-					// At this point, it's not a property or event, just an undecorated method, which is a failure condition.
-				}
-				return false;
-			}
-			*/
-
 			/// <inheritdoc/>
 			public override PropertyInfo? OnIntegerGet(Type declaringType, out Type? indexType, out RejectionReason rejectionReason) {
 				if (_cachedIndexers.TryGetValue(declaringType, out (PropertyInfo prop, Type intType) indexer)) {
@@ -328,9 +297,11 @@ namespace Luau.API.Access {
 				PropertyInfo[] props = declaringType.GetProperties(BindingFlags.Static | BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
 				rejectionReason = RejectionReason.NoSuchMember | _addend;
 				foreach (PropertyInfo property in props) {
-					if (property.GetCustomAttribute<ExposeToLuauAttribute>() == null) continue;
+					if (property.GetCustomAttribute<ExposeToLuauAttribute>(true) == null) continue;
+					
 					if (IsLuauCompatibleIntegerIndexer(property, out indexType)) {
-						if (property.GetMethod == null) {
+						HideOverrideFromLuauAttribute? hideAttr = property.GetCustomAttribute<HideOverrideFromLuauAttribute>(false);
+						if (property.GetMethod == null || (hideAttr != null && !hideAttr.RetainGetter)) {
 							rejectionReason = RejectionReason.ReadOrWriteOnly | _addend;
 							indexType = null;
 							return null;
@@ -354,9 +325,11 @@ namespace Luau.API.Access {
 				PropertyInfo[] props = declaringType.GetProperties(BindingFlags.Static | BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
 				rejectionReason = RejectionReason.NoSuchMember | _addend;
 				foreach (PropertyInfo property in props) {
-					if (property.GetCustomAttribute<ExposeToLuauAttribute>() == null) continue;
+					if (property.GetCustomAttribute<ExposeToLuauAttribute>(true) == null) continue;
+
 					if (IsLuauCompatibleIntegerIndexer(property, out indexType)) {
-						if (property.GetMethod == null) {
+						HideOverrideFromLuauAttribute? hideAttr = property.GetCustomAttribute<HideOverrideFromLuauAttribute>(false);
+						if (property.SetMethod == null || (hideAttr != null && !hideAttr.RetainSetter)) {
 							rejectionReason = RejectionReason.ReadOrWriteOnly | _addend;
 							indexType = null;
 							return null;
