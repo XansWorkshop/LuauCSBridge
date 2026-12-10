@@ -27,11 +27,7 @@ namespace Luau.API.Attributes {
 	/// <para/>
 	/// Denotes a type or member as one which can be sent to and received from Lua, in tandem with an instance of <see cref="MemberAccessMarshal.ByAttribute"/>.
 	/// <para/>
-	/// <strong>NOTICE FOR INHERITANCE SEMANTICS:</strong> <see cref="MemberAccessMarshal.ByAttribute"/> will <strong>NOT</strong> inherit this attribute in types!
-	/// It must be <strong>explicitly added to types that you want to expose!</strong> However, it <strong>IS</strong> inherited on <see cref="MethodInfo"/> and 
-	/// <see cref="PropertyInfo"/> overrides.
-	/// <para/>
-	/// <strong>Notes for enums:</strong> Enums decorated with this attribute will expose every named value within them. The enum <strong>must</strong>
+	/// <strong>Enums:</strong> Enums decorated with this attribute will expose every named value within them. The enum <strong>must</strong>
 	/// be decorated with <see cref="FlagsAttribute"/> to permit the flag comparison and bitwise methods, otherwise they won't be added to the type!
 	/// </summary>
 	[AttributeUsage(AttributeTargets.Class | AttributeTargets.Struct | AttributeTargets.Enum | AttributeTargets.Interface | AttributeTargets.Method | AttributeTargets.Property | AttributeTargets.Field | AttributeTargets.Event | AttributeTargets.Constructor, AllowMultiple = false, Inherited = false)]
