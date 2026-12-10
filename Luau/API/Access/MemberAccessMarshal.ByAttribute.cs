@@ -274,6 +274,7 @@ namespace Luau.API.Access {
 				return null;
 			}
 
+			/*
 			/// <inheritdoc/>
 			public override bool CanMethodBeCalled(Type? argumentType, MethodBase method) {
 				ExposeToLuauAttribute? attr = method.GetCustomAttribute<ExposeToLuauAttribute>();
@@ -314,6 +315,7 @@ namespace Luau.API.Access {
 				}
 				return false;
 			}
+			*/
 
 			/// <inheritdoc/>
 			public override PropertyInfo? OnIntegerGet(Type declaringType, out Type? indexType, out RejectionReason rejectionReason) {
