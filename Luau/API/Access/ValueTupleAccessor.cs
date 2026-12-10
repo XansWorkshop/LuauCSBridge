@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Frozen;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
@@ -19,7 +20,7 @@ namespace Luau.API.Access {
 		/// </summary>
 		private static readonly FieldInfo[][] TUPLE_FIELDS;
 
-		private static readonly Dictionary<Type, FieldInfo[]> TUPLE_FIELDS_BY_TYPE;
+		private static readonly FrozenDictionary<Type, FieldInfo[]> TUPLE_FIELDS_BY_TYPE;
 
 		static ValueTupleAccessor() {
 			TUPLE_FIELDS = new FieldInfo[9][];
@@ -36,11 +37,13 @@ namespace Luau.API.Access {
 				typeof(ValueTuple<,,,,,,,>)
 			];
 			TUPLE_FIELDS[0] = [];
-			TUPLE_FIELDS_BY_TYPE = [];
-			TUPLE_FIELDS_BY_TYPE[typeof(ValueTuple)] = [];
+
+			Dictionary<Type, FieldInfo[]> tupleFieldsByType = [];
+			tupleFieldsByType[typeof(ValueTuple)] = [];
 			for (int i = 1; i < 9; i++) {
-				TUPLE_FIELDS_BY_TYPE[types[i]] = TUPLE_FIELDS[i] = From(types[i], i);
+				tupleFieldsByType[types[i]] = TUPLE_FIELDS[i] = From(types[i], i);
 			}
+			TUPLE_FIELDS_BY_TYPE = tupleFieldsByType.ToFrozenDictionary();
 
 			static FieldInfo[] From(Type type, int amount) {
 				FieldInfo[] result = new FieldInfo[amount];
@@ -54,106 +57,6 @@ namespace Luau.API.Access {
 				return result;
 			}
 		}
-
-#if false
-		/// <summary>
-		/// Stores methods to create <see cref="ValueTuple"/>. The integer index is the amount of generic arguments the function has,
-		/// from 0 to 7 inclusively. Note that 8 is not included as it spans two tuples.
-		/// </summary>
-		public static readonly ImmutableArray<MethodInfo> VALUE_TUPLE_CREATE;
-
-		static ValueTupleAccessor() {
-			MethodInfo[] methods = new MethodInfo[8];
-			for (int i = 0; i < methods.Length; i++) {
-				methods[i] = typeof(ValueTuple).GetMethod(
-					nameof(ValueTuple.Create), 
-					i, 
-					BindingFlags.Public | BindingFlags.Static, 
-					CreateSequentialGenericTypeArgs(i)
-				)!;
-			}
-			VALUE_TUPLE_CREATE = methods.ToImmutableArray();
-		}
-
-		private static readonly MethodInfo VALUE_TUPLE_CTOR_8 = typeof(ValueTupleAccessor).GetMethod(nameof(CreateWithManualTuple), BindingFlags.NonPublic | BindingFlags.Static)!;
-
-		[Obsolete("The nongeneric variation can be used for this.", true)]
-		private static ValueTuple<T1, T2, T3, T4, T5, T6, T7, TRest> CreateWithManualTuple<T1, T2, T3, T4, T5, T6, T7, TRest>(T1 t1, T2 t2, T3 t3, T4 t4, T5 t5, T6 t6, T7 t7, TRest rest) where TRest : struct {
-			return new ValueTuple<T1, T2, T3, T4, T5, T6, T7, TRest>(t1, t2, t3, t4, t5, t6, t7, rest);
-		}
-
-		/// <summary>
-		/// Creates a <see cref="ValueTuple"/> from the provided values. The types are acquired from each
-		/// object automatically, with null values being stored as an <see cref="object"/> literal.
-		/// </summary>
-		/// <param name="values">The values to store.</param>
-		/// <returns></returns>
-		[Obsolete("The nongeneric variation can be used for this.", true)]
-		public static object CreateValueTupleFromMany(params object?[] values) {
-			Type[] types = new Type[values.Length];
-			for (int i = 0; i < values.Length; i++) types[i] = values[i]?.GetType() ?? typeof(object);
-			return CreateValueTupleFromMany(types, values);
-		}
-
-		/// <summary>
-		/// Creates a <see cref="ValueTuple"/> from the provided values, usign the provided types. The values
-		/// must be able to be stored as the provided types.
-		/// </summary>
-		/// <param name="types">The types to use for each value.</param>
-		/// <param name="values">The values to store.</param>
-		/// <returns></returns>
-		[Obsolete("The nongeneric variation can be used for this.", true)]
-		public static object CreateValueTupleFromMany(Type[] types, object?[] values) {
-			if (types.Length != values.Length) throw new ArgumentException($"The length of the types array ({types.Length}) mismatches the length of the object array ({values.Length}).");
-			if (types.Length < 8) {
-				// Easy.
-				return VALUE_TUPLE_CREATE[types.Length].MakeGenericMethod(types).Invoke(null, values)!;
-			} else {
-				// Not so easy.
-				// Need to work backwards to create each tuple type.
-
-				// The issue is that a tuple can only hold *7* values. There is an 8th, but it's reserved for an additional ValueTuple.
-				// Need to work backwards becasue the outer types 
-
-				(int fullTuples, int overflow) = int.DivRem(types.Length, 7);
-				object?[] workingArguments = new object?[8];
-				Type[] workingTypes = new Type[8];
-				object previousTupleValue;
-				if (overflow > 0) {
-					previousTupleValue = VALUE_TUPLE_CREATE[overflow].MakeGenericMethod(types[^overflow..]).Invoke(null, values[^overflow..])!;
-				} else {
-					// The last tuple is still different.
-					fullTuples--;
-					previousTupleValue = VALUE_TUPLE_CREATE[overflow].MakeGenericMethod(types[^7..]).Invoke(null, values[^7..])!;
-				}
-
-				Type previousTupleType = previousTupleValue.GetType();
-				for (int i = fullTuples - 1; i >= 0; i--) {
-					int realIndex = i * 7;
-					types.AsSpan(realIndex, 7).CopyTo(workingTypes);
-					values.AsSpan(realIndex, 7).CopyTo(workingArguments);
-					workingTypes[^1] = previousTupleType;
-					workingArguments[^1] = previousTupleValue;
-					
-					object? value = VALUE_TUPLE_CTOR_8.MakeGenericMethod(workingTypes).Invoke(null, workingArguments)!;
-					previousTupleValue = value;
-					previousTupleType = value.GetType();
-				}
-
-				return previousTupleValue;
-			}
-		}
-
-		[Obsolete("The nongeneric variation can be used for this.", true)]
-		private static Type[] CreateSequentialGenericTypeArgs(int n) {
-			if (n == 0) return [];
-			Type[] ret = new Type[n];
-			for (int i = 0; i < n; i++) {
-				ret[i] = Type.MakeGenericMethodParameter(i);
-			}
-			return ret;
-		}
-#endif
 
 		#region ValueTuple-Optimized
 

@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Data;
+using System.Diagnostics;
 using System.Linq;
 using System.Linq.Expressions;
 using System.Reflection;
@@ -101,6 +102,22 @@ namespace Luau.Implementation.Wrapper {
 				DYNAMIC_ASSEMBLY.Save("./debug_luau_adapter_assembly.dll");
 #endif
 				throw;
+			}
+		}
+
+		/// <summary>
+		/// Helper method used by the closure validator which asserts the type stored at the first upvalue
+		/// is EXACTLY equal to the type of the "this" argument.
+		/// </summary>
+		/// <param name="state">The <see cref="LuauState"/> to parse from.</param>
+		[StackTraceHidden]
+		private static void AssertMatchingType(LuauState state) {
+			// First upvalue is a Type
+			Type? acquisitionType = state.TypeOfUserdata(LuauState.UpvalueIndex(1));
+			// First argument is "this".
+			Type firstArgumentType = state.TypeOfUserdata(1)!;
+			if (acquisitionType != null && acquisitionType != firstArgumentType) {
+				throw state.EError($"Illegal 'self' parameter (expected {acquisitionType.Name}, got {firstArgumentType?.Name ?? "nil"}). Use ':' instead of '.' when calling methods.");
 			}
 		}
 
@@ -274,10 +291,39 @@ namespace Luau.Implementation.Wrapper {
 					}
 				}
 
-				// Once all parameters are primed with their values, we must call.
+
+
+				// Okay, all parameters primed and ready to go.
+				// Now we can call.
 				if (methodOrCtor is MethodInfo method) {
+
+					// SUPER IMPORTANT SECURITY CHECK:
+					// Basically, in Lua:
+					//
+					// something:Method(...)
+					// is the same as
+					// something.Method(something, ...)
+					//
+					// This can be abused:
+					// a:Method() -- Pretend this is not restricted.
+					// a.Method(b) -- b.Method overrides a.Method and b.Method *IS* restricted in this example.
+					// This will be the same as calling b:Method() anyway, despite it being restricted.
+					// 
+					// To solve this, adapter functions are now pushed as closures with one upvalue. The upvalue is
+					// set to the type of the object being __indexed to return the function.
+					// Then, we run the following code:
+					if (!method.IsStatic) {
+						il.Emit(OpCodes.Ldloc, stateLocal);
+						il.EmitCallStaticDelegate(AssertMatchingType);
+					}
+					// Which asserts that the type of the first passed parameter of an instance method (the 'this' type)
+					// is EXACTLY EQUAL to the type that the method was resolved on.
+					// In cases where a:Method() is used, this contract is always satisfied.
+					// But in cases where a.Method(notA) is used, it is always violated.
+					// This doubles as a "static invocation" test.
+
 					for (int i = 0; i < parameters.Count; i++) {
-						if (i == 0 && !method.IsStatic) {
+						if (i == 0 && !method.IsStatic && !method.IsFinal) {
 							il.Emit(OpCodes.Ldloca, parameterLocals[i]);
 						} else {
 							il.Emit(OpCodes.Ldloc, parameterLocals[i]);
@@ -287,7 +333,7 @@ namespace Luau.Implementation.Wrapper {
 							il.Emit(OpCodes.Castclass, parameter.ParameterType);
 						}
 					}
-					if (method.IsStatic) {
+					if (method.IsStatic || method.IsFinal) {
 						il.Emit(OpCodes.Call, method);
 					} else {
 						il.Emit(OpCodes.Constrained, parameterLocals[0].LocalType);
@@ -444,6 +490,8 @@ namespace Luau.Implementation.Wrapper {
 
 		private static readonly MethodInfo ARRAY_FROM_ARRAY_TYPE = typeof(Array).GetMethod(nameof(Array.CreateInstanceFromArrayType), BindingFlags.Public | BindingFlags.Static, [typeof(Type), typeof(int)])!;
 		private static readonly MethodInfo ARRAY_EMPTY = typeof(Array).GetMethod(nameof(Array.Empty), BindingFlags.Public | BindingFlags.Static, [])!;
+
+		private static readonly MethodInfo GET_METHOD_FROM_HANDLE = typeof(MethodBase).GetMethod(nameof(MethodBase.GetMethodFromHandle), BindingFlags.Public | BindingFlags.Static, [typeof(RuntimeMethodHandle)])!;
 		#endregion
 
 		[Flags]

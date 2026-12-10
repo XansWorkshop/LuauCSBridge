@@ -1,14 +1,10 @@
 --!strict
 const AllMembersTest = ManagedType "Luau.API.Tests.AllMembersTest"
 type AllMembersTest = Instance & typeof(AllMembersTest)
+const AllMembersTest2 = ManagedType "Luau.API.Tests.AllMembersTest2"
+type AllMembersTest2 = Instance & typeof(AllMembersTest2)
 
 local instance: AllMembersTest = AllMembersTest("a", "b")
-print(instance[1])
-print(instance[2])
-print(instance[3])
-instance[1] = 123
-instance[2] = 69
-instance[3] = 420
-print(instance[1])
-print(instance[2])
-print(instance[3])
+local instance2: AllMembersTest2 = AllMembersTest2()
+
+instance.MethodWithDefaultParameter(instance2) -- Should error

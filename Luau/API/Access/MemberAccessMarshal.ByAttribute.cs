@@ -151,7 +151,7 @@ namespace Luau.API.Access {
 					// (This is a failure path anyway, and expensive code before an error is fine)
 					return null;
 				}
-				foreach (MemberInfo mbr in declaringType.GetMembers(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance | BindingFlags.FlattenHierarchy)) {
+				foreach (MemberInfo mbr in declaringType.GetMembers(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance)) {
 					if (mbr is MethodInfo or PropertyInfo or EventInfo or FieldInfo) {
 						ExposeToLuauAttribute? mbrExpose = mbr.GetCustomAttribute<ExposeToLuauAttribute>(true);
 						if (mbrExpose == null) continue;
@@ -236,7 +236,7 @@ namespace Luau.API.Access {
 					// (This is a failure path anyway, and expensive code before an error is fine)
 					return null;
 				}
-				foreach (MemberInfo mbr in declaringType.GetMembers(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance | BindingFlags.FlattenHierarchy)) {
+				foreach (MemberInfo mbr in declaringType.GetMembers(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance)) {
 					if (mbr is MethodInfo or PropertyInfo or EventInfo or FieldInfo) {
 						ExposeToLuauAttribute? mbrExpose = mbr.GetCustomAttribute<ExposeToLuauAttribute>(true);
 						if (mbrExpose == null) continue;
@@ -272,6 +272,47 @@ namespace Luau.API.Access {
 				// NO: collection[name] = (null, false, false, rejectionReason);
 				// (This is a failure path anyway, and expensive code before an error is fine)
 				return null;
+			}
+
+			/// <inheritdoc/>
+			public override bool CanMethodBeCalled(Type? argumentType, MethodBase method) {
+				ExposeToLuauAttribute? attr = method.GetCustomAttribute<ExposeToLuauAttribute>();
+				if (attr != null) {
+					return true;
+				} else if (method.DeclaringType != null) {
+					bool isPropGetter = method.Name.StartsWith("get_", StringComparison.Ordinal);
+					bool isProp = isPropGetter || method.Name.StartsWith("set_", StringComparison.Ordinal);
+
+					bool isEventAdder = method.Name.StartsWith("add_", StringComparison.Ordinal);
+					bool isEvent = isEventAdder || method.Name.StartsWith("remove_", StringComparison.Ordinal);
+
+					if (isProp) {
+						PropertyInfo? prop = method.DeclaringType.GetProperty(method.Name[4..], BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance);
+						if (prop != null) {
+							attr = prop.GetCustomAttribute<ExposeToLuauAttribute>();
+							if (attr != null) {
+								// Special case: Can we get/set?
+								bool canGet = attr.ComputeAllowPropertyGetter(this, prop);
+								bool canSet = attr.ComputeAllowPropertySetter(this, prop);
+								if ((isPropGetter && !canGet) || (!isPropGetter && !canSet)) {
+									return false;
+								}
+							} else {
+								// No attribute? No access.
+								return false;
+							}
+						}
+					} else if (isEvent) {
+						EventInfo? evt = method.DeclaringType.GetEvent(method.Name[(isEventAdder ? 4 : 7)..], BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance);
+						if (evt != null) {
+							// Simpler than properties.
+							return evt.GetCustomAttribute<ExposeToLuauAttribute>() != null;
+						}
+					}
+
+					// At this point, it's not a property or event, just an undecorated method, which is a failure condition.
+				}
+				return false;
 			}
 
 			/// <inheritdoc/>

@@ -142,7 +142,7 @@ namespace Luau.API.Compiler {
 				libraries.Add(library.Name, library);
 			}
 
-			BytecodeType GetBytecodeTypeUnmanaged(byte* libraryBytes, byte* memberBytes) {
+			BytecodeType _getBytecodeTypeUnmanaged(byte* libraryBytes, byte* memberBytes) {
 				string library = Marshal.PtrToStringUTF8((ssize_t)libraryBytes)!;
 				string member = Marshal.PtrToStringUTF8((ssize_t)memberBytes)!;
 				if (libraries.TryGetValue(library, out OptimizedLibrary? optLibrary)) {
@@ -151,7 +151,7 @@ namespace Luau.API.Compiler {
 				return BytecodeType.Invalid;
 			}
 
-			void SetConstantUnmanaged(byte* libraryBytes, byte* memberBytes, void** compileConstant) {
+			void _setConstantUnmanaged(byte* libraryBytes, byte* memberBytes, void** compileConstant) {
 				string library = Marshal.PtrToStringUTF8((ssize_t)libraryBytes)!;
 				string member = Marshal.PtrToStringUTF8((ssize_t)memberBytes)!;
 				if (libraries.TryGetValue(library, out OptimizedLibrary? optLibrary)) {
@@ -160,8 +160,8 @@ namespace Luau.API.Compiler {
 				}
 			}
 
-			var getBytecodeType = GetBytecodeTypeUnmanaged;
-			var setConstant = SetConstantUnmanaged;
+			var getBytecodeType = _getBytecodeTypeUnmanaged;
+			var setConstant = _setConstantUnmanaged;
 			// Yes just leak these. No shits to give. We use this method internally and we need these alive forever.
 			_ = GCHandle.Alloc(getBytecodeType);
 			_ = GCHandle.Alloc(setConstant);

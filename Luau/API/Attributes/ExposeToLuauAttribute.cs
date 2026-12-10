@@ -20,6 +20,8 @@ namespace Luau.API.Attributes {
 	/// Denotes a class or struct as one which can be sent to and received from Lua, in tandem with an instance of <see cref="MemberAccessMarshal.ByAttribute"/>
 	/// which is what implements these attributes in the first place.
 	/// <para/>
+	/// Note that this attribute is <strong>not</strong> inherited. It must be explicitly placed on the type or member in question.
+	/// <para/>
 	/// <strong>Notes for enums:</strong> Enums decorated with this attribute will expose every named value within them. The enum <strong>must</strong>
 	/// be decorated with <see cref="FlagsAttribute"/> to permit the flag comparison and bitwise methods, otherwise they won't be added to the type!
 	/// </summary>

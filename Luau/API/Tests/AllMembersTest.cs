@@ -13,6 +13,18 @@ using Luau.API.Types;
 namespace Luau.API.Tests {
 
 	[ExposeToLuau]
+	internal class AllMembersTest2 : AllMembersTest {
+
+		[ExposeToLuau]
+		public AllMembersTest2() { }
+
+		public override void MethodWithDefaultParameter(int value = 12345) {
+			GD.Print("If you can read this, something is wrong.");
+		}
+
+	}
+
+	[ExposeToLuau]
 	internal class AllMembersTest : IEnumerable<string>, IConcatMetamethod, IPowMetamethod {
 
 		[ExposeToLuau]
@@ -65,7 +77,7 @@ namespace Luau.API.Tests {
 		public event Action<int, bool>? TestEvent;
 
 		[ExposeToLuau]
-		public void MethodWithDefaultParameter(int value = 12345) {
+		public virtual void MethodWithDefaultParameter(int value = 12345) {
 			GD.Print($"Passed {value}");
 		}
 

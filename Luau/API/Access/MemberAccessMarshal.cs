@@ -87,10 +87,9 @@ namespace Luau.API.Access {
 		/// and as such it is up to the implementor to determine which <see cref="MemberInfo"/> to return based solely on the given
 		/// <paramref name="name"/> as requested by Luau.
 		/// <para/>
-		/// This may return a <see cref="MethodInfo"/> (which will be called with no arguments), a <see cref="PropertyInfo"/> 
-		/// (which is identical to returning its <see cref="PropertyInfo.GetMethod"/>), or a <see cref="FieldInfo"/> (which will have
-		/// its value read). It can also return an <see cref="EventInfo"/>, which will automatically be wrapped into a 
-		/// <see cref="EventHandle"/>.
+		/// This may return a <see cref="MethodInfo"/> (which will be returned verbatim), a <see cref="PropertyInfo"/> 
+		/// or a <see cref="FieldInfo"/> (which will have its value read). It can also return an <see cref="EventInfo"/>, 
+		/// which will automatically be wrapped into a <see cref="EventHandle"/>.
 		/// <para/>
 		/// <strong>Enum Type Warning:</strong> Enums <strong>do not call this method</strong> and always expose every field.
 		/// </summary>
@@ -113,9 +112,8 @@ namespace Luau.API.Access {
 		/// In the case of C#, this should return the member with the provided <paramref name="name"/>. As part of Lua's semantics,
 		/// assignments cannot be method calls, so this should ideally return a <see cref="PropertyInfo"/> or a <see cref="FieldInfo"/>.
 		/// <para/>
-		/// This may return a <see cref="MethodInfo"/> (which will be called with one argument), a <see cref="PropertyInfo"/> (which is
-		/// identical to returning its <see cref="PropertyInfo.SetMethod"/>), or a <see cref="FieldInfo"/> (which will have its value written to).
-		/// <see cref="EventInfo"/> returns are not valid in setters.
+		/// This may return a <see cref="PropertyInfo"/> or a <see cref="FieldInfo"/> (which will have its value written to).
+		/// <see cref="EventInfo"/> returns are not valid in setters, nor are <see cref="MethodInfo"/>.
 		/// </summary>
 		/// <remarks>
 		/// <strong>Method Overloads:</strong> Due to how Lua works, method overloads are not easily possible. This is because at
@@ -127,6 +125,16 @@ namespace Luau.API.Access {
 		/// <param name="rejectionReason">If this method returns <see langword="null"/>, this is why.</param>
 		/// <returns></returns>
 		public abstract MemberInfo? OnMemberSet(Type declaringType, string name, out RejectionReason rejectionReason);
+
+		/// <summary>
+		/// This is shimmed into every Luau adapter method and verifies that the method call is actually valid.
+		/// Notably, the provided <paramref name="method"/> has been resolved from the CLR's virtual function table. This means
+		/// it is <em>guaranteed</em> to be <em>the</em> method containing the code that is about to be run, precisely so.
+		/// </summary>
+		/// <param name="argumentType">If this is an instance method call, this is the type of the "this" parameter.</param>
+		/// <param name="method">The <em>exact</em> method which contains the code that is about to be executed.</param>
+		/// <returns></returns>
+		public abstract bool CanMethodBeCalled(Type? argumentType, MethodBase method);
 
 		/// <summary>
 		/// Invoked as part of both Luau's <c>__index</c> method, this is used when reading from a C# type with a number or integer.
