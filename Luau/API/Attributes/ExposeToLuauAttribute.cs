@@ -14,13 +14,22 @@ namespace Luau.API.Attributes {
 	/// <summary>
 	/// <admonition type="danger">
 	/// <strong>Do NOT use this attribute to determine if a type is exposed!</strong>
-	/// This attribute does expose types, yes, but it is possible for types to be manually registered as well. Use <see cref="LuauState.MemberAccessMarshals"/>.
+	/// Use <see cref="LuauState.MemberAccessMarshals"/>. This attribute is an optional convenience layer and may not actually determine the real
+	/// truth of what is exposed.
 	/// </admonition>
 	/// <para/>
-	/// Denotes a class or struct as one which can be sent to and received from Lua, in tandem with an instance of <see cref="MemberAccessMarshal.ByAttribute"/>
-	/// which is what implements these attributes in the first place.
+	/// <admonition type="tip2">
+	/// <strong>This has strange inheritance semantics!</strong>
+	/// This attribute is <strong>not</strong> inherited by types (classes in particular) and <strong>must be explicitly added to all types that 
+	/// you wish to expose.</strong> However, it <em>is</em> inherited by <see cref="MethodInfo"/> and <see cref="PropertyInfo"/>. All other members are not
+	/// inherited.
+	/// </admonition>
 	/// <para/>
-	/// Note that this attribute is <strong>not</strong> inherited. It must be explicitly placed on the type or member in question.
+	/// Denotes a type or member as one which can be sent to and received from Lua, in tandem with an instance of <see cref="MemberAccessMarshal.ByAttribute"/>.
+	/// <para/>
+	/// <strong>NOTICE FOR INHERITANCE SEMANTICS:</strong> <see cref="MemberAccessMarshal.ByAttribute"/> will <strong>NOT</strong> inherit this attribute in types!
+	/// It must be <strong>explicitly added to types that you want to expose!</strong> However, it <strong>IS</strong> inherited on <see cref="MethodInfo"/> and 
+	/// <see cref="PropertyInfo"/> overrides.
 	/// <para/>
 	/// <strong>Notes for enums:</strong> Enums decorated with this attribute will expose every named value within them. The enum <strong>must</strong>
 	/// be decorated with <see cref="FlagsAttribute"/> to permit the flag comparison and bitwise methods, otherwise they won't be added to the type!
@@ -42,7 +51,7 @@ namespace Luau.API.Attributes {
 		/// Default: <see langword="true"/>
 		/// </value>
 		public bool AllowPropertyGetter {
-			[Obsolete($"You cannot read this property; the getter is here to fulfil a C# contract. Use {nameof(ComputeAllowPropertyGetter)} instead.", true)]
+			[Obsolete($"You cannot read this property; the getter is here to fulfill a C# contract. Use {nameof(ComputeAllowPropertyGetter)} instead.", true)]
 			get => throw new NotSupportedException();
 			init {
 				_allowPropertyGetter = value ? 1 : 0;
@@ -62,7 +71,7 @@ namespace Luau.API.Attributes {
 		/// I think this is the only time in my 12 years of knowing C# that I have ever written a set-only property. First time for everything I suppose.
 		/// </remarks>
 		public bool AllowPropertySetter {
-			[Obsolete($"You cannot read this property; the getter is here to fulfil a C# contract. Use {nameof(ComputeAllowPropertySetter)} instead.", true)]
+			[Obsolete($"You cannot read this property; the getter is here to fulfill a C# contract. Use {nameof(ComputeAllowPropertySetter)} instead.", true)]
 			get => throw new NotSupportedException();
 			init {
 				_allowPropertySetter = value ? 1 : 0;
