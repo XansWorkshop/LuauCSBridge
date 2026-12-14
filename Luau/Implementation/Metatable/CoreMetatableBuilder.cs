@@ -149,6 +149,19 @@ namespace Luau.Implementation.Metatable {
 				case nameof(Extend):
 					state.PushCFunctionPtr(&Extend, "Extend", 0);
 					return 1;
+				case "base":
+					TypeWrapper udType = state.TypeOfUserdata(1)!;
+					if (udType.IsCustomType) {
+						state.TryToObject(1, out IGeneratedExtensionType? customInstance);
+						if (customInstance!.RealInstance != null) {
+							return state.Error("You cannot access 'base' on 'base', only on the real instance.");
+						} else {
+							state.Push(customInstance.CreateDummyBase());
+							return 1;
+						}
+					} else {
+						return state.Error("'base' is only available on Luau extension types. The name is reserved otherwise.");
+					}
 
 
 				case nameof(Combine):
@@ -370,15 +383,6 @@ namespace Luau.Implementation.Metatable {
 
 		#region Indexers and Constructors
 
-		private static string MakeStaticAccessError(string kind, string member, bool isInstanceAccessingStaticMember) {
-			string start = $"{kind} '{member}' is";
-			if (isInstanceAccessingStaticMember) {
-				return $"{start} static. You must access it from the type declaration itself, not on an instance of this type.";
-			} else {
-				return $"{start} an instance member. You must access it on an instance of this type, not on the type declaration itself.";
-			}
-		}
-
 		[UnmanagedCallersOnly]
 		private static int CallMetamethod(PLuaState L) {
 			using LuauState state = new LuauState(L);
@@ -545,6 +549,20 @@ namespace Luau.Implementation.Metatable {
 					return state.Error($"Invalid type for parameter 'memberName' (expected (string | number | integer), got {state.RichTypeNameOf(2)}).");
 				}
 				string key = state.ToStringExplicit(2, false)!;
+
+
+				if (type.IsCustomType) {
+					state.TryToObject(1, out IGeneratedExtensionType? customInstance);
+					if (customInstance!.RealInstance != null) {
+						if (!ExtensionTypeAssemblyGenerator.IsSafeVirtualCall(customInstance.GetType().BaseType!, key)) {
+							if (key == "base") {
+								return state.Error("You already have a base type. You cannot reference 'base' on itself.");
+							} else {
+								return state.Error($"You cannot use '{key}' from 'base' because it is not a virtual or abstract member.");
+							}
+						}
+					}
+				}
 
 				// Special:
 				int builtIn = TryIndexingBuiltInMethod(state, key);

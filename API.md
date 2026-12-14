@@ -16,7 +16,42 @@ Functions like C# `Type.IsAssignableTo(Type other)` in that it returns true if t
 
 Returns `true` if this type is an Enum, which means the Enum methods can be used on it.
 
-### Function: `Type MakeGenericType(...(Type | string))`
+### Function: `Type Type:Extend(name: string, apiDeclaration: function)`
+
+Create a runtime child class of the current type (when supported) with the provided custom `name`. This is somewhat complex, but does not actually generate a new CLR type each time it is called, so the performance characteristics of this method are acceptable. Using your custom type has the same cost (roughly) as using a C# type.
+
+Extending even works on other custom Luau types, so it is possible to create a type hierarchy.
+
+The API Declaration function receives one argument, a table, which should have methods set on it that correspond to the methods of the base type.
+
+```cs
+public class SomeCSharpType {
+	public virtual int MyMethod(string text) {
+		return text.Length; // For example
+	}
+}
+```
+
+```luau
+const MyType = SomeCSharpType:Extend("MyType", function (api)
+
+	-- This will override MyMethod. Because it is virtual in the C# declaration, 
+	-- this is optional, and the base behavior will be used if this is not defined.
+	-- In contrast, abstract methods MUST be defined and this will error if they are not.
+	function api:MyMethod(text)
+		-- If you need to run the base method, use "self.base":
+		return self.base:MyMethod(text)
+	end
+
+	-- Returns a constructor function:
+	-- Can also return nil. This function runs after the constructor of your custom type.
+	return function(this)
+		-- Can set properties or call methods on "this".
+	end
+end)
+```
+
+### Function: `Type Type:MakeGenericType(...(Type | string))`
 
 When provided with either a constructed generic type, or a generic type definition, this can be used to create a constructed generic type using the new parameters.
 

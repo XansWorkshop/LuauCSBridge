@@ -416,6 +416,15 @@ namespace Luau.Implementation.Metatable {
 			state.RawSetField(-2, key);
 		}
 
+		private static string MakeStaticAccessError(string kind, string member, bool isInstanceAccessingStaticMember) {
+			string start = $"{kind} '{member}' is";
+			if (isInstanceAccessingStaticMember) {
+				return $"{start} static. You must access it from the type declaration itself, not on an instance of this type.";
+			} else {
+				return $"{start} an instance member. You must access it on an instance of this type, not on the type declaration itself.";
+			}
+		}
+
 		internal enum CacheKind {
 			/// <summary>
 			/// This cache is not valid.

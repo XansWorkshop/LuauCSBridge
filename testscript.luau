@@ -2,20 +2,23 @@
 const ExtendableType = ManagedType("Luau.API.Tests.ExtendableType")
 const MyCustomType = ExtendableType:Extend("MyCustomType", function (api)
 	function api:MyMethod(value)
-		return value * 2
+		local result = self.base:MyMethod(value) * 2
+		print(self.base:ThisCantBeCalledUsingBase()) -- Should error
+		return result
 	end
 
-	return function (this)
-		this.SomeProperty = "Yeah that's a property."
+	return function (this, value)
+		this.SomeProperty = string.reverse(value)
 	end
 end)
 
 
-local instance = ExtendableType()
-print(instance.SomeProperty) -- Should output nil
+local instance = ExtendableType("Property")
+print(instance.SomeProperty) -- Should output "Property"
 print(instance:MyMethod(5)) -- Should output 5
+print(instance:ThisCantBeCalledUsingBase()) -- Should output true
 
-instance = MyCustomType()
-print(instance.SomeProperty) -- Should output "Yeah that's a property."
+instance = MyCustomType("Property")
+print(instance.SomeProperty) -- Should output "Property", backwards
 print(instance:MyMethod(5)) -- Should output 10
 

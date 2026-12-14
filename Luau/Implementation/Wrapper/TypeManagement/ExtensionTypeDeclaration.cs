@@ -117,7 +117,13 @@ namespace Luau.Implementation.Wrapper.TypeManagement {
 				APIDeclarationFunction = state.ToFunction(-1)!;
 				state.RawSetI(storageArray, 2);
 
-				state.NewDictionary(16);
+				// NOTE: For inherited types we need to do something special:
+				if (baseType.IsCustomType) {
+					// ...later. We will do something special later.
+					throw new NotSupportedException("Cannot extend an extension type at this time.");
+				} else {
+					state.NewDictionary(16);
+				}
 				state.Dup(); // Also duplicate this, it's the one argument passed to the function.
 				API = state.ToTable(-1)!;
 				state.RawSetI(storageArray, 3);

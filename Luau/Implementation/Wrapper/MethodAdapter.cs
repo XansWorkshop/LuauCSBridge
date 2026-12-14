@@ -16,6 +16,7 @@ using Luau.API.Attributes;
 using Luau.API.Delegates;
 using Luau.API.Types;
 using Luau.Implementation.Wrapper.IL;
+using Luau.Implementation.Wrapper.IL.ExtensionTypeSystem;
 using Luau.Native;
 
 namespace Luau.Implementation.Wrapper {
@@ -26,6 +27,7 @@ namespace Luau.Implementation.Wrapper {
 	internal static class MethodAdapter {
 
 		private static readonly Dictionary<int, LuauCFunction> CACHE = [];
+		private static readonly Dictionary<int, LuauCFunction> NONVIRTUAL_CACHE = [];
 
 
 		/// <summary>
@@ -38,6 +40,52 @@ namespace Luau.Implementation.Wrapper {
 		/// </summary>
 		/// <returns></returns>
 		public static LuauCFunction MakeAdapter(Delegate @delegate) => MakeAdapter(@delegate.Method);
+
+		/// <summary>
+		/// The same as <see cref="MakeAdapter(MethodInfo)"/> but this <strong>explicitly</strong> calls the provided <paramref name="method"/>.
+		/// It is intended for use by the custom Luau type extender system.
+		/// </summary>
+		/// <param name="method"></param>
+		/// <returns></returns>
+		internal static LuauCFunction MakeNonvirtualAdapter(MethodInfo method) {
+			if (NONVIRTUAL_CACHE.TryGetValue(method.MetadataToken, out LuauCFunction? existing)) {
+				return existing;
+			}
+			if (method.DeclaringType!.IsGenericTypeDefinition) {
+				throw new NotSupportedException("Invalid attempt to use a generic type with unspecified type parameters. Consider using :MakeGenericType(...) first.");
+			}
+			if (method.IsGenericMethodDefinition) {
+				bool hasUndefinedGenericTypeParams = method.GetGenericArguments().Any(static g => g.IsGenericTypeParameter);
+				bool hasUndefinedGenericMethodParams = method.GetGenericArguments().Any(static g => g.IsGenericMethodParameter);
+				if (hasUndefinedGenericMethodParams) {
+					// This is always a failure either way.
+					throw new NotSupportedException("This method has unspecified generic method parameters.");
+				} else if (hasUndefinedGenericTypeParams) {
+					throw new NotSupportedException("This method belongs to a generic type which has unspecified generic type parameters. If you loaded this type, try using type:MakeGenericType(...) first, then call this method.");
+				}
+			}
+
+			(DynamicMethod dyn, MethodBuilder? builder) = LuauStateILUtilities.MakeLuauStateMethods(DYNAMIC_TYPE, $"{method.DeclaringType!.FullName}::{method.Name} MD[0x{method.MetadataToken:X8}] NONVIRTUAL");
+			List<ParameterInfo> parameters = method.GetParameters().ToList();
+			if (!method.IsStatic) {
+				parameters.Insert(0, new ThisParameterInfo(method.DeclaringType));
+			}
+			CompileAdapter(dyn.GetILGenerator(), method, parameters, true);
+			if (builder != null) {
+				CompileAdapter(builder.GetILGenerator(), method, parameters, true);
+			}
+			try {
+				LuauCFunction result = NONVIRTUAL_CACHE[method.MetadataToken] = dyn.CreateDelegate<LuauCFunction>();
+				DynamicMethodCleaner.DestroyILGenerator(dyn);
+				return result;
+			} catch {
+#if GENERATE_DEBUGGING_ASSEMBLY
+				_ = DYNAMIC_TYPE.CreateType();
+				DYNAMIC_ASSEMBLY.Save("./debug_luau_adapter_assembly.dll");
+#endif
+				throw;
+			}
+		}
 
 		/// <inheritdoc cref="MakeAdapter(Delegate)"/>
 		public static LuauCFunction MakeAdapter(MethodInfo method) {
@@ -63,9 +111,9 @@ namespace Luau.Implementation.Wrapper {
 			if (!method.IsStatic) {
 				parameters.Insert(0, new ThisParameterInfo(method.DeclaringType));
 			}
-			CompileAdapter(dyn.GetILGenerator(), method, parameters);
+			CompileAdapter(dyn.GetILGenerator(), method, parameters, false);
 			if (builder != null) {
-				CompileAdapter(builder.GetILGenerator(), method, parameters);
+				CompileAdapter(builder.GetILGenerator(), method, parameters, false);
 			}
 			try {
 				LuauCFunction result = CACHE[method.MetadataToken] = dyn.CreateDelegate<LuauCFunction>();
@@ -91,9 +139,9 @@ namespace Luau.Implementation.Wrapper {
 
 			(DynamicMethod dyn, MethodBuilder? builder) = LuauStateILUtilities.MakeLuauStateMethods(DYNAMIC_TYPE, $"{ctor.DeclaringType!.FullName}::{ctor.DeclaringType!.Name} MD[0x{ctor.MetadataToken:X8}]");
 			List<ParameterInfo> parameters = ctor.GetParameters().ToList();
-			CompileAdapter(dyn.GetILGenerator(), ctor, parameters);
+			CompileAdapter(dyn.GetILGenerator(), ctor, parameters, false);
 			if (builder != null) {
-				CompileAdapter(builder.GetILGenerator(), ctor, parameters);
+				CompileAdapter(builder.GetILGenerator(), ctor, parameters, false);
 			}
 			try {
 				return CACHE[ctor.MetadataToken] = dyn.CreateDelegate<LuauCFunction>();
@@ -129,7 +177,8 @@ namespace Luau.Implementation.Wrapper {
 		/// <param name="il">The <see cref="ILGenerator"/> for the method.</param>
 		/// <param name="methodOrCtor">The method or constructor to call.</param>
 		/// <param name="parameters">The parameters that the method accepts. If the method is an instance method, the first parameter should be its "this" parameter.</param>
-		private static void CompileAdapter(ILGenerator il, MethodBase methodOrCtor, List<ParameterInfo> parameters) {
+		/// <param name="forceNotVirtual">If <see langword="true"/>, this forces the method call to not be virtual, which can be used to emulate <c>base.SomeMethod()</c> calls. It is used by the custom type system.</param>
+		private static void CompileAdapter(ILGenerator il, MethodBase methodOrCtor, List<ParameterInfo> parameters, bool forceNotVirtual) {
 			if (methodOrCtor.DeclaringType == null) throw new NotSupportedException("The method or constructor does not have a declaring type.");
 
 			using (LuauStateILUtilities.LuauMethod(il, out LocalBuilder stateLocal)) {
@@ -191,8 +240,10 @@ namespace Luau.Implementation.Wrapper {
 
 				for (int i = 0; i < parameters.Count; i++) {
 					ParameterInfo parameter = parameters[i];
-					bool isThisParameter = i == 0 && !methodOrCtor.IsStatic;
-					string parameterName = isThisParameter ? "this" : parameter.Name ?? $"A_{i}";
+					bool isThisParameter = i == 0 && !methodOrCtor.IsStatic && methodOrCtor is not ConstructorInfo;
+					string? parameterName = parameter.Name;
+					if (string.IsNullOrWhiteSpace(parameterName)) parameterName = null;
+					parameterName = isThisParameter ? "this" : parameter.Name ?? $"A_{i}";
 
 					// Can't use ToObjectOrError as it will raise the traditional invalid type parameter error.
 					// When we call with nothing i.e something.Method() it works fine, but if we have an argument,
@@ -281,7 +332,7 @@ namespace Luau.Implementation.Wrapper {
 
 						il.Emit(OpCodes.Ldloc, stateLocal);
 						if (isThisParameter) {
-							il.Emit(OpCodes.Ldstr, $"Method must be called using a ':', not a '.', like 'something:Method()', not 'something.Method()'");
+							il.Emit(OpCodes.Ldstr, $"2 Method must be called using a ':', not a '.', like 'something:Method()', not 'something.Method()'");
 						} else {
 							il.Emit(OpCodes.Ldstr, $"Invalid type for parameter '{parameter.Name}' (expected {parameter.ParameterType.Name}, got nil).");
 						}
@@ -324,7 +375,7 @@ namespace Luau.Implementation.Wrapper {
 					// This doubles as a "static invocation" test.
 
 					for (int i = 0; i < parameters.Count; i++) {
-						if (i == 0 && !method.IsStatic && !method.IsFinal) {
+						if (i == 0 && !method.IsStatic && !method.IsFinal && !forceNotVirtual) {
 							il.Emit(OpCodes.Ldloca, parameterLocals[i]);
 						} else {
 							il.Emit(OpCodes.Ldloc, parameterLocals[i]);
@@ -334,7 +385,7 @@ namespace Luau.Implementation.Wrapper {
 							il.Emit(OpCodes.Castclass, parameter.ParameterType);
 						}
 					}
-					if (method.IsStatic || method.IsFinal) {
+					if (method.IsStatic || method.IsFinal || forceNotVirtual) {
 						il.Emit(OpCodes.Call, method);
 					} else {
 						il.Emit(OpCodes.Constrained, parameterLocals[0].LocalType);

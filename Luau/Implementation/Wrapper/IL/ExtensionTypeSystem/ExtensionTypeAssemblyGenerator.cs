@@ -14,6 +14,7 @@ using System.Text;
 using Luau.API;
 using Luau.API.Access;
 using Luau.API.Attributes;
+using Luau.API.Delegates;
 using Luau.API.Types;
 using Luau.Implementation.Wrapper.IL.ExtensionTypeSystem;
 using Luau.Implementation.Wrapper.TypeManagement;
@@ -36,6 +37,8 @@ namespace Luau.Implementation.Wrapper.IL.ExtensionTypeSystem {
 
 		[AllowNull] private static FrozenSet<Type> _generatedTypes;
 
+		[AllowNull] private static readonly Dictionary<Type, HashSet<string>> SAFE_VIRTUAL_MEMBERS = [];
+
 		private static readonly List<TypeBuilder> PENDING_TYPES = [];
 
 		private static PersistedAssemblyBuilder ASSEMBLY {
@@ -55,6 +58,10 @@ namespace Luau.Implementation.Wrapper.IL.ExtensionTypeSystem {
 		private static readonly ModuleBuilder MODULE = ASSEMBLY.DefineDynamicModule("LuauProceduralExtensionTypes");
 
 		private static readonly MethodInfo EXTENSION_TYPE_GET_TYPE = typeof(IGeneratedExtensionType).GetProperty(nameof(IGeneratedExtensionType.Type), BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)!.GetMethod!;
+
+		private static readonly MethodInfo EXTENSION_TYPE_GET_REAL_INSTANCE = typeof(IGeneratedExtensionType).GetProperty(nameof(IGeneratedExtensionType.RealInstance), BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)!.GetMethod!;
+
+		private static readonly MethodInfo EXTENSION_TYPE_CREATE_DUMMY_BASE = typeof(IGeneratedExtensionType).GetMethod(nameof(IGeneratedExtensionType.CreateDummyBase), BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)!;
 
 		private static readonly MethodInfo CREATE_CONSTRUCTOR_DELEGATE = typeof(ExtensionTypeDeclaration).GetMethod(nameof(ExtensionTypeDeclaration.CreateConstructorDelegate), 1, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance, [])!;
 
@@ -85,8 +92,15 @@ namespace Luau.Implementation.Wrapper.IL.ExtensionTypeSystem {
 			// Make constructor.
 			ConstructorBuilder extensionTypeCtor = extensionType.DefineConstructor(MethodAttributes.PrivateScope, CallingConventions.HasThis, newParameters);
 
+			// Cursed constructor provides access to base methods.
+			ConstructorBuilder cursedConstructor = extensionType.DefineConstructor(MethodAttributes.PrivateScope, CallingConventions.HasThis, [typeof(ExtensionTypeDeclaration), @base]);
+
 			// Make field to store declaration.
 			FieldBuilder instanceTypeStorage = extensionType.DefineField("extensionTypeDeclaration", typeof(ExtensionTypeDeclaration), FieldAttributes.PrivateScope | FieldAttributes.InitOnly);
+
+			// Make field to store declaration.
+			FieldBuilder parentInstance = extensionType.DefineField("baseInvocationSelf", @base, FieldAttributes.PrivateScope | FieldAttributes.InitOnly);
+			parentInstance.SetCustomAttribute(new CustomAttributeBuilder(typeof(AllowNilAttribute).GetConstructor([])!, []));
 
 			// Make method for interface implementation.
 			MethodBuilder getType = extensionType.DefineMethod("get_Type", MethodAttributes.SpecialName | MethodAttributes.Virtual, typeof(ExtensionTypeDeclaration), null);
@@ -96,11 +110,29 @@ namespace Luau.Implementation.Wrapper.IL.ExtensionTypeSystem {
 			il.Emit(OpCodes.Ret);
 			extensionType.DefineMethodOverride(getType, EXTENSION_TYPE_GET_TYPE);
 
+			// Make method for interface implementation.
+			MethodBuilder isBaseHack = extensionType.DefineMethod("get_RealInstance", MethodAttributes.SpecialName | MethodAttributes.Virtual, typeof(IGeneratedExtensionType), null);
+			il = isBaseHack.GetILGenerator();
+			il.Emit(OpCodes.Ldarg_0);
+			il.Emit(OpCodes.Ldfld, parentInstance);
+			il.Emit(OpCodes.Ret);
+			extensionType.DefineMethodOverride(isBaseHack, EXTENSION_TYPE_GET_REAL_INSTANCE);
+
+			// Make method for interface implementation.
+			MethodBuilder createDummyBase = extensionType.DefineMethod("CreateDummyBase", MethodAttributes.SpecialName | MethodAttributes.Virtual, typeof(IGeneratedExtensionType), null);
+			il = createDummyBase.GetILGenerator();
+			il.Emit(OpCodes.Ldarg_0);
+			il.Emit(OpCodes.Ldfld, instanceTypeStorage);
+			il.Emit(OpCodes.Ldarg_0);
+			il.Emit(OpCodes.Newobj, cursedConstructor);
+			il.Emit(OpCodes.Ret);
+			extensionType.DefineMethodOverride(createDummyBase, EXTENSION_TYPE_CREATE_DUMMY_BASE);
+
 			// Initialize the constructor by calling the base.
 			ILGenerator ctorIL = extensionTypeCtor.GetILGenerator();
-			int length = baseCtorParameters.Length;
+			int length = baseCtorParameters.Length + 1;
 			for (int i = 0; i <= length; i++) {
-				if (i == 1) continue; // We skip 1 because that's the ExtensionTypeDeclaration
+				if (i == 1) continue;
 				ctorIL.Emit(OpCodes.Ldarg, i);
 			}
 			ctorIL.Emit(OpCodes.Call, baseCtor);
@@ -112,9 +144,12 @@ namespace Luau.Implementation.Wrapper.IL.ExtensionTypeSystem {
 
 			// Capture all of the declared Luau functions
 			int ordinal = 0;
+			HashSet<string> names = [];
 			foreach ((MethodInfo method, string name) in methodsWithNames) {
-				GenerateMethodOverride(extensionType, method, name, ctorIL, ref ordinal);
+				names.Add(name);
+				GenerateMethodOverride(extensionType, method, name, ctorIL, parentInstance, ref ordinal);
 			}
+			SAFE_VIRTUAL_MEMBERS[@base] = names;
 
 			// And lastly, call the parent constructor.
 			Type[] luauCtorParameters = baseCtorParameters.Prepend(@base).ToArray();
@@ -129,12 +164,22 @@ namespace Luau.Implementation.Wrapper.IL.ExtensionTypeSystem {
 
 			ctorIL.Emit(OpCodes.Ldloc, callback);
 			for (int i = 0; i <= length; i++) {
+				if (i == 1) continue;
 				ctorIL.Emit(OpCodes.Ldarg, i);
 			}
 			ctorIL.Emit(OpCodes.Call, callDelegate.GetMethod("Invoke", BindingFlags.Public | BindingFlags.Instance, luauCtorParameters)!);
 
 			ctorIL.MarkLabel(ctorIsNull);
 			ctorIL.Emit(OpCodes.Ret);
+
+			ILGenerator cursedCtorIL = cursedConstructor.GetILGenerator();
+			cursedCtorIL.Emit(OpCodes.Ldarg_0);
+			cursedCtorIL.Emit(OpCodes.Ldarg_1);
+			cursedCtorIL.Emit(OpCodes.Stfld, instanceTypeStorage);
+			cursedCtorIL.Emit(OpCodes.Ldarg_0);
+			cursedCtorIL.Emit(OpCodes.Ldarg_2);
+			cursedCtorIL.Emit(OpCodes.Stfld, parentInstance);
+			cursedCtorIL.Emit(OpCodes.Ret);
 
 			PENDING_TYPES.Add(extensionType);
 		}
@@ -144,7 +189,7 @@ namespace Luau.Implementation.Wrapper.IL.ExtensionTypeSystem {
 		/// This constructor has the same parameters as its outer constructor, with an <see cref="ExtensionTypeDeclaration"/> tacked on
 		/// as the first argument.
 		/// </summary>
-		/// <param name="extending"></param>
+		/// <param name="extending">The type that has been extended by Luau.</param>
 		/// <returns></returns>
 		public static ConstructorInfo? GetCtorOrNull(Type extending) {
 			_ = _constructors.TryGetValue(extending, out ConstructorInfo? ctor);
@@ -152,28 +197,16 @@ namespace Luau.Implementation.Wrapper.IL.ExtensionTypeSystem {
 		}
 
 		/// <summary>
-		/// Provided with a <see cref="Type"/>, this returns <see langword="true"/> if that type is an implementation of an extension
-		/// as generated by this library.
+		/// Provided with the extendable type and the name of a member (as it is addressed by Luau), this returns whether that member
+		/// is a "safe virtual call", which means it is acceptable for use on a dummy base instance.
 		/// </summary>
-		/// <param name="type"></param>
+		/// <param name="extending">The type that has been extended by Luau.</param>
+		/// <param name="name">The name of the member being referenced.</param>
 		/// <returns></returns>
-		public static bool IsGeneratedExtensionType(Type type) {
-			return _generatedTypes.Contains(type);
-		}
-
-		/// <summary>
-		/// The same as <see cref="IsGeneratedExtensionType(Type)"/>, but operates on an instance of an object, which can then
-		/// have its <c>_extensionTypeDeclaration</c> field read.
-		/// </summary>
-		/// <param name="instance">The object to check.</param>
-		/// <param name="extDeclaration">The <see cref="ExtensionTypeDeclaration"/> which represents the runtime type of the <paramref name="instance"/>.</param>
-		/// <returns></returns>
-		internal static bool IsInstanceOfGeneratedExtType(object? instance, [NotNullWhen(true)] out ExtensionTypeDeclaration? extDeclaration) {
-			if (instance is IGeneratedExtensionType ext) {
-				extDeclaration = ext.Type;
-				return true;
+		public static bool IsSafeVirtualCall(Type extending, string name) {
+			if (SAFE_VIRTUAL_MEMBERS.TryGetValue(extending, out HashSet<string>? names)) {
+				return names.Contains(name);
 			}
-			extDeclaration = null;
 			return false;
 		}
 
@@ -223,8 +256,9 @@ namespace Luau.Implementation.Wrapper.IL.ExtensionTypeSystem {
 		/// <param name="parentMethod">The method declared on the base type being extended.</param>
 		/// <param name="name">The name of the method as overridden by an <see cref="ExposeToLuauAttribute"/> or otherwise custom method returner.</param>
 		/// <param name="constructor">The <see cref="ILGenerator"/> of the constructor to the <paramref name="type"/>.</param>
+		/// <param name="parentInstance">The field which stores the "parent instance". If not null, the method should short circuit and invoke base on the value of this field.</param>
 		/// <param name="ordinal">An ordinal used to make unique names.</param>
-		private static void GenerateMethodOverride(TypeBuilder type, MethodInfo parentMethod, string name, ILGenerator constructor, ref int ordinal) {
+		private static void GenerateMethodOverride(TypeBuilder type, MethodInfo parentMethod, string name, ILGenerator constructor, FieldInfo parentInstance, ref int ordinal) {
 
 			// Each method is associated with a field storing a delegate which is a representation of a Luau function.
 			Type delegateType = DelegateAccessor.TryCreateActionOrFunc(parentMethod);
@@ -235,12 +269,31 @@ namespace Luau.Implementation.Wrapper.IL.ExtensionTypeSystem {
 			// (which are all default, save for the Final flag used to make it sealed)
 			MethodAttributes attributes = MethodAttributes.Virtual | MethodAttributes.ReuseSlot | MethodAttributes.HideBySig;
 			attributes |= (parentMethod.Attributes & MethodAttributes.MemberAccessMask);
-			MethodBuilder implementation = type.DefineMethod(parentMethod.Name, attributes, parentMethod.ReturnType, parentMethod.GetParameters().Select(static parameter => parameter.ParameterType).ToArray());
+			Type[] methodParameters = parentMethod.GetParameters().Select(static parameter => parameter.ParameterType).ToArray();
+			MethodBuilder implementation = type.DefineMethod(parentMethod.Name, attributes, parentMethod.ReturnType, methodParameters);
 			type.DefineMethodOverride(implementation, parentMethod);
 
 			ILGenerator il = implementation.GetILGenerator();
 			int parameterCount = parentMethod.GetParameters().Length;
 
+			il.Emit(OpCodes.Ldarg_0);
+			il.Emit(OpCodes.Ldfld, parentInstance);
+			Label isNotParentInstance = il.EmitJump(OpCodes.Brfalse);
+
+			// In this case, we need to do the parent call hack.
+			for (int i = 0; i <= parameterCount; i++) {
+				// Use <= because there is a "this" parameter...
+				il.Emit(OpCodes.Ldarg, i);
+				if (i == 0) {
+					// Use arg0 to load the parentInstance field, replacing "this".
+					il.Emit(OpCodes.Ldfld, parentInstance);
+				}
+			}
+			il.Emit(OpCodes.Call, parentMethod);
+			il.Emit(OpCodes.Ret);
+			// Parent instance hack done. Carry on.
+
+			il.MarkLabel(isNotParentInstance);
 			il.Emit(OpCodes.Ldarg_0);
 			il.Emit(OpCodes.Ldfld, delegateStorage);
 			Label noField = il.EmitJump(OpCodes.Brfalse);

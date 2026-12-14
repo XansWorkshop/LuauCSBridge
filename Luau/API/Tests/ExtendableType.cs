@@ -16,13 +16,20 @@ namespace Luau.API.Tests {
 		[ExposeToLuau(AllowPropertySetter = true)]
 		public string? SomeProperty { get; protected set; }
 
+		public string Garbage { get; } = "Yep";
+
 		[ExposeToLuau]
-		public ExtendableType() { }
+		public ExtendableType(string value) {
+			SomeProperty = value;
+		}
 
 		[ExposeToLuau]
 		public virtual double MyMethod(double value) {
 			return value;
 		}
+
+		[ExposeToLuau] // Not virtual
+		public string? ThisCantBeCalledUsingBase() => Garbage;
 	}
 }
 #endif
