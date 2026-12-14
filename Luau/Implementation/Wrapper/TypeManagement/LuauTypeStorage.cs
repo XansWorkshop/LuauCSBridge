@@ -24,9 +24,9 @@ namespace Luau.Implementation.Wrapper.TypeManagement {
 		public const string NAME_USERDATA_TAG_CSHARP_INSTANCE = "instance";
 
 		/// <summary>
-		/// The name of <see cref="USERDATA_TAG_CSHARP_TYPE_DECLARATION"/> for <c>typeof()</c>.
+		/// The name of <see cref="USERDATA_TAG_TYPE_WRAPPER"/> for <c>typeof()</c>.
 		/// </summary>
-		public const string NAME_USERDATA_TAG_CSHARP_TYPE_DECLARATION = "type";
+		public const string NAME_USERDATA_TAG_TYPE_WRAPPER = "type";
 
 		/// <summary>
 		/// This is the tag number assigned to userdatas which represent an <see cref="object"/> or <see langword="struct"/>.
@@ -36,11 +36,12 @@ namespace Luau.Implementation.Wrapper.TypeManagement {
 		public const int USERDATA_TAG_CSHARP_INSTANCE = 1;
 
 		/// <summary>
-		/// This is the tag number assigned to userdatas which represent a <see cref="Type"/>.
+		/// This is the tag number associated with a <see cref="TypeWrapper"/>, which stores information about a static type
+		/// definition, either a C# <see cref="Type"/>, or a custom Luau extension type created via the <c>:Extend()</c> method.
 		/// <para/>
-		/// Userdatas with this tag point to a <see cref="GCHandle"/> storing a <see cref="Type"/>.
+		/// Userdatas with this tag point to a <see cref="GCHandle"/> storing a <see cref="TypeWrapper"/>.
 		/// </summary>
-		public const int USERDATA_TAG_CSHARP_TYPE_DECLARATION = 2;
+		public const int USERDATA_TAG_TYPE_WRAPPER = 2;
 
 		// FUTURE XAN IMPORTANT :::::::::::::::::::::::::::::::::::::::::::::::::::::::::
 		// You may look at this some time in the future and say something to yourself along the lines of

@@ -189,8 +189,8 @@ namespace Luau.API {
 						foreach (MemberAccessMarshal accessMarshal in MemberAccessMarshals) {
 							Type? resolved = accessMarshal.GetTypeByName(fullName);
 							if (resolved != null) {
-								UserdataHandle* udHandle = requiringState.NewUserdataTaggedWithMetatable<UserdataHandle>(LuauTypeStorage.USERDATA_TAG_CSHARP_TYPE_DECLARATION);
-								*udHandle = UserdataHandle.Referencing(resolved);
+								UserdataHandle* udHandle = requiringState.NewUserdataTaggedWithMetatable<UserdataHandle>(LuauTypeStorage.USERDATA_TAG_TYPE_WRAPPER);
+								*udHandle = UserdataHandle.Referencing(TypeWrapper.GetType(resolved));
 								return 1;
 							}
 						}

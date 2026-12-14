@@ -1,10 +1,12 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Numerics;
 using System.Reflection;
 using System.Text;
 
+using Luau.API.Attributes;
 using Luau.API.Types;
 using Luau.Implementation.Metatable;
 using Luau.Native;
@@ -76,6 +78,32 @@ namespace Luau.API.Access {
 		/// <param name="rejectionReason">If this method returns <see langword="null"/>, this is why.</param>
 		/// <returns></returns>
 		public abstract MethodBase? OnTypeConstructed(Type declaringType, out RejectionReason rejectionReason);
+
+		/// <summary>
+		/// Used by <see cref="LuauState.TryToObject{T}"/> when there is no known conversion from one type into another.
+		/// Typically this is useful for implicit casts from Luau primitives into more complex custom types.
+		/// <para/>
+		/// Returns true if this <see cref="MemberAccessMarshal"/> handled the type and returned a <paramref name="value"/>.
+		/// </summary>
+		/// <typeparam name="T"></typeparam>
+		/// <param name="state">The <see cref="LuauState"/> being read from.</param>
+		/// <param name="index">The index of the object on the Luau stack to read.</param>
+		/// <param name="value">The value that was read.</param>
+		/// <returns></returns>
+		public abstract bool TryCustomConvertLuauValue<T>(LuauState state, int index, out T? value);
+
+		/// <summary>
+		/// Used by <see cref="LuauState.TryToObject"/> when there is no known conversion from one type into another.
+		/// Typically this is useful for implicit casts from Luau primitives into more complex custom types.
+		/// <para/>
+		/// Returns true if this <see cref="MemberAccessMarshal"/> handled the type and returned a <paramref name="value"/>.
+		/// </summary>
+		/// <param name="state">The <see cref="LuauState"/> being read from.</param>
+		/// <param name="type">The type that the user wants to read as.</param>
+		/// <param name="index">The index of the object on the Luau stack to read.</param>
+		/// <param name="value">The value that was read.</param>
+		/// <returns></returns>
+		public abstract bool TryCustomConvertLuauValue(LuauState state, Type type, int index, out object? value);
 
 		/// <summary>
 		/// Invoked as part of Luau's <c>__index</c> metamethod. In Lua(u), custom classes are represented as tables (think
@@ -151,6 +179,24 @@ namespace Luau.API.Access {
 		/// <param name="rejectionReason">If this method returns <see langword="null"/>, this is why.</param>
 		/// <returns></returns>
 		public abstract PropertyInfo? OnIntegerSet(Type declaringType, out Type? indexType, out RejectionReason rejectionReason);
+
+		/// <summary>
+		/// Called on initialization when starting up the Luau system, this should return an array including the constructors of every type
+		/// which Luau is allowed to use the <c>:Extend()</c> method on. See <see cref="LuauExtensionTypeAttribute"/> for documentation.
+		/// <para/>
+		/// These constructors are used to generate the child class constructor.
+		/// </summary>
+		/// <returns></returns>
+		public abstract IEnumerable<ConstructorInfo> GetExtendableTypes();
+
+		/// <summary>
+		/// Called only for types which return a <see cref="ConstructorInfo"/> in <see cref="GetExtendableTypes"/>, this method should
+		/// return all <see langword="virtual"/> <see cref="MethodInfo"/>s which are allowed to be overridden from Luau. Abstract methods
+		/// are always included, because it's quite literally impossible to implement an abstract class without implementing all of its
+		/// abstract methods.
+		/// </summary>
+		/// <returns></returns>
+		public abstract IEnumerable<(MethodInfo method, string name)> GetAcceptableVirtualMethods(Type type);
 
 	}
 }

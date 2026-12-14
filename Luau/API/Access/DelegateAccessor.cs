@@ -2,7 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
+using System.Linq.Expressions;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
 
@@ -75,6 +77,26 @@ namespace Luau.API.Access {
 			return (Delegate)ctor.Invoke(CACHED_CTOR_ARGS);
 		}
 
+		/// <summary>
+		/// Attempts to represent the method's signature as an <see cref="Action"/> or <see cref="Func{TResult}"/> (or one of its siblings).
+		/// Raises <see cref="ArgumentException"/> if this action fails due to unsupported parameter types.
+		/// <para/>
+		/// If the method is not static, this will prepend a "this" parameter automatically.
+		/// </summary>
+		/// <param name="method">The method to try to create an action or function type from.</param>
+		/// <returns></returns>
+		internal static Type TryCreateActionOrFunc(MethodBase method) {
+			IEnumerable<Type> parameters = method.GetParameters().Select(static parameter => parameter.ParameterType);
+			if (!method.IsStatic) parameters = parameters.Prepend(method.DeclaringType!);
+
+			if (method is MethodInfo info && info.ReturnType != typeof(void)) {
+				parameters = parameters.Append(info.ReturnType);
+				return Expression.GetFuncType(parameters.ToArray());
+			} else {
+				return Expression.GetActionType(parameters.ToArray());
+			}
+		}
+
 		internal static bool IsActionType(Type delegateType) {
 			ArgumentNullException.ThrowIfNull(delegateType);
 			if (delegateType.IsConstructedGenericType) {
@@ -124,6 +146,7 @@ namespace Luau.API.Access {
 			return false;
 		}
 
+		#if false
 		/// <summary>
 		/// Returns a constructed generic type of an <see cref="Action"/> which accepts the provided <paramref name="parameters"/>.
 		/// </summary>
@@ -181,6 +204,7 @@ namespace Luau.API.Access {
 				_ => throw new NotSupportedException("Func<..., TReturn> supports up to 16 parameters.")
 			};
 		}
+		#endif
 
 	}
 }

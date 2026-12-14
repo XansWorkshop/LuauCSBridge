@@ -16,6 +16,7 @@ using Luau.API.Access;
 using Luau.API.Delegates;
 using Luau.API.Types;
 using Luau.Implementation.Wrapper;
+using Luau.Implementation.Wrapper.IL.ExtensionTypeSystem;
 using Luau.Implementation.Wrapper.TypeManagement;
 using Luau.Native;
 
@@ -28,7 +29,7 @@ namespace Luau.Implementation.Metatable {
 	internal static unsafe class CoreMetatableBuilder {
 
 		/// <summary>
-		/// Creates the metatable used for <see cref="LuauTypeStorage.USERDATA_TAG_CSHARP_INSTANCE"/> and <see cref="LuauTypeStorage.USERDATA_TAG_CSHARP_TYPE_DECLARATION"/> itself.
+		/// Creates the metatable used for <see cref="LuauTypeStorage.USERDATA_TAG_CSHARP_INSTANCE"/> and <see cref="LuauTypeStorage.USERDATA_TAG_TYPE_WRAPPER"/> itself.
 		/// <para/>
 		/// The metatable is pushed onto the provided <paramref name="state"/>'s stack.
 		/// </summary>
@@ -145,6 +146,9 @@ namespace Luau.Implementation.Metatable {
 				case nameof(MakeGenericType):
 					state.PushCFunctionPtr(&MakeGenericType, "MakeGenericType", 0);
 					return 1;
+				case nameof(Extend):
+					state.PushCFunctionPtr(&Extend, "Extend", 0);
+					return 1;
 
 
 				case nameof(Combine):
@@ -230,7 +234,7 @@ namespace Luau.Implementation.Metatable {
 			state.EnterLock();
 			try {
 
-				Type? type = state.TypeOfUserdata(1);
+				TypeWrapper? type = state.TypeOfUserdata(1);
 				if (type == null) return state.Error($"Unexpected value for parameter 'self' (object expected, got {state.RichTypeNameOf(1)})");
 
 				if (!LuauState.MemberAccessMarshals.Any(marshal => marshal.IsTypeAllowed(type))) {
@@ -252,7 +256,7 @@ namespace Luau.Implementation.Metatable {
 			using LuauState state = new LuauState(L);
 			state.EnterLock();
 			try {
-				Type? type = state.TypeOfUserdata(1);
+				TypeWrapper? type = state.TypeOfUserdata(1);
 				if (type == null) return state.Error($"Unexpected value for parameter 'self' (object expected, got {state.RichTypeNameOf(1)})");
 
 				if (!LuauState.MemberAccessMarshals.Any(marshal => marshal.IsTypeAllowed(type))) {
@@ -279,7 +283,7 @@ namespace Luau.Implementation.Metatable {
 			using LuauState state = new LuauState(L);
 			state.EnterLock();
 			try {
-				Type? type = state.TypeOfUserdata(1);
+				TypeWrapper? type = state.TypeOfUserdata(1);
 				if (type == null) return state.Error($"Unexpected value for parameter 'self' (object expected, got {state.RichTypeNameOf(1)})");
 
 				if (!LuauState.MemberAccessMarshals.Any(marshal => marshal.IsTypeAllowed(type))) {
@@ -330,7 +334,7 @@ namespace Luau.Implementation.Metatable {
 			using LuauState state = new LuauState(L);
 			state.EnterLock();
 			try {
-				Type? type = state.TypeOfUserdata(1);
+				TypeWrapper? type = state.TypeOfUserdata(1);
 				if (type == null) return state.Error($"Unexpected value for parameter 'self' (object expected, got {state.RichTypeNameOf(1)})");
 
 				object? value = null;
@@ -344,8 +348,8 @@ namespace Luau.Implementation.Metatable {
 				int tag = state.GetUserdataTag(1);
 				if (!state.CheckStack(3)) return state.Error("Stack overflow! Cannot push all elements of an interator.");
 
-				if (tag == LuauTypeStorage.USERDATA_TAG_CSHARP_TYPE_DECLARATION) {
-					if (type.IsEnum) {
+				if (tag == LuauTypeStorage.USERDATA_TAG_TYPE_WRAPPER) {
+					if (type.CSharpType.IsEnum) {
 						return LuauIterator.PushIteratorOverEnumMembers(state, type);
 					} else {
 						return state.Error("Cannot iterate over a type unless it is an Enum.");
@@ -384,12 +388,31 @@ namespace Luau.Implementation.Metatable {
 					// Only need to push the function itself, and possibly a duplicate on the first load.
 					return state.Error("Stack overflow! Insufficient space to prepare function call.");
 				}
-				Type? type = state.TypeOfUserdata(1);
+				TypeWrapper? type = state.TypeOfUserdata(1);
 				if (type == null) return state.Error("This __call metamethod can only be used on an instance of a C# type, or a type table.");
-				bool targetIsType = state.GetUserdataTag(1) == LuauTypeStorage.USERDATA_TAG_CSHARP_TYPE_DECLARATION;
-				if (!targetIsType) return state.Error("To construct a new instance, call its actual type declaration like a function, not this instance.");
+				bool targetIsType = state.GetUserdataTag(1) == LuauTypeStorage.USERDATA_TAG_TYPE_WRAPPER;
+				if (!targetIsType) return state.Error("You can only construct a new instance from the type, not an instance of that type.");
 
-				if (type.IsEnum) {
+				if (type.IsCustomType) {
+					// Special behavior.
+					// Returns the constructor for the extension type, not the base type.
+					ConstructorInfo? ctor = ExtensionTypeAssemblyGenerator.GetCtorOrNull(type.CSharpType);
+					if (ctor == null) return state.Error("Failed to find constructor for extension type?");
+					state.PushCSConstructor(ctor);
+					state.Replace(1);
+					state.Push(type.LuauType);
+					state.Insert(2);
+					// And the number of arguments is whatever is provided.
+					LuauStatus status = state.PCall(state.GetTop() - 1, LuauState.LUA_MULTRET);
+					if (status != LuauStatus.OK) {
+						string msg = state.ToStringImplicit(-1)!;
+						state.Pop();
+						return state.Error(msg);
+					}
+					return state.GetTop(); // Then whatever is on the stack is the return value.
+				}
+				
+				if (type.CSharpType.IsEnum) {
 					//return state.Error("Enums cannot be constructed. Instead, access the individual members as properties.");
 					if (!state.IsInteger(1)) {
 						return state.Error($"Invalid type for parameter 'value' (expected integer, got {state.RichTypeNameOf(1)}).");
@@ -400,12 +423,12 @@ namespace Luau.Implementation.Metatable {
 					return 1;
 				} else {
 					if (!LuauState.MemberAccessMarshals.Any(marshal => marshal.IsTypeAllowed(type))) {
-						return state.Error($"Type '{type.Name}' is restricted. New instances cannot be created, and no properties nor functions are accessible.");
+						return state.Error($"Type '{type}' is restricted. New instances cannot be created, and no properties nor functions are accessible.");
 					}
 				}
 								
 				// Try reading from cache. We store the cache in an upvalue.
-				void* cacheIndex = (void*)type.TypeHandle.Value;
+				void* cacheIndex = (void*)type.Handle;
 				LuauType thisTypeStorageType = state.RawGetP(LuauState.UpvalueIndex(1), cacheIndex); // Reads this type in the upvalue, which is a table
 
 				if (thisTypeStorageType == LuauType.Function) {
@@ -470,21 +493,15 @@ namespace Luau.Implementation.Metatable {
 			}
 		}
 
-		const int INDEXER_CACHE_TYPE_LITERAL = 0;
-		const int INDEXER_CACHE_TYPE_PROPERTY = 1;
-		const int INDEXER_CACHE_TYPE_INSTANCE_EVENT = 2;
-		const int INDEXER_CACHE_TYPE_FIELD = 3;
-		const int INDEXER_CACHE_TYPE_CLOSURE = 4;
-
 		[UnmanagedCallersOnly]
 		private static int IndexMetamethod(PLuaState L) {
 			using LuauState state = new LuauState(L);
 			state.EnterLock();
 			try {
 
-				Type? type = state.TypeOfUserdata(1);
+				TypeWrapper? type = state.TypeOfUserdata(1);
 				if (type == null) return state.Error("This __index metamethod can only be used on an instance of a C# type, or a type table.");
-				bool targetIsType = state.GetUserdataTag(1) == LuauTypeStorage.USERDATA_TAG_CSHARP_TYPE_DECLARATION;
+				bool targetIsType = state.GetUserdataTag(1) == LuauTypeStorage.USERDATA_TAG_TYPE_WRAPPER;
 
 				if (!LuauState.MemberAccessMarshals.Any(marshal => marshal.IsTypeAllowed(type))) {
 					return state.Error($"Type '{type.Name}' is restricted. New instances cannot be created, and no properties nor functions are accessible.");
@@ -493,7 +510,7 @@ namespace Luau.Implementation.Metatable {
 				// Special case:
 				LuauType typeOfKey = state.TypeOf(2);
 				if (typeOfKey == LuauType.Number || typeOfKey == LuauType.Integer) {
-					if (type.IsEnum) {
+					if (type.CSharpType.IsEnum) {
 						// Special case.
 						return state.Error(RejectionReasonHelpers.MakeErrorMessage(RejectionReason.NoSuchMember, type.Name, "[indexer]", false));
 					}
@@ -534,7 +551,7 @@ namespace Luau.Implementation.Metatable {
 				if (builtIn >= 0) return builtIn;
 
 				// Now that any methods are out of the way, we can index members.
-				if (type.IsEnum) {
+				if (type.CSharpType.IsEnum) {
 					// Special case.
 					if (!state.CheckStack(1)) return state.Error("Stack overflow! Insufficient space to prepare indexer.");
 					if (!Enum.TryParse(type, key, out object? value)) {
@@ -544,133 +561,19 @@ namespace Luau.Implementation.Metatable {
 					return 1;
 				}
 
-				if (!state.CheckStack(6)) return state.Error("Stack overflow! Insufficient space to prepare indexer.");
-				// 6 is the greatest size.
-
-				// TODO:
-				// Should __index also access Item (the indexer in C#)?
-
 				#region Index Cache
 
 				// Try reading from cache. We store the cache in an upvalue.
-				void* cacheIndex = (void*)type.TypeHandle.Value;
-				LuauType thisTypeStorageType = state.RawGetP(LuauState.UpvalueIndex(1), cacheIndex); // Reads this type in the upvalue, which is a table
-				int cachedResultStorage = state.GetTop();
-
-				if (thisTypeStorageType == LuauType.Nil) {
-					// We have no storage for this type yet. Make a storage table.
-					state.Pop();
-					state.NewTable(0, 16);
-					state.Dup();
-					state.RawSetP(LuauState.UpvalueIndex(1), cacheIndex);
-				} else {
-					// But if we do have storage, try reading what is stored.
-					LuauType readCacheType = state.RawGetField(-1, key);
-					if (readCacheType == LuauType.Table) {
-						// A table is used to store a cached result, due to ambiguity.
-						int table = state.GetTop();
-
-						// [1] stores its kind
-						state.RawGetI(table, 1);
-						long kind = state.ToIntegerExplicit(-1);
-						state.Pop();
-						if (kind == INDEXER_CACHE_TYPE_LITERAL) {
-							// Literal value or method literal. [2] stores the value.
-							state.RawGetI(table, 2);
-							return 1;
-
-						} else if (kind == INDEXER_CACHE_TYPE_PROPERTY) {
-							// Property.
-							// [2] stores a GCHandle IntPtr to a LuauCFunction
-							// [3] stores if it's static (used by properties and fields)
-							// [4] stores the name of the original method
-							state.RawGetI(table, 2);
-							GCHandle luauCFunction = GCHandle.FromIntPtr(state.ToLightUserdataSafe(-1));
-							state.Pop();
-							if (!luauCFunction.IsAllocated || luauCFunction.Target is not LuauCFunction function) return state.Error("Invalid GCHandle to LuauCFunction?");
-
-							state.RawGetI(table, 4);
-							string methodName = state.ToStringExplicit(-1)!;
-
-							// Push function with type closure variable:
-							state.Push(type);
-							state.PushCFunction(function, methodName, 1);
-
-							// Read isStatic:
-							state.RawGetI(table, 3);
-							bool isStatic = state.ToBooleanExplicit(-1);
-							state.Pop();
-
-							if (targetIsType != isStatic) return state.Error(MakeStaticAccessError("Property", key, isStatic));
-
-							if (!isStatic) state.PushValue(1); // Push this
-							state.Call(isStatic ? 0 : 1, 1); // Call function with 1 return value
-							return 1;
-
-						} else if (kind == INDEXER_CACHE_TYPE_INSTANCE_EVENT) {
-							// Instance Event.
-							// [2] stores the EventInfo as a GCHandle light userdata
-							// Push stack[1] as an object and use it as the second argument in EventHandle
-							// n.b. static events are stored as kind=1 because they share the same EventHandle reference.
-							state.RawGetI(table, 2);
-							GCHandle eventInfo = GCHandle.FromIntPtr(state.ToLightUserdataSafe(-1));
-							state.Pop();
-							if (!eventInfo.IsAllocated || eventInfo.Target is not EventInfo @event) return state.Error("Invalid GCHandle to EventInfo?");
-
-							state.TryToObject(1, out object? instance);
-							state.Push(new EventHandle(@event, instance));
-							return 1;
-
-						} else if (kind == INDEXER_CACHE_TYPE_FIELD) {
-							// Instance Field.
-							// [2] stores the FieldInfo as a GCHandle light userdata
-							// Push stack[1] as an object and use it as the instance argument of FieldInfo.GetValue
-							// n.b. static readonly/const fields are stored as kind=1 because they share the same value.
-							state.RawGetI(table, 2);
-							GCHandle eventInfo = GCHandle.FromIntPtr(state.ToLightUserdataSafe(-1));
-							state.Pop();
-							if (!eventInfo.IsAllocated || eventInfo.Target is not FieldInfo field) return state.Error("Invalid GCHandle to FieldInfo?");
-
-							state.RawGetI(table, 3);
-							bool isStatic = state.ToBooleanExplicit(-1);
-							state.Pop();
-
-							object? instance = null;
-							if (!isStatic) state.TryToObject(1, out instance);
-							field.GetValue(instance);
-							return 1;
-
-						} else if (kind == INDEXER_CACHE_TYPE_CLOSURE) {
-							// Closure.
-							// [2] stores a GCHandle IntPtr to a LuauCFunction
-							// [3] stores if it's static (used by properties and fields)
-							// [4] stores the name of the original method
-							state.RawGetI(table, 2);
-							GCHandle luauCFunction = GCHandle.FromIntPtr(state.ToLightUserdataSafe(-1));
-							state.Pop();
-							if (!luauCFunction.IsAllocated || luauCFunction.Target is not LuauCFunction function) return state.Error("Invalid GCHandle to LuauCFunction?");
-
-							state.RawGetI(table, 4);
-							string methodName = state.ToStringExplicit(-1)!;
-
-							state.Push(type);
-							state.PushCFunction(function, methodName, 1);
-							return 1;
-
-						} else {
-							return state.Error("Unrecognized cache value kind");
-						}
-
-					} else if (readCacheType is LuauType.Integer) {
-						// A number indicates a cached rejection reason.
-						RejectionReason cachedRejectionReason = (RejectionReason)state.ToIntegerExplicit(-1);
+				// This checks stack.
+				int stackValuesPushed = MetatableIndexCacheHelper.TryPerformCachedOperation(state, type, true);
+				if (stackValuesPushed < 0) {
+					RejectionReason cachedRejectionReason = (RejectionReason)(~stackValuesPushed);
+					if (cachedRejectionReason != RejectionReason.None) {
 						return state.Error(cachedRejectionReason.MakeErrorMessage(type.Name, key, true));
-
-					} else if (readCacheType is not LuauType.Nil and not LuauType.None) {
-						// Any other non-nil type indicates a cached literal.
-						return 1;
-
 					}
+					// None = no value cached
+				} else {
+					return stackValuesPushed;
 				}
 
 				#endregion
@@ -693,173 +596,28 @@ namespace Luau.Implementation.Metatable {
 					}
 
 
-					bool isProperty = false;
 					if (mbr is PropertyInfo property) {
-						if (property.GetMethod == null) {
-							lastRejectionReason = RejectionReason.ReadOrWriteOnly;
-							break;
-						}
+						MetatableIndexCacheHelper.StoreProperty(state, type, property, key);
 
-						// Kind of a hack with the if statements.
-						mbr = property.GetMethod;
-						isProperty = true;
-					}
-					if (mbr is MethodInfo method) {
-						LuauCFunction adapter = MethodAdapter.MakeAdapter(method);
-						state.Push(type);
-						state.PushCFunction(adapter, method.Name, 1);
-						state.NewArray(4); // 3 for the closure push method
-
-						// Push 0 if it's a method, 1 if it's a property, for the type integer.
-						state.PushInteger(isProperty ? INDEXER_CACHE_TYPE_PROPERTY : INDEXER_CACHE_TYPE_CLOSURE);
-						state.RawSetI(-2, 1);
-
-						// Push adapter method as a GCHandle
-						GCHandle adapterHandle = GCHandle.Alloc(adapter);
-						state.PushLightUserdata((void*)GCHandle.ToIntPtr(adapterHandle));
-						state.RawSetI(-2, 2);
-
-						// Unused if this is a method instead of a property.
-						bool isStatic = method.IsStatic;
-						state.PushBoolean(isStatic);
-						state.RawSetI(-2, 3);
-
-						// Push adapter method name
-						state.PushString(method.Name);
-						state.RawSetI(-2, 4);
-
-						// Cache the method reference table:
-						state.RawSetField(cachedResultStorage, key);
-
-						// Now only the function is on the stack.
-						if (isProperty) {
-							if (targetIsType != isStatic) return state.Error(MakeStaticAccessError("Property", key, isStatic));
-
-							if (!isStatic) state.PushValue(1); // Push this
-							state.Call(isStatic ? 0 : 1, 1); // Call function with 1 return value
-						}
-						// n.b. if it's a method (shouldCall = false), static access is fine even on instance methods.
-						// We might be getting a reference to the function itself.
-
-						return 1;
+					} else if (mbr is MethodInfo method) {
+						MetatableIndexCacheHelper.StoreMethod(state, type, method, key);
 
 					} else if (mbr is FieldInfo field) {
-						if (targetIsType) {
-							if (field.IsStatic) {
-								state.Push(field.GetValue(null), false);
-								// Wait: Possible optimization.
-								if (field.IsLiteral || field.IsInitOnly) {
-									// The field is either const or readonly. We can cache its value.
-									state.NewArray(2);
-									state.PushInteger(INDEXER_CACHE_TYPE_LITERAL);
-									state.RawSetI(-2, 1); // [1] = 0 meaning literal value is stored
-
-									state.PushValue(-2); // Load field constant
-									state.RawSetI(-2, 2); // [2] stores the value.
-
-									// Store cache.
-									state.RawSetField(cachedResultStorage, key);
-								} else {
-
-									// For an instance field, we have a slightly different cache technique.
-									// The value itself will differ per instance, but the underlying FieldInfo will not.
-									// We can cache the FieldInfo as a result.
-									state.NewArray(2);
-									state.PushInteger(INDEXER_CACHE_TYPE_FIELD);
-									state.RawSetI(-2, 1); // [1] = 3 meaning FieldInfo
-
-									// Push the EventInfo as a light userdata to a GCHandle:
-									state.PushLightUserdata((void*)GCHandle.ToIntPtr(GCHandle.Alloc(field)));
-									state.RawSetI(-2, 2); // [2] stores the value.
-
-									state.PushBoolean(true);
-									state.RawSetI(-2, 3); // [3] stores if it's static.
-
-								}
-							} else {
-								return state.Error(MakeStaticAccessError("Field", key, false));
-							}
-						} else {
-							if (field.IsStatic) {
-								return state.Error(MakeStaticAccessError("Field", key, true));
-							} else {
-								state.TryToObject(1, out object? instance, false);
-								state.Push(field.GetValue(instance));
-
-								// For an instance field, we have a slightly different cache technique.
-								// The value itself will differ per instance, but the underlying FieldInfo will not.
-								// We can cache the FieldInfo as a result.
-								state.NewArray(2);
-								state.PushInteger(INDEXER_CACHE_TYPE_FIELD);
-								state.RawSetI(-2, 1); // [1] = 3 meaning FieldInfo
-
-								// Push the EventInfo as a light userdata to a GCHandle:
-								state.PushLightUserdata((void*)GCHandle.ToIntPtr(GCHandle.Alloc(field)));
-								state.RawSetI(-2, 2); // [2] stores the value.
-
-								state.PushBoolean(false);
-								state.RawSetI(-2, 3); // [3] stores if it's static.
-
-								// Store cache.
-								state.RawSetField(cachedResultStorage, key);
-							}
-						}
-						return 1;
+						MetatableIndexCacheHelper.StoreField(state, type, field, key);
 
 					} else if (mbr is EventInfo @event) {
-						if (targetIsType) {
-							if (@event.AddMethod!.IsStatic) {
-								state.Push(new EventHandle(@event, null));
-
-								// An event is always the same event for a given type, so we cache it as a literal.
-								state.NewArray(2);
-								state.PushInteger(INDEXER_CACHE_TYPE_LITERAL);
-								state.RawSetI(-2, 1); // [1] = 0 meaning literal value is stored
-
-								state.PushValue(-2); // Load field constant
-								state.RawSetI(-2, 2); // [2] stores the value.
-
-								// Store cache.
-								state.RawSetField(cachedResultStorage, key);
-
-								return 1;
-							} else {
-								return state.Error(MakeStaticAccessError("Event", key, false));
-							}
-						} else {
-							if (@event.AddMethod!.IsStatic) {
-								return state.Error(MakeStaticAccessError("Event", key, true));
-							} else {
-								// For an instance event, we have a slightly different cache technique.
-								// The EventHandle itself will differ per instance, but the underlying EventInfo will not.
-								// We can cache the EventInfo as a result.
-								state.NewArray(2);
-								state.PushInteger(INDEXER_CACHE_TYPE_INSTANCE_EVENT);
-								state.RawSetI(-2, 1); // [1] = 2 meaning EventInfo
-								
-								// Push the EventInfo as a light userdata to a GCHandle:
-								state.PushLightUserdata((void*)GCHandle.ToIntPtr(GCHandle.Alloc(@event)));
-								state.RawSetI(-2, 2); // [2] stores the value.
-
-								// Store cache.
-								state.RawSetField(cachedResultStorage, key);
-
-								// Anyway, now we instantiate the EventHandle.
-								state.TryToObject(1, out object? instance);
-								state.Push(new EventHandle(@event, instance));
-								return 1;
-							}
-						}
+						MetatableIndexCacheHelper.StoreEvent(state, type, @event, key);
 
 					} else {
 						return state.Error($"Internal error: '{key}' from {type.FullName} was associated with unsupported member type {mbr.GetType().Name}. This is not your mistake; please contact whoever made the program you are writing a script for.");
 					}
+
+					return MetatableIndexCacheHelper.TryPerformCachedOperation(state, type, true);
 				}
 
 				#endregion
 
-				state.PushNumber((long)lastRejectionReason);
-				state.RawSetField(cachedResultStorage, key);
+				MetatableIndexCacheHelper.StoreRejectionReason(state, type, lastRejectionReason, key);
 				return state.Error(lastRejectionReason.MakeErrorMessage(type.Name, key, true));
 			} finally {
 				state.ExitLock();
@@ -872,18 +630,18 @@ namespace Luau.Implementation.Metatable {
 			state.EnterLock();
 			try {
 
-				Type? type = state.TypeOfUserdata(1);
+				TypeWrapper? type = state.TypeOfUserdata(1);
 				if (type == null) return state.Error("This __newindex metamethod can only be used on an instance of a C# type, or a type table.");
-				bool targetIsType = state.GetUserdataTag(1) == LuauTypeStorage.USERDATA_TAG_CSHARP_TYPE_DECLARATION;
+				bool targetIsType = state.GetUserdataTag(1) == LuauTypeStorage.USERDATA_TAG_TYPE_WRAPPER;
 
 				if (!LuauState.MemberAccessMarshals.Any(marshal => marshal.IsTypeAllowed(type))) {
-					return state.Error($"Type '{type.Name}' is restricted. New instances cannot be created, and no properties nor functions are accessible.");
+					return state.Error($"Type '{type}' is restricted. New instances cannot be created, and no properties nor functions are accessible.");
 				}
 
 				// Special case:
 				LuauType typeOfKey = state.TypeOf(2);
 				if (typeOfKey == LuauType.Number || typeOfKey == LuauType.Integer) {
-					if (type.IsEnum) {
+					if (type.CSharpType.IsEnum) {
 						// Special case.
 						return state.Error(RejectionReasonHelpers.MakeErrorMessage(RejectionReason.NoSuchMember, type.Name, "[indexer]", false));
 					}
@@ -924,115 +682,24 @@ namespace Luau.Implementation.Metatable {
 					return state.Error($"Invalid type for parameter 'memberName' (expected (string | number | integer), got {state.RichTypeNameOf(2)}).");
 				}
 				string key = state.ToStringExplicit(2, false)!;
-				if (type.IsEnum) {
+				if (type.CSharpType.IsEnum) {
 					// Special case.
 					return state.Error(RejectionReasonHelpers.MakeErrorMessage(RejectionReason.ReadOrWriteOnly, type.Name, key, false));
 				}
 
-				if (!state.CheckStack(6)) return state.Error("Stack overflow! Insufficient space to prepare newindexer.");
-
-				// [3] is the value.
-
 				#region NewIndex Cache
 
 				// Try reading from cache. We store the cache in an upvalue.
-				void* cacheIndex = (void*)type.TypeHandle.Value;
-				LuauType thisTypeStorageType = state.RawGetP(LuauState.UpvalueIndex(1), cacheIndex); // Reads this type in the upvalue, which is a table
-				int cachedResultStorage = state.GetTop();
-
-				if (thisTypeStorageType == LuauType.Nil) {
-					// We have no storage for this type yet. Make a storage table.
-					state.Pop();
-					state.NewTable(0, 16);
-					state.Dup();
-					state.RawSetP(LuauState.UpvalueIndex(1), cacheIndex);
-				} else {
-					// But if we do have storage, try reading what is stored.
-					LuauType readCacheType = state.RawGetField(-1, key);
-					if (readCacheType == LuauType.Table) {
-						// A table is used to store a cached result, due to ambiguity.
-						int table = state.GetTop();
-
-						// [1] stores its kind
-						state.RawGetI(table, 1);
-						long kind = state.ToIntegerExplicit(-1);
-						state.Pop();
-						if (kind == INDEXER_CACHE_TYPE_LITERAL) {
-							// Literal value. [2] stores the value.
-							// This means that someone tried to set a const / static readonly field. Or tried to set a method.
-							return state.Error(RejectionReasonHelpers.MakeErrorMessage(RejectionReason.ReadOrWriteOnly, type.Name, key, false));
-
-						} else if (kind == INDEXER_CACHE_TYPE_PROPERTY) {
-							// Property.
-							// [2] stores a GCHandle IntPtr to a LuauCFunction
-							// [3] stores if it's static (used by properties and fields)
-							// [4] stores the name of the original method
-							state.RawGetI(table, 2);
-							GCHandle luauCFunction = GCHandle.FromIntPtr(state.ToLightUserdataSafe(-1));
-							state.Pop();
-							if (!luauCFunction.IsAllocated || luauCFunction.Target is not LuauCFunction function) return state.Error("Invalid GCHandle to LuauCFunction?");
-
-							state.RawGetI(table, 4);
-							string methodName = state.ToStringExplicit(-1)!;
-
-							// Push function with upvalue:
-							state.Push(type);
-							state.PushCFunction(function, methodName, 1);
-
-							// Read isStatic:
-							state.RawGetI(table, 3);
-							bool isStatic = state.ToBooleanExplicit(-1);
-							state.Pop();
-
-							if (targetIsType != isStatic) return state.Error(MakeStaticAccessError("Property", key, isStatic));
-
-							if (!isStatic) state.PushValue(1); // Push this
-							state.PushValue(3); // Push value
-							state.Call(isStatic ? 1 : 2, 0); // Call function
-							return 0;
-
-						} else if (kind == INDEXER_CACHE_TYPE_INSTANCE_EVENT) {
-							return state.Error(RejectionReasonHelpers.MakeErrorMessage(RejectionReason.MemberNotVariable, type.Name, key, false));
-
-						} else if (kind == INDEXER_CACHE_TYPE_FIELD) {
-							// Instance Field.
-							// [2] stores the FieldInfo as a GCHandle light userdata
-							// [3] stores if it is static.
-							// Push stack[1] as an object and use it as the instance argument of FieldInfo.GetValue
-							// n.b. static readonly/const fields are stored as kind=1 because they share the same value.
-							state.RawGetI(table, 2);
-							GCHandle eventInfo = GCHandle.FromIntPtr(state.ToLightUserdataSafe(-1));
-							state.Pop();
-							if (!eventInfo.IsAllocated || eventInfo.Target is not FieldInfo field) return state.Error("Invalid GCHandle to FieldInfo?");
-							if (field.IsInitOnly || field.IsLiteral) return state.Error(RejectionReasonHelpers.MakeErrorMessage(RejectionReason.ReadOrWriteOnly, type.Name, key, false));
-
-							state.RawGetI(table, 3);
-							bool isStatic = state.ToBooleanExplicit(-1);
-							state.Pop();
-
-							object? instance = null;
-							if (!isStatic) state.TryToObject(1, out instance);
-							state.TryToObject(3, field.FieldType, out object? value);
-							field.SetValue(instance, value);
-							return 0;
-
-						} else if (kind == INDEXER_CACHE_TYPE_CLOSURE) {
-							return state.Error(RejectionReasonHelpers.MakeErrorMessage(RejectionReason.MemberNotVariable, type.Name, key, false));
-
-						} else {
-							return state.Error("Unrecognized cache value kind");
-						}
-
-					} else if (readCacheType is LuauType.Integer) {
-						// A number indicates a cached rejection reason.
-						RejectionReason cachedRejectionReason = (RejectionReason)state.ToIntegerExplicit(-1);
-						return state.Error(cachedRejectionReason.MakeErrorMessage(type.Name, key, true));
-
-					} else if (readCacheType is not LuauType.Nil and not LuauType.None) {
-						// Any other non-nil type indicates a cached literal.
-						return 1;
-
+				// This checks stack.
+				int stackValuesPushed = MetatableIndexCacheHelper.TryPerformCachedOperation(state, type, false);
+				if (stackValuesPushed < 0) {
+					RejectionReason cachedRejectionReason = (RejectionReason)(~stackValuesPushed);
+					if (cachedRejectionReason != RejectionReason.None) {
+						return state.Error(cachedRejectionReason.MakeErrorMessage(type.Name, key, false));
 					}
+					// None = no value cached
+				} else {
+					return stackValuesPushed;
 				}
 
 				#endregion
@@ -1055,164 +722,28 @@ namespace Luau.Implementation.Metatable {
 					}
 
 
-					bool isProperty = false;
 					if (mbr is PropertyInfo property) {
-						if (property.SetMethod == null) {
-							lastRejectionReason = RejectionReason.ReadOrWriteOnly;
-							break;
-						}
+						MetatableIndexCacheHelper.StoreProperty(state, type, property, key);
 
-						isProperty = true;
-						mbr = property.SetMethod;
-					}
-					if (mbr is MethodInfo method) {
-						LuauCFunction adapter = MethodAdapter.MakeAdapter(method);
-						state.Push(type); // Store type that we resolved this method from.
-						state.PushCFunction(adapter, method.Name, 1);
-						state.NewArray(4);
-
-						// Push 4 if it's a method, 1 if it's a property, for the type integer.
-						state.PushInteger(isProperty ? INDEXER_CACHE_TYPE_PROPERTY : INDEXER_CACHE_TYPE_CLOSURE);
-						state.RawSetI(-2, 1);
-
-						// Push a GCHandle to the adapter method.
-						GCHandle adapterHandle = GCHandle.Alloc(adapter);
-						state.PushLightUserdata((void*)GCHandle.ToIntPtr(adapterHandle));
-						state.RawSetI(-2, 2);
-
-						// Push isStatic
-						bool isStatic = method.IsStatic;
-						state.PushBoolean(isStatic);
-						state.RawSetI(-2, 3);
-
-						// Push method name as well.
-						state.PushString(method.Name);
-						state.RawSetI(-2, 4);
-
-						// Cache the method reference table:
-						state.RawSetField(cachedResultStorage, key);
-
-						// Now only the function is on the stack.
-						if (isProperty) {
-							// Set the property here now.
-							if (targetIsType != isStatic) return state.Error(MakeStaticAccessError("Property", key, isStatic));
-
-							if (!isStatic) state.PushValue(1); // Push this
-							state.PushValue(3); // Push value
-							state.Call(isStatic ? 1 : 2, 0);
-							return 0;
-						} else {
-							// Fail, because we can't set a method. We still cached it though.
-							state.Pop();
-
-							return state.Error(RejectionReasonHelpers.MakeErrorMessage(RejectionReason.MemberNotVariable, type.Name, key, false));
-						}
+					} else if (mbr is MethodInfo method) {
+						MetatableIndexCacheHelper.StoreMethod(state, type, method, key);
 
 					} else if (mbr is FieldInfo field) {
-						if (targetIsType) {
-							if (field.IsStatic) {
-
-								// For an instance field, we have a slightly different cache technique.
-								// The value itself will differ per instance, but the underlying FieldInfo will not.
-								// We can cache the FieldInfo as a result.
-								state.NewArray(2);
-								state.PushInteger(INDEXER_CACHE_TYPE_FIELD);
-								state.RawSetI(-2, 1); // [1] = 3 meaning FieldInfo
-
-								// Push the EventInfo as a light userdata to a GCHandle:
-								state.PushLightUserdata((void*)GCHandle.ToIntPtr(GCHandle.Alloc(field)));
-								state.RawSetI(-2, 2); // [2] stores the value.
-
-								state.PushBoolean(true);
-								state.RawSetI(-2, 3); // [3] stores if it's static.
-
-								if (field.IsLiteral || field.IsInitOnly) return state.Error(RejectionReasonHelpers.MakeErrorMessage(RejectionReason.ReadOrWriteOnly, type.Name, key, false));
-								state.TryToObject(3, field.FieldType, out object? result);
-								field.SetValue(null, result);
-							} else {
-								return state.Error(MakeStaticAccessError("Field", key, false));
-							}
-						} else {
-							if (field.IsStatic) {
-								return state.Error(MakeStaticAccessError("Field", key, true));
-							} else {
-
-								// For an instance field, we have a slightly different cache technique.
-								// The value itself will differ per instance, but the underlying FieldInfo will not.
-								// We can cache the FieldInfo as a result.
-								state.NewArray(2);
-								state.PushInteger(INDEXER_CACHE_TYPE_FIELD);
-								state.RawSetI(-2, 1); // [1] = 3 meaning FieldInfo
-
-								// Push the EventInfo as a light userdata to a GCHandle:
-								state.PushLightUserdata((void*)GCHandle.ToIntPtr(GCHandle.Alloc(field)));
-								state.RawSetI(-2, 2); // [2] stores the value.
-
-								state.PushBoolean(false);
-								state.RawSetI(-2, 3); // [3] stores if it's static.
-
-								if (field.IsInitOnly) return state.Error(RejectionReasonHelpers.MakeErrorMessage(RejectionReason.ReadOrWriteOnly, type.Name, key, false));
-								state.TryToObject(1, out object? instance);
-								state.TryToObject(3, field.FieldType, out object? result);
-								field.SetValue(instance, result);
-							}
-						}
-						return 0;
+						MetatableIndexCacheHelper.StoreField(state, type, field, key);
 
 					} else if (mbr is EventInfo @event) {
-						if (targetIsType) {
-							if (@event.AddMethod!.IsStatic) {
-								state.Push(new EventHandle(@event, null));
+						MetatableIndexCacheHelper.StoreEvent(state, type, @event, key);
 
-								// An event is always the same event for a given type, so we cache it as a literal.
-								state.NewArray(2);
-								state.PushInteger(INDEXER_CACHE_TYPE_LITERAL);
-								state.RawSetI(-2, 1); // [1] = 0 meaning literal value is stored
-
-								state.PushValue(-2); // Load field constant
-								state.RawSetI(-2, 2); // [2] stores the value.
-
-								// Store cache.
-								state.RawSetField(cachedResultStorage, key);
-
-								// Get rid of the event for __newindex; we can't set it, we just wanted to cache it ahead of time to be useful.
-								state.Pop();
-
-								return state.Error(RejectionReasonHelpers.MakeErrorMessage(RejectionReason.MemberNotVariable, type.Name, key, false));
-							} else {
-								return state.Error(MakeStaticAccessError("Event", key, false));
-							}
-						} else {
-							if (@event.AddMethod!.IsStatic) {
-								return state.Error(MakeStaticAccessError("Event", key, true));
-							} else {
-								// For an instance event, we have a slightly different cache technique.
-								// The EventHandle itself will differ per instance, but the underlying EventInfo will not.
-								// We can cache the EventInfo as a result.
-								state.NewArray(2);
-								state.PushInteger(INDEXER_CACHE_TYPE_INSTANCE_EVENT);
-								state.RawSetI(-2, 1); // [1] = 2 meaning EventInfo
-
-								// Push the EventInfo as a light userdata to a GCHandle:
-								state.PushLightUserdata((void*)GCHandle.ToIntPtr(GCHandle.Alloc(@event)));
-								state.RawSetI(-2, 2); // [2] stores the value.
-
-								// Store cache.
-								state.RawSetField(cachedResultStorage, key);
-
-								// No need to return the event. Just fail. We can't set an event, we just wanted to cache it ahead of time to be useful.
-								return state.Error(RejectionReasonHelpers.MakeErrorMessage(RejectionReason.MemberNotVariable, type.Name, key, false));
-							}
-						}
 					} else {
 						return state.Error($"Internal error: '{key}' from {type.FullName} was associated with unsupported member type {mbr.GetType().Name}. This is not your mistake; please contact whoever made the program you are writing a script for.");
 					}
+
+					return MetatableIndexCacheHelper.TryPerformCachedOperation(state, type, false);
 				}
 
 				#endregion
 
-				state.PushNumber((long)lastRejectionReason);
-				state.RawSetField(cachedResultStorage, key);
+				MetatableIndexCacheHelper.StoreRejectionReason(state, type, lastRejectionReason, key);
 				return state.Error(lastRejectionReason.MakeErrorMessage(type.Name, key, false));
 			} finally {
 				state.ExitLock();
@@ -1239,7 +770,7 @@ namespace Luau.Implementation.Metatable {
 				if (tagFrom != LuauTypeStorage.USERDATA_TAG_CSHARP_INSTANCE) {
 					return state.Error($"{nameof(TryCastTo)} must be called on an instance of something.");
 				}
-				if (tagTo != LuauTypeStorage.USERDATA_TAG_CSHARP_TYPE_DECLARATION) {
+				if (tagTo != LuauTypeStorage.USERDATA_TAG_TYPE_WRAPPER) {
 					return state.Error($"Unexpected type for parameter 'to' (expected type, got {state.RichTypeNameOf(2)}).");
 				}
 
@@ -1278,7 +809,7 @@ namespace Luau.Implementation.Metatable {
 				if (tagFrom != LuauTypeStorage.USERDATA_TAG_CSHARP_INSTANCE) {
 					return state.Error($"{nameof(CastTo)} must be called on an instance of something.");
 				}
-				if (tagTo != LuauTypeStorage.USERDATA_TAG_CSHARP_TYPE_DECLARATION) {
+				if (tagTo != LuauTypeStorage.USERDATA_TAG_TYPE_WRAPPER) {
 					return state.Error($"Unexpected type for parameter 'to' (expected type, got {state.RichTypeNameOf(2)}).");
 				}
 
@@ -1305,9 +836,14 @@ namespace Luau.Implementation.Metatable {
 			using LuauState state = new LuauState(L);
 			state.EnterLock();
 			try {
-				Type? userdataType = state.TypeOfUserdata(1);
-				if (userdataType == null || state.GetUserdataTag(1) == LuauTypeStorage.USERDATA_TAG_CSHARP_TYPE_DECLARATION) return state.Error($"{nameof(GetType)}() must be called on an instance.");
+				TypeWrapper? userdataType = state.TypeOfUserdata(1);
+				if (userdataType == null || state.GetUserdataTag(1) is LuauTypeStorage.USERDATA_TAG_TYPE_WRAPPER) {
+					return state.Error($"{nameof(GetType)}() must be called on an instance.");
+				}
 				state.Pop(); // Free up space
+				if (userdataType.LuauType != null) {
+					state.Push(userdataType.LuauType);
+				}
 				state.Push(userdataType);
 				return 1;
 			} finally {
@@ -1322,10 +858,12 @@ namespace Luau.Implementation.Metatable {
 			try {
 				// In this case, we don't actually care about static vs. instance.
 				// Type:IsA(OtherType) is valid.
-				Type? userdataType = state.TypeOfUserdata(1);
-				Type? argumentType = state.TypeOfUserdata(2);
+				TypeWrapper? userdataType = state.TypeOfUserdata(1);
+				TypeWrapper? argumentType = state.TypeOfUserdata(2);
 				if (userdataType == null) return state.Error($"{nameof(IsA)}() must be called on an instance, or on a type declaration.");
-				if (argumentType == null || state.GetUserdataTag(2) != LuauTypeStorage.USERDATA_TAG_CSHARP_TYPE_DECLARATION) return state.Error($"The argument passed to {nameof(IsA)}() must be a type declaration.");
+				if (argumentType == null || state.GetUserdataTag(2) is not LuauTypeStorage.USERDATA_TAG_TYPE_WRAPPER) {
+					return state.Error($"The argument passed to {nameof(IsA)}() must be a type declaration.");
+				}
 
 				state.Pop(); // Free up space
 				state.PushBoolean(userdataType.IsAssignableTo(argumentType));
@@ -1340,11 +878,11 @@ namespace Luau.Implementation.Metatable {
 			using LuauState state = new LuauState(L);
 			state.EnterLock();
 			try {
-				Type? userdataType = state.TypeOfUserdata(1);
+				TypeWrapper? userdataType = state.TypeOfUserdata(1);
 				if (userdataType == null) return state.Error($"{nameof(IsEnum)}() must be called on an instance, or on a type declaration.");
 
 				state.Pop(); // Free up space
-				state.PushBoolean(userdataType.IsEnum);
+				state.PushBoolean(userdataType.CSharpType.IsEnum);
 				return 1;
 			} finally {
 				state.ExitLock();
@@ -1356,7 +894,7 @@ namespace Luau.Implementation.Metatable {
 			using LuauState state = new LuauState(L);
 			state.EnterLock();
 			try {
-				Type? userdataType = state.TypeOfUserdata(1);
+				TypeWrapper? userdataType = state.TypeOfUserdata(1);
 				if (userdataType == null) return state.Error($"{nameof(IsEnumerable)}() must be called on an instance, or on a type declaration.");
 
 				state.Pop(); // Free up space
@@ -1370,7 +908,7 @@ namespace Luau.Implementation.Metatable {
 		[UnmanagedCallersOnly]
 		private static int ToTable(PLuaState L) {
 			[UnmanagedCallersOnly]
-			static int _ClosureGetLen(PLuaState L) {
+			static int _closureGetLen(PLuaState L) {
 				using LuauState state = new LuauState(L);
 				state.EnterLock();
 				try {
@@ -1386,7 +924,7 @@ namespace Luau.Implementation.Metatable {
 			try {
 				if (!state.CheckStack(5)) return state.Error("Stack overflow! Unable to prep table closure.");
 
-				Type? userdataType = state.TypeOfUserdata(1);
+				TypeWrapper? userdataType = state.TypeOfUserdata(1);
 				if (userdataType == null || !userdataType.IsAssignableTo(typeof(IEnumerable))) return state.Error($"{nameof(ToTable)}() must be called on an enumerable object type (see IsEnumerable).");
 				state.TryToObject(1, out object? result);
 				if (result is not Array) {
@@ -1404,7 +942,7 @@ namespace Luau.Implementation.Metatable {
 				// Make a metatable to store __len
 				state.NewTable(0, 1);
 				state.PushNumber(resultArray.Length);
-				state.PushCFunctionPtr(&_ClosureGetLen, "__len", 1);
+				state.PushCFunctionPtr(&_closureGetLen, "__len", 1);
 				state.RawSetField(-2, "__len");
 				state.SetTableReadOnly(-1, true); // Metatable readonly
 				state.SetMetatable(-2);
@@ -1416,19 +954,36 @@ namespace Luau.Implementation.Metatable {
 		}
 
 		[UnmanagedCallersOnly]
+		private static int Extend(PLuaState L) {
+			using LuauState state = new LuauState(L);
+			state.EnterLock();
+			try {
+				// #error Implement a check to make sure the class is actually extendable.
+				ExtensionTypeDeclaration typedef = new ExtensionTypeDeclaration(state);
+				state.Pop(); // Make room (We have two spots we can free, but we only need this one)
+				state.Push(typedef.TypeWrapper);
+				return 1;
+			} finally {
+				state.ExitLock();
+			}
+		}
+
+		[UnmanagedCallersOnly]
 		private static int MakeGenericType(PLuaState L) {
 			using LuauState state = new LuauState(L);
 			state.EnterLock();
 			try {
-				Type? userdataType = state.TypeOfUserdata(1);
-				bool targetIsType = state.GetUserdataTag(1) == LuauTypeStorage.USERDATA_TAG_CSHARP_TYPE_DECLARATION;
-				if (userdataType == null || !targetIsType) return state.Error($"{nameof(MakeGenericType)}() must be called on a generic C# type, either its definition or an existing constructed type.");
-				
-				if (!userdataType!.IsGenericType) return state.Error($"The provided type '{userdataType.Name}' is not a generic type.");
-				userdataType = userdataType.GetGenericTypeDefinition();
+				// OK: We need a C# type.
+				TypeWrapper? userdataType = state.TypeOfUserdata(1);
+				if (userdataType == null) return state.Error($"{nameof(MakeGenericType)}() must be called on a generic C# type, either its definition or an existing constructed type.");
+				if (userdataType.IsCustomType) return state.Error($"{nameof(MakeGenericType)}() cannot be used with a custom Luau type. It must be a built-in C# type.");
+
+				Type csType = userdataType.CSharpType;
+				if (!csType.IsGenericType) return state.Error($"The provided type '{userdataType.Name}' is not a generic type.");
+				csType = csType.GetGenericTypeDefinition();
 
 				int argCount = state.GetTop() - 1;
-				int desiredArgs = userdataType.GetGenericArguments().Length;
+				int desiredArgs = csType.GetGenericArguments().Length;
 				if (desiredArgs != argCount) return state.Error($"The provided type '{userdataType.Name}' expects {desiredArgs} {(desiredArgs == 1 ? "argument" : "arguments")}, but {argCount} {(argCount == 1 ? "was" : "were")} provided. Note that if this is a nested type, the types of the outer generic type(s) must also be supplied.");
 
 				Type?[] typeArguments = new Type[argCount];
@@ -1445,7 +1000,7 @@ namespace Luau.Implementation.Metatable {
 				}
 
 				state.Pop(); // Free up space
-				state.Push(userdataType.MakeGenericType(typeArguments!));
+				state.Push(csType.MakeGenericType(typeArguments!));
 				return 1;
 			} finally {
 				state.ExitLock();

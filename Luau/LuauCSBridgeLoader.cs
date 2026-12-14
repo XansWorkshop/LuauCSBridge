@@ -10,6 +10,7 @@ using System.Text;
 using Luau.API;
 using Luau.API.Access;
 using Luau.Implementation.Wrapper;
+using Luau.Implementation.Wrapper.IL.ExtensionTypeSystem;
 using Luau.Native;
 
 namespace Luau {
@@ -39,6 +40,13 @@ namespace Luau {
 		public static void Initialize(LuauRequireBehavior? requireBehavior, IEnumerable<MemberAccessMarshal> accessors) {
 			LuauState.CustomRequireBehavior = requireBehavior;
 			LuauState.MemberAccessMarshals = accessors.ToImmutableArray();
+			foreach (MemberAccessMarshal marshal in LuauState.MemberAccessMarshals) {
+				foreach (ConstructorInfo ctor in marshal.GetExtendableTypes()) {
+					if (ctor is null) throw new InvalidOperationException($"A null constructor was returned by {marshal}'s {nameof(MemberAccessMarshal.GetExtendableTypes)}");
+					ExtensionTypeAssemblyGenerator.GenerateExtensionTypeFor(ctor);
+				}
+			}
+			ExtensionTypeAssemblyGenerator.FinishExtensionTypeGeneration();
 			LuauState.InitializeCSharpInterop();
 		}
 	}

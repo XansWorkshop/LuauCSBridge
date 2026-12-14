@@ -14,6 +14,7 @@ using Luau.API;
 using Luau.API.Access;
 using Luau.API.Attributes;
 using Luau.API.Delegates;
+using Luau.API.Types;
 using Luau.Implementation.Wrapper.IL;
 using Luau.Native;
 
@@ -113,11 +114,11 @@ namespace Luau.Implementation.Wrapper {
 		[StackTraceHidden]
 		private static void AssertMatchingType(LuauState state) {
 			// First upvalue is a Type
-			Type? acquisitionType = state.TypeOfUserdata(LuauState.UpvalueIndex(1));
+			TypeWrapper? acquisitionType = state.TypeOfUserdata(LuauState.UpvalueIndex(1));
 			// First argument is "this".
-			Type firstArgumentType = state.TypeOfUserdata(1)!;
+			TypeWrapper firstArgumentType = state.TypeOfUserdata(1)!;
 			if (acquisitionType != null && acquisitionType != firstArgumentType) {
-				throw state.EError($"Illegal 'self' parameter (expected {acquisitionType.Name}, got {firstArgumentType?.Name ?? "nil"}). Use ':' instead of '.' when calling methods.");
+				throw state.EError($"Illegal 'self' parameter (expected {acquisitionType.FullName}, got {firstArgumentType?.FullName ?? "nil"}). Use ':' instead of '.' when calling methods.");
 			}
 		}
 
@@ -466,7 +467,7 @@ namespace Luau.Implementation.Wrapper {
 
 		private static readonly MethodInfo LUAU_STATE_GET_TOP = typeof(LuauState).GetMethod(nameof(LuauState.GetTop), BindingFlags.Instance | BindingFlags.Public)!;
 
-		private static readonly MethodInfo LUAU_STATE_TO_OBJECT_OR_ERROR = typeof(LuauState).GetMethod(nameof(LuauState.ToObjectOrLuauError), BindingFlags.Public | BindingFlags.Instance)!;
+		private static readonly MethodInfo LUAU_STATE_TO_OBJECT_OR_ERROR = typeof(LuauState).GetMethod(nameof(LuauState.ToObjectOrLuauError), 1, BindingFlags.Public | BindingFlags.Instance, [typeof(string), typeof(int), Type.MakeGenericMethodParameter(0).MakeByRefType(), typeof(bool)])!;
 
 		private static readonly MethodInfo LUAU_STATE_TO_MANY_OBJECTS_ARRAY_OR_ERROR = typeof(LuauState).GetMethod(nameof(LuauState.ToManyObjectsArrayOrError), BindingFlags.Public | BindingFlags.Instance)!;
 

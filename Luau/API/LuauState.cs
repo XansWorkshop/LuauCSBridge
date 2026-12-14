@@ -471,11 +471,11 @@ namespace Luau.API {
 				GlobalStatePrivate.Dup();
 				GlobalStatePrivate.Dup();
 				GlobalStatePrivate.SetGlobalSharedUserdataMetatable(LuauTypeStorage.USERDATA_TAG_CSHARP_INSTANCE);
-				GlobalStatePrivate.SetGlobalSharedUserdataMetatable(LuauTypeStorage.USERDATA_TAG_CSHARP_TYPE_DECLARATION);
+				GlobalStatePrivate.SetGlobalSharedUserdataMetatable(LuauTypeStorage.USERDATA_TAG_TYPE_WRAPPER);
 
 				// Only one is left on the stack. These don't pop:
 				GlobalStatePrivate.SetGlobalSharedUserdataDtor(LuauTypeStorage.USERDATA_TAG_CSHARP_INSTANCE, &SharedUserdataDestructor);
-				GlobalStatePrivate.SetGlobalSharedUserdataDtor(LuauTypeStorage.USERDATA_TAG_CSHARP_TYPE_DECLARATION, &SharedUserdataDestructor);
+				GlobalStatePrivate.SetGlobalSharedUserdataDtor(LuauTypeStorage.USERDATA_TAG_TYPE_WRAPPER, &SharedUserdataDestructor);
 
 				// TODO: Store the metatable somewhere? Registry?
 				GlobalStatePrivate.Pop();
@@ -3816,7 +3816,6 @@ namespace Luau.API {
 
 		private void DisposeExtern() => ((IDisposable)this).Dispose();
 
-#pragma warning disable IDE0060
 		private bool Dispose(bool disposing) {
 			lock (_stateLock) {
 				LuauCustomThreadData? data = GetThreadData();
@@ -3839,7 +3838,6 @@ namespace Luau.API {
 				return false;
 			}
 		}
-#pragma warning restore IDE0060
 
 		/// <inheritdoc/>
 		public override bool Equals(object? obj) => obj is LuauState other && Equals(other);

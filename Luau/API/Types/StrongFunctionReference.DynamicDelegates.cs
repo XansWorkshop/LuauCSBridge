@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
+using System.Linq.Expressions;
 using System.Reflection;
 using System.Reflection.Emit;
 using System.Runtime.CompilerServices;
@@ -33,6 +34,8 @@ namespace Luau.API.Types {
 
 		/// <inheritdoc cref="CreateDelegate{TDelegate}()"/>
 		public Delegate CreateDelegate(Type delegateType) {
+			if (!delegateType.IsDelegateImplementation) throw new NotSupportedException("The provided type must be a delegate implementation.");
+
 			ParameterInfo[] parameters = delegateType.GetDelegateParameters(out ParameterInfo returnParameter);
 			if (parameters.Length > 16) throw new NotSupportedException("Due to implementation limitations, it is not possible to have more than 16 arguments.");
 
@@ -59,9 +62,14 @@ namespace Luau.API.Types {
 		private Delegate GetInvocationDelegate(Type[] parameterTypes, Type returnType) {
 			MethodInfo method = GetInvocationMethod(parameterTypes, returnType);
 			if (returnType == typeof(void)) {
-				return method.MakeGenericMethod(parameterTypes).CreateDelegate(DelegateAccessor.GetActionType(parameterTypes), this);
+				if (method.IsGenericMethodDefinition) {
+					return method.MakeGenericMethod(parameterTypes).CreateDelegate(Expression.GetActionType(parameterTypes), this);
+				} else {
+					return method.CreateDelegate<Action>(this);
+				}
 			} else {
-				return method.MakeGenericMethod(parameterTypes.Append(returnType).ToArray()).CreateDelegate(DelegateAccessor.GetFuncType(returnType, parameterTypes), this);
+				parameterTypes = parameterTypes.Append(returnType).ToArray();
+				return method.MakeGenericMethod(parameterTypes).CreateDelegate(Expression.GetFuncType(parameterTypes), this);
 			}
 		}
 
@@ -79,8 +87,9 @@ namespace Luau.API.Types {
 				MethodInfo[] callMethods = new MethodInfo[17];
 				MethodInfo[] callReturningMethods = new MethodInfo[17];
 				for (int i = 0; i < callMethods.Length; i++) {
-					callMethods[i] = typeof(StrongFunctionReference).GetMethod(nameof(Call), i, _makeGenericMethodParameterArray(i))!;
-					callReturningMethods[i] = typeof(StrongFunctionReference).GetMethod(nameof(CallReturning), i + 1, _makeGenericMethodParameterArray(i + 1))!;
+					Type[] paramArray = _makeGenericMethodParameterArray(i);
+					callMethods[i] = typeof(StrongFunctionReference).GetMethod(nameof(Call), i, paramArray)!;
+					callReturningMethods[i] = typeof(StrongFunctionReference).GetMethod(nameof(CallReturning), i + 1, paramArray)!;
 				}
 				CALL_METHODS = callMethods.ToImmutableArray();
 				CALL_RETURNING_METHODS = callReturningMethods.ToImmutableArray();

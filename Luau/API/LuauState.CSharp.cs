@@ -89,6 +89,53 @@ namespace Luau.API {
 		}
 
 		/// <summary>
+		/// <strong>Note:</strong> This variation of the method is intended for reading parameters. Additionally, <strong>this does not work the same
+		/// as the generic version, and <em>WILL NOT HANDLE DEFAULT PARAMETER VALUES PROPERLY.</em></strong>
+		/// <para/>
+		/// Reads the value at the provided <paramref name="index"/> on the Luau stack as an object reference or struct.
+		/// This returns the <see cref="LuauType"/> of the value that was read, or causes this state to error if the value could not be read
+		/// specifically due to a type mismatch (i.e. the value on the Luau stack could not be interpreted as an instance of <typeparamref name="T"/>,
+		/// or the type was userdata but it could not be cast into an instance of <typeparamref name="T"/>; note that <c>nil</c> is <em>not</em> considered
+		/// invalid, and returns <see cref="LuauType.Nil"/> or <see cref="LuauType.None"/> depending on why the value was nil).
+		/// <para/>
+		/// In addition to managed objects and unmanaged memory stored as <c>userdata</c>, this also supports all primitive types
+		/// (<see cref="bool"/>, <see cref="sbyte"/>, <see cref="byte"/>, <see cref="short"/>, <see cref="ushort"/>, <see cref="int"/>, <see cref="uint"/>,
+		/// <see cref="long"/>, <see cref="ulong"/>, <see cref="ssize_t"/>, <see cref="size_t"/>, <see cref="char"/>, <see cref="float"/>, and <see cref="double"/>),
+		/// <see cref="byte"/>[], <see cref="Type"/>, <see cref="RuntimeTypeHandle"/>, Vector types (<see cref="Vector2"/>, <see cref="Vector3"/>, <see cref="Vector4"/>, 
+		/// <see cref="Vector128{T}"/> of <see cref="float"/>), <see cref="Quaternion"/>, <see cref="Plane"/>, <see cref="string"/>, <see cref="Godot.StringName"/>, 
+		/// <see cref="Half"/>, <see cref="decimal"/>, the intermediary types provided by this library (<see cref="StrongFunctionReference"/>, 
+		/// <see cref="StrongTableReference"/> (and <see cref="IEnumerable{T}"/> of <see cref="ReadOnlySpan{T}"/> of <see cref="object"/>, which it implements), 
+		/// <see cref="StrongUserdataReference"/>, <see cref="LuauState"/>, <see cref="EventHandle"/>, and <see cref="EventConnection"/>). 
+		/// <para/>
+		/// This also supports boxing values, including into <see cref="ValueType"/> and <see cref="Enum"/>, where applicable. When boxing, the "most default" type
+		/// will be used (<see cref="long"/> for integer, <see cref="double"/> for number, <see cref="Vector4"/> for vector. Type declaration userdatas will box into
+		/// <see cref="Type"/> if the type parameter is <see cref="object"/>, or <see cref="RuntimeTypeHandle"/> if the type parameter is <see cref="ValueType"/>. 
+		/// Note that numbers/integers stored in Luau cannot be <em>cast into and boxed</em> as <see cref="Enum"/> itself, as <see cref="Enum"/> requires a type 
+		/// to be attached to it to function. However, casting numbers/integers to enums with a concrete type <em>is</em> supported).
+		/// <para/>
+		/// The standard numeric types of Luau are <see cref="long"/> and <see cref="double"/>. These will never overflow, and are considered the "safe" options for
+		/// numeric conversions. For convenience, non-boxed enum types can be converted into integer values as well.
+		/// </summary>
+		/// <param name="parameterName">The name of the parameter this is from, for the error message.</param>
+		/// <param name="index">The index of the object to read on the Luau stack.</param>
+		/// <param name="type">The type to read the object as.</param>
+		/// <param name="result">The resulting object or value that was read.</param>
+		/// <param name="checkedArithmetic">If <see langword="true"/>, conversions to integer types are checked and will raise <see cref="OverflowException"/>.</param>
+		/// <returns></returns>
+		/// <exception cref="OverflowException">If <paramref name="checkedArithmetic"/> is <see langword="true"/> and <typeparamref name="T"/> is an integer type that is unable to represent what is stored in Luau.</exception>
+		public LuauType ToObjectOrLuauError(string parameterName, int index, Type type, out object? result, bool checkedArithmetic = true) {
+			try {
+				LuauType? lType = TryToObject(index, type, out result, checkedArithmetic);
+				if (lType == null) {
+					throw EError($"Invalid type for parameter '{parameterName}' (expected {type.Name}, got {RichTypeNameOf(index)}).");
+				}
+				return lType.Value;
+			} catch (OverflowException) {
+				throw EError($"Invalid value for parameter '{parameterName}' ({ToNumberImplicit(index):R} exceeds the limits of type {type}).");
+			}
+		}
+
+		/// <summary>
 		/// Reads the value at the provided <paramref name="index"/> on the Luau stack as an object reference or struct.
 		/// This returns the <see cref="LuauType"/> of the value that was read, or <see langword="null"/> if the value could not be read
 		/// specifically due to a type mismatch (i.e. the value on the Luau stack could not be interpreted as an instance of <typeparamref name="T"/>,
@@ -393,7 +440,7 @@ namespace Luau.API {
 								// If T is managed, it's impossible for it to be stored in a (Tiny)UnmanagedMemory handle.
 								// The only exception to this is if T is object, ValueType, or Enum. In such a case, we must box the value first.
 
-								Type? csType = Type.GetTypeFromHandle(RuntimeTypeHandle.FromIntPtr(udHandle->typeHandle));
+								Type? csType = udHandle->StoredType?.CSharpType;
 								if (csType != null) {
 									int sizeStored = UnmanagedHacks.SizeOf(csType);
 									if (wantsBox) {
@@ -425,17 +472,21 @@ namespace Luau.API {
 								}
 #pragma warning restore CS8500
 							}
-						} else if (tag == LuauTypeStorage.USERDATA_TAG_CSHARP_TYPE_DECLARATION) {
+
+						} else if (tag == LuauTypeStorage.USERDATA_TAG_TYPE_WRAPPER) {
 							UserdataHandle* udHandle = (UserdataHandle*)ToUserdata(index);
-							UserdataType type = udHandle->type;
-							if (type == UserdataType.GCHandle) {
+							UserdataType udType = udHandle->type;
+							if (udType == UserdataType.GCHandle) {
 								GCHandle gcHandle = GCHandle.FromIntPtr(udHandle->value);
-								if (gcHandle.IsAllocated && gcHandle.Target is Type referencedType) {
-									if (typeof(T) == typeof(object) || typeof(T).IsAssignableTo(typeof(Type))) {
+								if (gcHandle.IsAllocated && gcHandle.Target is TypeWrapper referencedType) {
+									if (typeof(T) == typeof(object) || typeof(T) == typeof(TypeWrapper)) {
 										result = UnmanagedHacks.ObjectAs<T>(referencedType);
 										return storedType;
 									} else if (typeof(T) == typeof(RuntimeTypeHandle)) {
-										result = UnmanagedHacks.As<RuntimeTypeHandle, T>(referencedType.TypeHandle);
+										result = UnmanagedHacks.As<RuntimeTypeHandle, T>(referencedType.CSharpType.TypeHandle);
+										return storedType;
+									} else if (typeof(T).IsAssignableTo(typeof(Type))) {
+										result = UnmanagedHacks.ObjectAs<T>(referencedType.CSharpType);
 										return storedType;
 									}
 								} else {
@@ -453,7 +504,14 @@ namespace Luau.API {
 						result = (T)(object)handle;
 						return storedType;
 					}
+				} else {
+					foreach (MemberAccessMarshal marshal in MemberAccessMarshals) {
+						if (marshal.TryCustomConvertLuauValue(this, index, out result)) {
+							return storedType;
+						}
+					}
 				}
+				result = default;
 				return null;
 			}
 		}
@@ -722,7 +780,7 @@ namespace Luau.API {
 								}
 
 							} else {
-								Type? csType = Type.GetTypeFromHandle(RuntimeTypeHandle.FromIntPtr(udHandle->typeHandle));
+								Type? csType = udHandle->StoredType?.CSharpType;
 								if (csType != null) {
 									int sizeStored = UnmanagedHacks.SizeOf(csType);
 									// If we want it boxed, we can't rely on the size of T to sanity check.
@@ -743,17 +801,20 @@ namespace Luau.API {
 									// Other types can't be supported here.
 								}
 							}
-						} else if (tag == LuauTypeStorage.USERDATA_TAG_CSHARP_TYPE_DECLARATION) {
+						} else if (tag == LuauTypeStorage.USERDATA_TAG_TYPE_WRAPPER) {
 							UserdataHandle* udHandle = (UserdataHandle*)ToUserdata(index);
 							UserdataType udType = udHandle->type;
 							if (udType == UserdataType.GCHandle) {
 								GCHandle gcHandle = GCHandle.FromIntPtr(udHandle->value);
-								if (gcHandle.IsAllocated && gcHandle.Target is Type referencedType) {
-									if (type == typeof(object) || type.IsAssignableTo(typeof(Type))) {
+								if (gcHandle.IsAllocated && gcHandle.Target is TypeWrapper referencedType) {
+									if (type == typeof(object) || type == typeof(TypeWrapper)) {
 										result = referencedType;
 										return storedType;
 									} else if (type == typeof(RuntimeTypeHandle)) {
-										result = referencedType.TypeHandle;
+										result = referencedType.CSharpType.TypeHandle;
+										return storedType;
+									} else if (type.IsAssignableTo(typeof(Type))) {
+										result = referencedType.CSharpType;
 										return storedType;
 									}
 								} else {
@@ -770,7 +831,14 @@ namespace Luau.API {
 						result = new StrongUserdataReference(this, index);
 						return storedType;
 					}
+				} else {
+					foreach (MemberAccessMarshal marshal in MemberAccessMarshals) {
+						if (marshal.TryCustomConvertLuauValue(this, index, out result)) {
+							return storedType;
+						}
+					}
 				}
+				result = default;
 				return null;
 			}
 		}
@@ -1184,15 +1252,21 @@ namespace Luau.API {
 					PushCSMethod(mbase);
 					return;
 				} else if (instance is Type type) {
-					UserdataHandle* udHandle = NewUserdataTaggedWithMetatable<UserdataHandle>(LuauTypeStorage.USERDATA_TAG_CSHARP_TYPE_DECLARATION);
-					*udHandle = UserdataHandle.Referencing(instance);
+					UserdataHandle* udHandle = NewUserdataTaggedWithMetatable<UserdataHandle>(LuauTypeStorage.USERDATA_TAG_TYPE_WRAPPER);
+					*udHandle = UserdataHandle.Referencing(TypeWrapper.GetType(type));
 					return;
 				} else if (instance is RuntimeTypeHandle typeHandle) {
 					Type resolvedType = Type.GetTypeFromHandle(typeHandle) ?? throw new ArgumentException("The provided type handle is not resolvable.");
-					UserdataHandle* udHandle = NewUserdataTaggedWithMetatable<UserdataHandle>(LuauTypeStorage.USERDATA_TAG_CSHARP_TYPE_DECLARATION);
-					*udHandle = UserdataHandle.Referencing(resolvedType);
+					UserdataHandle* udHandle = NewUserdataTaggedWithMetatable<UserdataHandle>(LuauTypeStorage.USERDATA_TAG_TYPE_WRAPPER);
+					*udHandle = UserdataHandle.Referencing(TypeWrapper.GetType(resolvedType));
 					return;
+				} else if (instance is TypeWrapper typeWrapper) {
+					UserdataHandle* udHandle = NewUserdataTaggedWithMetatable<UserdataHandle>(LuauTypeStorage.USERDATA_TAG_TYPE_WRAPPER);
+					*udHandle = UserdataHandle.Referencing(typeWrapper);
+					return;
+
 				} else {
+					// n.b. IT IS INTENTIONAL THAT EXTENSIONTYPEDECLARATION FALLS HERE.
 					UserdataHandle* udHandle = NewUserdataTaggedWithMetatable<UserdataHandle>(LuauTypeStorage.USERDATA_TAG_CSHARP_INSTANCE);
 					if (RuntimeHelpers.IsReferenceOrContainsReferences<T>()) {
 						*udHandle = UserdataHandle.Referencing(instance);
@@ -1341,15 +1415,21 @@ namespace Luau.API {
 					PushCSMethod(mbase);
 					return;
 				} else if (instance is Type type) {
-					UserdataHandle* udHandle = NewUserdataTaggedWithMetatable<UserdataHandle>(LuauTypeStorage.USERDATA_TAG_CSHARP_TYPE_DECLARATION);
-					*udHandle = UserdataHandle.Referencing(type);
+					UserdataHandle* udHandle = NewUserdataTaggedWithMetatable<UserdataHandle>(LuauTypeStorage.USERDATA_TAG_TYPE_WRAPPER);
+					*udHandle = UserdataHandle.Referencing(TypeWrapper.GetType(type));
 					return;
 				} else if (instance is RuntimeTypeHandle typeHandle) {
 					Type resolvedType = Type.GetTypeFromHandle(typeHandle) ?? throw new ArgumentException("The provided type handle is not resolvable.");
-					UserdataHandle* udHandle = NewUserdataTaggedWithMetatable<UserdataHandle>(LuauTypeStorage.USERDATA_TAG_CSHARP_TYPE_DECLARATION);
-					*udHandle = UserdataHandle.Referencing(resolvedType);
+					UserdataHandle* udHandle = NewUserdataTaggedWithMetatable<UserdataHandle>(LuauTypeStorage.USERDATA_TAG_TYPE_WRAPPER);
+					*udHandle = UserdataHandle.Referencing(TypeWrapper.GetType(resolvedType));
 					return;
+				} else if (instance is TypeWrapper typeWrapper) {
+					UserdataHandle* udHandle = NewUserdataTaggedWithMetatable<UserdataHandle>(LuauTypeStorage.USERDATA_TAG_TYPE_WRAPPER);
+					*udHandle = UserdataHandle.Referencing(typeWrapper);
+					return;
+
 				} else {
+					// n.b. IT IS INTENTIONAL THAT EXTENSIONTYPEDECLARATION FALLS HERE.
 					UserdataHandle* udHandle = NewUserdataTaggedWithMetatable<UserdataHandle>(LuauTypeStorage.USERDATA_TAG_CSHARP_INSTANCE);
 					*udHandle = UserdataHandle.Referencing(instance);
 					return;
@@ -1759,16 +1839,15 @@ namespace Luau.API {
 
 				if (type == LuauType.Userdata) {
 					int tag = GetUserdataTag(index);
-					if (tag is LuauTypeStorage.USERDATA_TAG_CSHARP_INSTANCE or LuauTypeStorage.USERDATA_TAG_CSHARP_TYPE_DECLARATION) {
+					if (tag is LuauTypeStorage.USERDATA_TAG_CSHARP_INSTANCE or LuauTypeStorage.USERDATA_TAG_TYPE_WRAPPER) {
 						UserdataHandle* udHandle = (UserdataHandle*)ToUserdata(index);
-						if (tag == LuauTypeStorage.USERDATA_TAG_CSHARP_TYPE_DECLARATION) {
+						if (tag == LuauTypeStorage.USERDATA_TAG_TYPE_WRAPPER) {
 							GCHandle gcHandle = GCHandle.FromIntPtr(udHandle->value);
 							if (!gcHandle.IsAllocated) throw new InvalidOperationException("Corrupted userdata; GCHandle was not allocated.");
-							return $"Type<{((Type)gcHandle.Target!).Name}>";
+							return $"Type<{((TypeWrapper)gcHandle.Target!).Name}>";
 						} else {
-							RuntimeTypeHandle handle = RuntimeTypeHandle.FromIntPtr(udHandle->typeHandle);
-							Type? csType = Type.GetTypeFromHandle(handle);
-							if (csType != null) return csType.Name;
+							TypeWrapper? wrapper = udHandle->StoredType;
+							if (wrapper != null) return wrapper.Name;
 						}
 						return "void (invalid userdata)";
 					}
@@ -1786,7 +1865,7 @@ namespace Luau.API {
 		/// </summary>
 		/// <param name="index">The index on the stack to get the type from.</param>
 		/// <returns></returns>
-		public Type? TypeOfUserdata(int index) {
+		public TypeWrapper? TypeOfUserdata(int index) {
 			lock (_stateLock) {
 				LuauType valueType = TypeOf(index);
 				if (valueType == LuauType.Userdata) {
@@ -1795,9 +1874,9 @@ namespace Luau.API {
 						if (tag == LuauTypeStorage.USERDATA_TAG_CSHARP_INSTANCE) {
 							// Read from the typeHandle
 							UserdataHandle* udHandle = (UserdataHandle*)ToUserdata(index);
-							return Type.GetTypeFromHandle(RuntimeTypeHandle.FromIntPtr(udHandle->typeHandle));
+							return udHandle->StoredType;
 
-						} else if (tag == LuauTypeStorage.USERDATA_TAG_CSHARP_TYPE_DECLARATION) {
+						} else if (tag is LuauTypeStorage.USERDATA_TAG_TYPE_WRAPPER) {
 							// If it's an explicit type storage declaration though, read the literal value
 							UserdataHandle* udHandle = (UserdataHandle*)ToUserdata(index);
 							if (udHandle->type != UserdataType.GCHandle) throw new InvalidOperationException("Corrupted userdata; tag expected type storage, but userdata was not wrapping a GCHandle to a type!");
@@ -1805,7 +1884,8 @@ namespace Luau.API {
 							GCHandle gcHandle = GCHandle.FromIntPtr(udHandle->value);
 							if (!gcHandle.IsAllocated) throw new InvalidOperationException("Corrupted userdata; GCHandle was not allocated.");
 
-							return (Type)gcHandle.Target!; // Let the cast exception go through.
+							// Let the cast exception through.
+							return (TypeWrapper)gcHandle.Target!;
 						}
 					}
 				}
@@ -1826,23 +1906,29 @@ namespace Luau.API {
 		/// </summary>
 		/// <param name="index"></param>
 		/// <returns></returns>
-		public Type? TypeOfAny(int index) {
+		public TypeWrapper? TypeOfAny(int index) {
 			lock (_stateLock) {
 				LuauType type = TypeOf(index);
-				return type switch {
-					LuauType.Nil or LuauType.None => null,
-					LuauType.Boolean => typeof(bool),
-					LuauType.Number => typeof(double),
-					LuauType.Integer => typeof(long),
-					LuauType.Vector => typeof(Vector4),
-					LuauType.String => typeof(string),
-					LuauType.Table => typeof(StrongTableReference),
-					LuauType.Function => typeof(StrongFunctionReference),
-					LuauType.Thread => typeof(LuauState),
-					LuauType.Buffer => typeof(byte[]),
-					LuauType.Userdata or LuauType.LightUserdata => TypeOfUserdata(index) ?? typeof(StrongUserdataReference),
-					_ => null
-				};
+				if (type == LuauType.Userdata) {
+					return TypeOfUserdata(index);
+				} else {
+					Type? realType = type switch {
+						LuauType.Nil or LuauType.None => null,
+						LuauType.Boolean => typeof(bool),
+						LuauType.Number => typeof(double),
+						LuauType.Integer => typeof(long),
+						LuauType.Vector => typeof(Vector4),
+						LuauType.String => typeof(string),
+						LuauType.Table => typeof(StrongTableReference),
+						LuauType.Function => typeof(StrongFunctionReference),
+						LuauType.Thread => typeof(LuauState),
+						LuauType.Buffer => typeof(byte[]),
+						LuauType.LightUserdata => typeof(StrongUserdataReference),
+						_ => null
+					};
+					if (realType == null) return null;
+					return new TypeWrapper(realType);
+				}
 			}
 		}
 

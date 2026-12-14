@@ -1,10 +1,21 @@
---!strict
-const AllMembersTest = ManagedType "Luau.API.Tests.AllMembersTest"
-type AllMembersTest = Instance & typeof(AllMembersTest)
-const AllMembersTest2 = ManagedType "Luau.API.Tests.AllMembersTest2"
-type AllMembersTest2 = Instance & typeof(AllMembersTest2)
+--!nocheck
+const ExtendableType = ManagedType("Luau.API.Tests.ExtendableType")
+const MyCustomType = ExtendableType:Extend("MyCustomType", function (api)
+	function api:MyMethod(value)
+		return value * 2
+	end
 
-local instance: AllMembersTest = AllMembersTest("a", "b")
-local instance2: AllMembersTest2 = AllMembersTest2()
+	return function (this)
+		this.SomeProperty = "Yeah that's a property."
+	end
+end)
 
-instance.MethodWithDefaultParameter(instance2) -- Should error
+
+local instance = ExtendableType()
+print(instance.SomeProperty) -- Should output nil
+print(instance:MyMethod(5)) -- Should output 5
+
+instance = MyCustomType()
+print(instance.SomeProperty) -- Should output "Yeah that's a property."
+print(instance:MyMethod(5)) -- Should output 10
+

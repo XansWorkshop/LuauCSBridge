@@ -7,7 +7,7 @@ namespace Luau.API.Access {
 	/// <summary>
 	/// Used by the <see cref="MemberAccessMarshal"/> to indicate why a member was or wasn't accessible, for error messages.
 	/// </summary>
-	public enum RejectionReason : byte {
+	public enum RejectionReason {
 
 		/// <summary>
 		/// The member is accessible; there was no rejection.

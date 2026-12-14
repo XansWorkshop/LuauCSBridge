@@ -73,6 +73,18 @@ namespace Luau.API.Access {
 			}
 
 			/// <inheritdoc/>
+			public override bool TryCustomConvertLuauValue<T>(LuauState state, int index, out T? value) where T : default {
+				value = default;
+				return false;
+			}
+
+			/// <inheritdoc/>
+			public override bool TryCustomConvertLuauValue(LuauState state, Type type, int index, out object? value) {
+				value = default;
+				return false;
+			}
+
+			/// <inheritdoc/>
 			public override MethodBase? OnTypeConstructed(Type declaringType, out RejectionReason rejectionReason) {
 				if (_cachedConstructors.TryGetValue(declaringType, out MethodBase? result)) {
 					rejectionReason = RejectionReason.None;
@@ -370,6 +382,33 @@ namespace Luau.API.Access {
 				return false;
 			}
 
+			/// <inheritdoc/>
+			public override IEnumerable<ConstructorInfo> GetExtendableTypes() {
+				foreach (Assembly asm in _assemblies) {
+					foreach (Type type in asm.GetTypes()) {
+						if (type.GetCustomAttribute<LuauExtensionTypeAttribute>() != null) {
+							MethodBase? ctorOrInit = OnTypeConstructed(type, out RejectionReason reason);
+							if (reason == RejectionReason.None && ctorOrInit is ConstructorInfo ctor) {
+								yield return ctor;
+							}
+						}
+					}
+				}
+			}
+
+			/// <inheritdoc/>
+			public override IEnumerable<(MethodInfo method, string name)> GetAcceptableVirtualMethods(Type type) {
+				return type.GetMethods()
+					.Where(static method => method.IsVirtual && method.GetCustomAttribute<ExposeToLuauAttribute>() != null)
+					.Select(static delegate (MethodInfo method) {
+						ExposeToLuauAttribute? attr = method.GetCustomAttribute<ExposeToLuauAttribute>();
+						if (attr != null) {
+							return (method, attr.NameOverride ?? method.Name);
+						} else {
+							return (method, method.Name);
+						}
+					});
+			}
 		}
 	}
 }

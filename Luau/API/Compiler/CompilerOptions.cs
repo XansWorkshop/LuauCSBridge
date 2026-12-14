@@ -23,7 +23,7 @@ namespace Luau.API.Compiler {
 		private static readonly unsafe byte** USERDATA_NAMES = UnmanagedStringArrayCreator.ToUnmanagedStringArray([
 			"userdata", 
 			LuauTypeStorage.NAME_USERDATA_TAG_CSHARP_INSTANCE,
-			LuauTypeStorage.NAME_USERDATA_TAG_CSHARP_TYPE_DECLARATION
+			LuauTypeStorage.NAME_USERDATA_TAG_TYPE_WRAPPER
 		]);
 
 		/// <summary>

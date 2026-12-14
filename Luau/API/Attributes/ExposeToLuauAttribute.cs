@@ -15,7 +15,7 @@ namespace Luau.API.Attributes {
 	/// <admonition type="danger">
 	/// <strong>Do NOT use this attribute to determine if a type is exposed!</strong>
 	/// Use <see cref="LuauState.MemberAccessMarshals"/>. This attribute is an optional convenience layer and may not actually determine the real
-	/// truth of what is exposed.
+	/// truth of what is exposed. This attribute exists in tandem with an instance of <see cref="MemberAccessMarshal.ByAttribute"/>.
 	/// </admonition>
 	/// <para/>
 	/// <admonition type="tip2">
