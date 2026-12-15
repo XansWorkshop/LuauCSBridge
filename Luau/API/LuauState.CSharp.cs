@@ -193,7 +193,7 @@ namespace Luau.API {
 						return storedType;
 #if ENABLE_GODOT_STRINGNAME
 					} else if (typeof(T) == typeof(Godot.StringName)) {
-						result = UnmanagedHacks.ObjectAs<T>(ToStringImplicit(index)!);
+						result = UnmanagedHacks.ObjectAs<T>((Godot.StringName)ToStringImplicit(index)!);
 						return storedType;
 #endif
 					}
