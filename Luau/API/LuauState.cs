@@ -2049,12 +2049,18 @@ namespace Luau.API {
 		#region Iteration and Size
 
 		/// <summary>
-		/// Provided with the <paramref name="index"/> to a table on the stack, this will pop the value off of the top of the stack
-		/// (which is considered the "key"). To start iteration, use <see cref="PushNil"/> for the first key. This method returns 
-		/// whether or not an element is available. If so, the key and value are pushed onto the stack in that order. Otherwise,
-		/// nothing is pushed onto the stack. In both cases, the key provided originally is <em>always</em> popped from the stack.
+		/// The provided <paramref name="index"/> should point to a table on the Luau stack. This table is enumerated.
+		/// Think of this like <see cref="IEnumerator.MoveNext"/>.
+		/// <para/>
+		/// This method will pop the value off the top of the stack, which is used as the "previous key" of the table.
+		/// It will then push the next key/value pair (in that order) onto the Luau stack and return <see langword="true"/>
+		/// to indicate that data was provided. If the "previous key" is the last key in the table, this will instead push
+		/// nothing to the stack, and return <see langword="false"/>.
+		/// <para/>
+		/// To start iteration, use <see cref="PushNil"/> before calling this. If the "previous key" is <see langword="nil"/>,
+		/// it resolves the first key/value pair.
 		/// </summary>
-		/// <param name="index"></param>
+		/// <param name="index">The index of the table on the Luau stack to enumerate.</param>
 		/// <returns></returns>
 		public bool Next(int index) {
 			lock (_stateLock) {
