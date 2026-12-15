@@ -20,7 +20,7 @@ Returns `true` if this type is an Enum, which means the Enum methods can be used
 
 Create a runtime child class of the current type (when supported) with the provided custom `name`. This is somewhat complex, but does not actually generate a new CLR type each time it is called, so the performance characteristics of this method are acceptable. Using your custom type has the same cost (roughly) as using a C# type.
 
-Extending even works on other custom Luau types, so it is possible to create a type hierarchy.
+**Note:** A current system limitation *prevents* extending custom classes. This will be lifted soon.
 
 The API Declaration function receives one argument, a table, which should have methods set on it that correspond to the methods of the base type.
 

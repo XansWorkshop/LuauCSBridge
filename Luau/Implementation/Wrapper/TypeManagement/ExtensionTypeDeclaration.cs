@@ -120,7 +120,7 @@ namespace Luau.Implementation.Wrapper.TypeManagement {
 				// NOTE: For inherited types we need to do something special:
 				if (baseType.IsCustomType) {
 					// ...later. We will do something special later.
-					throw new NotSupportedException("Cannot extend an extension type at this time.");
+					throw state.EError("Cannot extend an extension type at this time.");
 				} else {
 					state.NewDictionary(16);
 				}

@@ -553,7 +553,7 @@ namespace Luau.Implementation.Metatable {
 
 				if (type.IsCustomType) {
 					state.TryToObject(1, out IGeneratedExtensionType? customInstance);
-					if (customInstance!.RealInstance != null) {
+					if (customInstance != null && customInstance!.RealInstance != null) {
 						if (!ExtensionTypeAssemblyGenerator.IsSafeVirtualCall(customInstance.GetType().BaseType!, key)) {
 							if (key == "base") {
 								return state.Error("You already have a base type. You cannot reference 'base' on itself.");
@@ -977,6 +977,10 @@ namespace Luau.Implementation.Metatable {
 			state.EnterLock();
 			try {
 				// #error Implement a check to make sure the class is actually extendable.
+				TypeWrapper? wrapper = state.TypeOfUserdata(1);
+				if (wrapper == null || ExtensionTypeAssemblyGenerator.GetCtorOrNull(wrapper) == null) {
+					return state.Error($"{nameof(Extend)} can only be called on a C# type declaration. It cannot be used on non-C# types, and cannot be used on existing extensions.");
+				}
 				ExtensionTypeDeclaration typedef = new ExtensionTypeDeclaration(state);
 				state.Pop(); // Make room (We have two spots we can free, but we only need this one)
 				state.Push(typedef.TypeWrapper);
