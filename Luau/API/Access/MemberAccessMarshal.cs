@@ -80,8 +80,11 @@ namespace Luau.API.Access {
 		public abstract MethodBase? OnTypeConstructed(Type declaringType, out RejectionReason rejectionReason);
 
 		/// <summary>
-		/// Used by <see cref="LuauState.TryToObject{T}"/> when there is no known conversion from one type into another.
-		/// Typically this is useful for implicit casts from Luau primitives into more complex custom types.
+		/// Used by <see cref="LuauState.TryToObject{T}"/> when there is no known conversion from one type into another, just before it returns
+		/// a failure result. Typically this is useful for implicit casts from Luau primitives into more complex custom types, but can also be
+		/// used to intercept objects of the wrong type for the purposes of implicit casts.
+		/// <para/>
+		/// This is skipped if the type being read is <see cref="object"/>.
 		/// <para/>
 		/// Returns true if this <see cref="MemberAccessMarshal"/> handled the type and returned a <paramref name="value"/>.
 		/// </summary>
@@ -93,8 +96,11 @@ namespace Luau.API.Access {
 		public abstract bool TryCustomConvertLuauValue<T>(LuauState state, int index, out T? value);
 
 		/// <summary>
-		/// Used by <see cref="LuauState.TryToObject"/> when there is no known conversion from one type into another.
-		/// Typically this is useful for implicit casts from Luau primitives into more complex custom types.
+		/// Used by <see cref="LuauState.TryToObject"/> when there is no known conversion from one type into another, just before it returns
+		/// a failure result. Typically this is useful for implicit casts from Luau primitives into more complex custom types, but can also be
+		/// used to intercept objects of the wrong type for the purposes of implicit casts.
+		/// <para/>
+		/// This is skipped if the type being read is <see cref="object"/>.
 		/// <para/>
 		/// Returns true if this <see cref="MemberAccessMarshal"/> handled the type and returned a <paramref name="value"/>.
 		/// </summary>

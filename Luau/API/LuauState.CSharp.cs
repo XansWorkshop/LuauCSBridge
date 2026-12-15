@@ -504,7 +504,8 @@ namespace Luau.API {
 						result = (T)(object)handle;
 						return storedType;
 					}
-				} else {
+				}
+				if (typeof(T) != typeof(object)) {
 					foreach (MemberAccessMarshal marshal in MemberAccessMarshals) {
 						if (marshal.TryCustomConvertLuauValue(this, index, out result)) {
 							return storedType;
@@ -831,7 +832,8 @@ namespace Luau.API {
 						result = new StrongUserdataReference(this, index);
 						return storedType;
 					}
-				} else {
+				}
+				if (type != typeof(object)) {
 					foreach (MemberAccessMarshal marshal in MemberAccessMarshals) {
 						if (marshal.TryCustomConvertLuauValue(this, index, out result)) {
 							return storedType;
