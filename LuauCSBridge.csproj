@@ -1,4 +1,4 @@
-﻿<Project Sdk="Godot.NET.Sdk/4.7.3-rc">
+<Project Sdk="Godot.NET.Sdk/4.7.3-rc">
 	<PropertyGroup>
 		<TargetFramework>net10.0</TargetFramework>
 		<TargetFramework Condition=" '$(GodotTargetPlatform)' == 'android' ">net9.0</TargetFramework>
@@ -10,17 +10,17 @@
 		<GenerateDocumentationFile>True</GenerateDocumentationFile>
 	</PropertyGroup>
 	<PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|AnyCPU'">
-		<DefineConstants>$(DefineConstants);CONSTRUCTORS_USE_CALL;ENABLE_GODOT_STRINGNAME;GENERATE_DEBUGGING_ASSEMBLY;USE_SAFE_ALTERNATIVES_FOR_ILVERIFY</DefineConstants>
+		<DefineConstants>$(DefineConstants);CONSTRUCTORS_USE_CALL;ENABLE_GODOT_TYPES;GENERATE_DEBUGGING_ASSEMBLY;USE_SAFE_ALTERNATIVES_FOR_ILVERIFY</DefineConstants>
 	</PropertyGroup>
 	<PropertyGroup Condition="'$(Configuration)|$(Platform)'=='DebugRelease|AnyCPU'">
-		<DefineConstants>$(DefineConstants);CONSTRUCTORS_USE_CALL;ENABLE_GODOT_STRINGNAME</DefineConstants>
+		<DefineConstants>$(DefineConstants);CONSTRUCTORS_USE_CALL;ENABLE_GODOT_TYPES</DefineConstants>
 		<Optimize>True</Optimize>
 	</PropertyGroup>
 	<PropertyGroup Condition="'$(Configuration)|$(Platform)'=='ExportDebug|AnyCPU'">
-		<DefineConstants>$(DefineConstants);CONSTRUCTORS_USE_CALL;ENABLE_GODOT_STRINGNAME</DefineConstants>
+		<DefineConstants>$(DefineConstants);CONSTRUCTORS_USE_CALL;ENABLE_GODOT_TYPES</DefineConstants>
 	</PropertyGroup>
 	<PropertyGroup Condition="'$(Configuration)|$(Platform)'=='ExportRelease|AnyCPU'">
-		<DefineConstants>$(DefineConstants);CONSTRUCTORS_USE_CALL;ENABLE_GODOT_STRINGNAME</DefineConstants>
+		<DefineConstants>$(DefineConstants);CONSTRUCTORS_USE_CALL;ENABLE_GODOT_TYPES</DefineConstants>
 	</PropertyGroup>
 	<ItemGroup>
 		<None Include="Include\LuauNative.dll">

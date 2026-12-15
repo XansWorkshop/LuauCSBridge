@@ -182,6 +182,11 @@ namespace Luau.API {
 					if (typeof(T) == typeof(bool)) {
 						result = UnmanagedHacks.As<bool, T>(ToBooleanImplicit(index));
 						return storedType;
+#if ENABLE_GODOT_TYPES
+					} else if (typeof(T) == typeof(Godot.Variant)) {
+						Godot.Variant varResult = ToBooleanImplicit(index);
+						result = Unsafe.As<Godot.Variant, T>(ref varResult);
+#endif
 					} else if (typeof(T) == typeof(object) || typeof(T) == typeof(ValueType)) {
 						result = UnmanagedHacks.ObjectAs<T>(ToBooleanImplicit(index));
 						return storedType;
@@ -191,7 +196,10 @@ namespace Luau.API {
 					if (typeof(T) == typeof(string) || typeof(T) == typeof(object)) {
 						result = UnmanagedHacks.ObjectAs<T>(ToStringImplicit(index)!);
 						return storedType;
-#if ENABLE_GODOT_STRINGNAME
+#if ENABLE_GODOT_TYPES
+					} else if (typeof(T) == typeof(Godot.Variant)) {
+						Godot.Variant varResult = ToStringImplicit(index)!;
+						result = Unsafe.As<Godot.Variant, T>(ref varResult);
 					} else if (typeof(T) == typeof(Godot.StringName)) {
 						result = UnmanagedHacks.ObjectAs<T>((Godot.StringName)ToStringImplicit(index)!);
 						return storedType;
@@ -340,6 +348,17 @@ namespace Luau.API {
 						result = UnmanagedHacks.ObjectAs<T>(Enum.ToObject(typeof(T), ToIntegerImplicit(index)));
 						return storedType;
 
+#if ENABLE_GODOT_TYPES
+					} else if (typeof(T) == typeof(Godot.Variant)) {
+						Godot.Variant varResult;
+						if (storedType == LuauType.Number) {
+							varResult = ToNumberExplicit(index);
+						} else {
+							varResult = ToIntegerExplicit(index);
+						}
+						result = Unsafe.As<Godot.Variant, T>(ref varResult);
+						return storedType;
+#endif
 					} else if (typeof(T) == typeof(object) || typeof(T) == typeof(ValueType)) {
 						if (storedType == LuauType.Number) {
 							result = UnmanagedHacks.ObjectAs<T>(ToNumberExplicit(index));
@@ -379,6 +398,12 @@ namespace Luau.API {
 						result = Unsafe.As<Plane, T>(ref value);
 						return storedType;
 
+#if ENABLE_GODOT_TYPES
+					} else if (typeof(T) == typeof(Godot.Variant)) {
+						Godot.Variant varResult = ToVector(index);
+						result = Unsafe.As<Godot.Variant, T>(ref varResult);
+						return storedType;
+#endif
 					} else if (typeof(T) == typeof(object) || typeof(T) == typeof(ValueType)) {
 						result = UnmanagedHacks.ObjectAs<T>(ToVector(index));
 						return storedType;
@@ -391,6 +416,12 @@ namespace Luau.API {
 					} else if (typeof(T) == typeof(ImmutableArray<byte>)) {
 						result = UnmanagedHacks.ObjectAs<T>(ToBuffer(index).ToImmutableArray());
 						return storedType;
+#if ENABLE_GODOT_TYPES
+					} else if (typeof(T) == typeof(Godot.Variant)) {
+						Godot.Variant varResult = ToBuffer(index)!;
+						result = Unsafe.As<Godot.Variant, T>(ref varResult);
+						return storedType;
+#endif
 					}
 
 				} else if (storedType == LuauType.Table) {
@@ -431,6 +462,12 @@ namespace Luau.API {
 									return storedType;
 								} else if (!gcHandle.IsAllocated) {
 									Debugger.Break();
+#if ENABLE_GODOT_TYPES
+								} else if (typeof(T) == typeof(Godot.Variant) && gcHandle.Target is Godot.GodotObject gdo) {
+									Godot.Variant var = (Godot.Variant)gdo;
+									result = Unsafe.As<Godot.Variant, T>(ref var);
+									return storedType;
+#endif
 								}
 
 							} else {
@@ -458,6 +495,14 @@ namespace Luau.API {
 												result = (T)UnmanagedHacks.Read(csType, safeView);
 												return storedType;
 											}
+#if ENABLE_GODOT_TYPES
+										} else if (typeof(T) == typeof(Godot.Variant) && csType.IsEnum) {
+											// In this case we can actually convert the enum to an integer since Variants also store enums by integer.
+											// In particular they discard type information.
+											Godot.Variant var = (Godot.Variant)udHandle->value;
+											result = Unsafe.As<Godot.Variant, T>(ref var);
+											return storedType;
+#endif
 										}
 										// Other types can't be supported here.
 									} else {
@@ -544,7 +589,11 @@ namespace Luau.API {
 					if (type == typeof(string) || type == typeof(object)) {
 						result = ToStringImplicit(index)!; // Optimization by using implicit
 						return storedType;
-#if ENABLE_GODOT_STRINGNAME
+#if ENABLE_GODOT_TYPES
+					} else if (type == typeof(Godot.Variant)) {
+						result = (Godot.Variant)ToStringImplicit(index)!;
+						return storedType;
+
 					} else if (type == typeof(Godot.StringName)) {
 						result = (Godot.StringName)ToStringImplicit(index)!;
 						return storedType;
@@ -700,6 +749,15 @@ namespace Luau.API {
 							result = ToIntegerExplicit(index);
 						}
 						return storedType;
+#if ENABLE_GODOT_TYPES
+					} else if (type == typeof(Godot.Variant)) {
+						if (storedType == LuauType.Number) {
+							result = (Godot.Variant)ToNumberExplicit(index);
+						} else {
+							result = (Godot.Variant)ToIntegerExplicit(index);
+						}
+						return storedType;
+#endif
 					}
 
 				} else if (storedType == LuauType.Vector) {
@@ -730,6 +788,11 @@ namespace Luau.API {
 					} else if (type == typeof(object) || type == typeof(ValueType)) {
 						result = ToVector(index);
 						return storedType;
+#if ENABLE_GODOT_TYPES
+					} else if (type == typeof(Godot.Variant)) {
+						result = (Godot.Variant)ToVector(index);
+						return storedType;
+#endif
 					}
 
 				} else if (storedType == LuauType.Buffer) {
@@ -739,6 +802,11 @@ namespace Luau.API {
 					} else if (type == typeof(ImmutableArray<byte>)) {
 						result = ToBuffer(index).ToImmutableArray();
 						return storedType;
+#if ENABLE_GODOT_TYPES
+					} else if (type == typeof(Godot.Variant)) {
+						result = (Godot.Variant)ToBuffer(index)!;
+						return storedType;
+#endif
 					}
 
 				} else if (storedType == LuauType.Table) {
@@ -798,6 +866,13 @@ namespace Luau.API {
 											result = UnmanagedHacks.Read(csType, safeView);
 											return storedType;
 										}
+#if ENABLE_GODOT_TYPES
+									} else if (type == typeof(Godot.Variant) && csType.IsEnum) {
+										// In this case we can actually convert the enum to an integer since Variants also store enums by integer.
+										// In particular they discard type information.
+										result = (Godot.Variant)udHandle->value;
+										return storedType;
+#endif
 									}
 									// Other types can't be supported here.
 								}
@@ -1135,7 +1210,7 @@ namespace Luau.API {
 				} else if (instance is string str) {
 					PushString(str);
 					return;
-#if ENABLE_GODOT_STRINGNAME
+#if ENABLE_GODOT_TYPES
 				} else if (instance is Godot.StringName strName) {
 					PushString(strName);
 					return;
@@ -1298,7 +1373,7 @@ namespace Luau.API {
 				} else if (instance is string str) {
 					PushString(str);
 					return;
-#if ENABLE_GODOT_STRINGNAME
+#if ENABLE_GODOT_TYPES
 				} else if (instance is Godot.StringName strName) {
 					PushString(strName);
 					return;
