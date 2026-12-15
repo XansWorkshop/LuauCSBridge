@@ -5,6 +5,7 @@ using System.Collections.Immutable;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
+using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics.X86;
@@ -78,6 +79,77 @@ namespace Luau.API.Types {
 				} else {
 					throw new ArgumentException($"Stack index {index} in state {state} is not a table.");
 				}
+			} finally {
+				state.ExitLock();
+			}
+		}
+
+		/// <summary>
+		/// Creates a new table. This table is stored in the <see cref="LuauState.GlobalState"/>.
+		/// </summary>
+		/// <returns></returns>
+		public static StrongTableReference CreateTable<T>(IEnumerable<T> values) {
+			LuauState state = LuauState.GlobalState;
+			state.EnterLock();
+			try {
+				if (!state.CheckStack(2)) throw state.EError("Stack overflow! Unable to allocate the space on the stack to write to a new table.");
+
+				_ = values.TryGetNonEnumeratedCount(out int count);
+				state.NewArray(count);
+				int index = 1;
+				foreach (T value in values) {
+					state.Push(value);
+					state.RawSetI(-2, checked(index++));
+				}
+				StrongTableReference result = new StrongTableReference(state, -1);
+				state.Pop(); // Rid of the table now that it's cached.
+				return result;
+
+			} finally {
+				state.ExitLock();
+			}
+		}
+
+		/// <summary>
+		/// Creates a new table. This table is stored in the <see cref="LuauState.GlobalState"/>.
+		/// </summary>
+		/// <returns></returns>
+		public static StrongTableReference CreateTable(IEnumerable values) {
+			LuauState state = LuauState.GlobalState;
+			state.EnterLock();
+			try {
+				if (!state.CheckStack(2)) throw state.EError("Stack overflow! Unable to allocate the space on the stack to write to a new table.");
+
+				state.NewTable();
+				int index = 1;
+				foreach (object? value in values) {
+					state.Push(value);
+					state.RawSetI(-2, checked(index++));
+				}
+				StrongTableReference result = new StrongTableReference(state, -1);
+				state.Pop(); // Rid of the table now that it's cached.
+				return result;
+
+			} finally {
+				state.ExitLock();
+			}
+		}
+
+		/// <summary>
+		/// Creates a new empty table. This table is stored in the <see cref="LuauState.GlobalState"/>.
+		/// </summary>
+		/// <returns></returns>
+		public static StrongTableReference CreateTable() {
+			LuauState state = LuauState.GlobalState;
+			state.EnterLock();
+			try {
+				if (!state.CheckStack(1)) throw state.EError("Stack overflow! Unable to allocate the space on the stack to write to a new table.");
+
+				state.NewTable();
+				StrongTableReference result = new StrongTableReference(state, -1);
+				state.Pop(); // Rid of the table now that it's cached.
+				return result;
+
 			} finally {
 				state.ExitLock();
 			}
@@ -553,6 +625,152 @@ namespace Luau.API.Types {
 						result = null;
 						return false;
 					}
+				}
+
+				return true;
+
+			} finally {
+				_state.ExitLock();
+			}
+		}
+
+
+		/// <summary>
+		/// Reads this table as a dictionary. When possible, this will use <c>__iter</c>. For universal compatibility, the <paramref name="iteratorKeyIndex"/>
+		/// and <paramref name="iteratorValueIndex"/> ordinals are used when <c>__iter</c> is available.
+		/// <para/>
+		/// This will invoke metamethods, which may have a performance drawback. If this is undesirable, use <see cref="ToDictionaryRawUnsafe"/> instead.
+		/// </summary>
+		/// <typeparam name="TKey"></typeparam>
+		/// <typeparam name="TValue"></typeparam>
+		/// <param name="result">The resulting table, if successful.</param>
+		/// <param name="allowNil">If <see langword="true"/>, <c>nil</c> can be translated to <see langword="null"/> in reference types, or to <see langword="default"/> in value types.</param>
+		/// <param name="errorOnTypeMismatch">If <see langword="true"/>, raise an exception if a value isn't read due to being the wrong type. Otherwise, this just fails.</param>
+		/// <param name="iteratorKeyIndex">If <c>__iter</c> is used, this indicates the ordinal of the "key" to read. This is because <c>__iter</c> can return any number of varargs (<c>for v1, v2, v3, ..., vN in tbl do</c>), so this is the vararg index, with 1 being the first. <strong>This is ignored if there is no <c>__iter</c> metamethod.</strong></param>
+		/// <param name="iteratorValueIndex">If <c>__iter</c> is used, this indicates the ordinal of the "value" to read. This is because <c>__iter</c> can return any number of varargs (<c>for v1, v2, v3, ..., vN in tbl do</c>), so this is the vararg index, with 1 being the first. <strong>This is ignored if there is no <c>__iter</c> metamethod.</strong></param>
+		/// <returns></returns>
+		public bool ToDictionaryUnsafe<TKey, TValue>([NotNullWhen(true)] out Dictionary<TKey, TValue>? result, bool allowNil, bool errorOnTypeMismatch = false, int iteratorKeyIndex = 1, int iteratorValueIndex = 2) where TKey : notnull {
+			ObjectDisposedException.ThrowIf(_state == null, this);
+			_state.EnterLock();
+			try {
+				if (!_state.CheckStack(2)) throw _state.EError("Stack overflow! Unable to load the values needed to acquire the table's contents.");
+
+				PushToStack();
+				LuauIterator iterator = new LuauIterator(_state, -1, false);
+				_state.Pop();
+
+				if (!iterator.IsUsingIter) {
+					iteratorKeyIndex = 1;
+					iteratorValueIndex = 2;
+				}
+
+				result = [];
+				int top = _state.GetTop();
+				while (iterator.MoveNext()) {
+					int pushed = iterator.PushCurrent();
+					LuauType? keyType = _state.TryToObject(top + iteratorKeyIndex, out TKey? key);
+					LuauType? valueType = _state.TryToObject(top + iteratorValueIndex, out TValue? value);
+
+					if (keyType == null) {
+						if (errorOnTypeMismatch) {
+							throw _state.EError($"Key type is not correct (expected {typeof(TKey)}, got {_state.RichTypeNameOf(top + iteratorKeyIndex)}).");
+						} else {
+							result = null;
+							return false;
+						}
+					}
+
+					if (valueType == null) {
+						if (errorOnTypeMismatch) {
+							throw _state.EError($"Value type is not correct (expected {typeof(TValue)}, got {_state.RichTypeNameOf(top + iteratorValueIndex)}).");
+						} else {
+							result = null;
+							return false;
+						}
+					}
+
+					// NOW pop the values since I won't be using them anymore:
+					_state.Pop(pushed);
+
+					if (key == null) throw _state.EError($"Keys cannot be nil.");
+					if (value == null && !allowNil) {
+						if (errorOnTypeMismatch) {
+							throw _state.EError("Nil values are not allowed in this table.");
+						} else {
+							result = null;
+							return false;
+						}
+					}
+
+					result.Add(key, value!);
+				}
+
+				return true;
+
+			} finally {
+				_state.ExitLock();
+			}
+		}
+
+
+		/// <summary>
+		/// Reads this table as a dictionary. This uses the <c>next()</c> iterator in all cases.
+		/// <para/>
+		/// This will <strong>not</strong> invoke metamethods. If this is undesirable, use <see cref="ToDictionaryUnsafe"/> instead.
+		/// </summary>
+		/// <typeparam name="TKey"></typeparam>
+		/// <typeparam name="TValue"></typeparam>
+		/// <param name="result">The resulting table, if successful.</param>
+		/// <param name="allowNil">If <see langword="true"/>, <c>nil</c> can be translated to <see langword="null"/> in reference types, or to <see langword="default"/> in value types.</param>
+		/// <param name="errorOnTypeMismatch">If <see langword="true"/>, raise an exception if a value isn't read due to being the wrong type. Otherwise, this just fails.</param>
+		/// <returns></returns>
+		public bool ToDictionaryRawUnsafe<TKey, TValue>([NotNullWhen(true)] out Dictionary<TKey, TValue>? result, bool allowNil, bool errorOnTypeMismatch = false) where TKey : notnull {
+			ObjectDisposedException.ThrowIf(_state == null, this);
+			_state.EnterLock();
+			try {
+				if (!_state.CheckStack(2)) throw _state.EError("Stack overflow! Unable to load the values needed to acquire the table's contents.");
+
+				PushToStack();
+				int table = _state.GetTop();
+
+				result = [];
+				_state.PushNil();
+				while (_state.Next(table)) {
+					LuauType? keyType = _state.TryToObject(-2, out TKey? key);
+					LuauType? valueType = _state.TryToObject(-1, out TValue? value);
+
+					if (keyType == null) {
+						if (errorOnTypeMismatch) {
+							throw _state.EError($"Key type is not correct (expected {typeof(TKey)}, got {_state.RichTypeNameOf(-2)}).");
+						} else {
+							result = null;
+							return false;
+						}
+					}
+
+					if (valueType == null) {
+						if (errorOnTypeMismatch) {
+							throw _state.EError($"Value type is not correct (expected {typeof(TValue)}, got {_state.RichTypeNameOf(-1)}).");
+						} else {
+							result = null;
+							return false;
+						}
+					}
+
+					// Pop value, keep key, now that errors are emitted.
+					_state.Pop(1);
+
+					if (key == null) throw _state.EError($"Keys cannot be nil.");
+					if (value == null && !allowNil) {
+						if (errorOnTypeMismatch) {
+							throw _state.EError("Nil values are not allowed in this table.");
+						} else {
+							result = null;
+							return false;
+						}
+					}
+
+					result.Add(key, value!);
 				}
 
 				return true;

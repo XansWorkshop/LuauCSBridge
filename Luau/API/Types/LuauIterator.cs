@@ -82,6 +82,11 @@ namespace Luau.API.Types {
 		private readonly int _objectRef;
 
 		/// <summary>
+		/// If true, the <c>__iter</c> metamethod is in use. Otherwise, <c>next()</c> is in use.
+		/// </summary>
+		public bool IsUsingIter => _iterator != null;
+
+		/// <summary>
 		/// Nasty. Abhorrent.
 		/// </summary>
 		/// <param name="table"></param>
