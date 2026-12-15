@@ -1844,7 +1844,7 @@ namespace Luau.API {
 						if (tag == LuauTypeStorage.USERDATA_TAG_TYPE_WRAPPER) {
 							GCHandle gcHandle = GCHandle.FromIntPtr(udHandle->value);
 							if (!gcHandle.IsAllocated) throw new InvalidOperationException("Corrupted userdata; GCHandle was not allocated.");
-							return $"Type<{((TypeWrapper)gcHandle.Target!).Name}>";
+							return $"Type<{((TypeWrapper)gcHandle.Target!).FullName}>";
 						} else {
 							TypeWrapper? wrapper = udHandle->StoredType;
 							if (wrapper != null) return wrapper.Name;

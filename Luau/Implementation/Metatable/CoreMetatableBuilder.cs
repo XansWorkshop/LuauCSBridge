@@ -468,24 +468,48 @@ namespace Luau.Implementation.Metatable {
 						}
 					}
 
-					// At this point, the Luau stack is the type, followed by all constructor arguments.
-					// This can be used to our advantage:
-					// Push the constructor to the top...
-					state.PushCSMethod(ctor);
-
-					state.Dup(); // Also make a duplicate, to store it:
-					state.RawSetP(LuauState.UpvalueIndex(1), cacheIndex);
-
-					// Then overwrite the first slot so it's at the bottom, in the correct place for a call.
-					state.Replace(1);
-					// And the number of arguments is whatever is provided.
-					LuauStatus status = state.PCall(state.GetTop() - 1, LuauState.LUA_MULTRET);
-					if (status != LuauStatus.OK) {
-						string msg = state.ToStringImplicit(-1)!;
-						state.Pop();
-						return state.Error(msg);
+					LuauCFunction? toPush = null;
+					if (ctor.GetCustomAttribute<UnmanagedCallersOnlyAttribute>() != null) {
+						if (ctor is MethodInfo method) {
+							ParameterInfo[] parameters = ctor.GetParameters();
+							if (parameters.Length == 1 && method.ReturnType == typeof(int) && parameters[0].ParameterType == typeof(PLuaState)) {
+								// See below for why this code pattern is used.
+								toPush = method.CreateDelegate<LuauCFunction>();
+							}
+						}
+						if (toPush == null) {
+							return state.Error($"Unmanaged methods must have a single parameter of type {typeof(PLuaState).Name} and return an int value. This is the fault of your API provider, not your Luau script.");
+						}
+					} else {
+						if (ctor is ConstructorInfo constructor) {
+							toPush = MethodAdapter.MakeAdapter(constructor);
+						} else if (ctor is MethodInfo method) {
+							toPush = MethodAdapter.MakeAdapter(method);
+						} else { 
+							return state.Error("The method must be either a ConstructorInfo or MethodInfo. This is the fault of your API provider, not your Luau script.");
+						}
 					}
-					return state.GetTop(); // Whatever is on the stack is the return value.
+
+					if (toPush != null) {
+						// At this point, the Luau stack is the type, followed by all constructor arguments.
+						// This can be used to our advantage:
+						// Push the constructor to the top...
+						state.PushCFunction(toPush, toPush.Method.Name, 0);
+
+						state.Dup(); // Also make a duplicate, to store it:
+						state.RawSetP(LuauState.UpvalueIndex(1), cacheIndex);
+
+						// Then overwrite the first slot so it's at the bottom, in the correct place for a call.
+						state.Replace(1);
+						// And the number of arguments is whatever is provided.
+						LuauStatus status = state.PCall(state.GetTop() - 1, LuauState.LUA_MULTRET);
+						if (status != LuauStatus.OK) {
+							string msg = state.ToStringImplicit(-1)!;
+							state.Pop();
+							return state.Error(msg);
+						}
+						return state.GetTop(); // Whatever is on the stack is the return value.
+					}
 				}
 
 				state.PushNumber((long)lastRejectionReason);

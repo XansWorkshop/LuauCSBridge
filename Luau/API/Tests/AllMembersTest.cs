@@ -2,6 +2,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Runtime.InteropServices;
 using System.Text;
 
 using Godot;
@@ -108,6 +109,21 @@ namespace Luau.API.Tests {
 			
 		}
 
+		[UnmanagedCallersOnly, ExposeToLuau]
+		private static unsafe int RawMethod(PLuaState L) {
+			using LuauState state = new LuauState(L);
+			state.EnterLock();
+			try {
+				string type = state.RichTypeNameOf(LuauState.UpvalueIndex(1));
+				string self = state.ToStringRich(1, true);
+				state.SetTop(0);
+				state.PushString($"I have done the thing. The expected call type is: {type}; The instance is: {self}");
+				return 1;
+			} finally {
+				state.ExitLock();
+			}
+		}
+
 
 		[ExposeToLuau]
 		public override int GetHashCode() {
@@ -115,7 +131,7 @@ namespace Luau.API.Tests {
 		}
 
 		public override string ToString() {
-			return $"[Field: {field}; Property: {Property}; Property (Read-only in Luau): {ThisIsReadOnlyInLuau}]";
+			return $"AllMembersTest[Field: {field}; Property: {Property}; Property (Read-only in Luau): {ThisIsReadOnlyInLuau}]";
 		}
 
 		// Shit test:

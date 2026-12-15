@@ -113,18 +113,25 @@ namespace Luau.Implementation.Metatable {
 					return retN;
 
 				} else if (kind == CacheKind.Closure) {
-					// {kind, method (GCHandle pointer to LuauCFunction), name}
+					// {kind, method (GCHandle pointer to LuauCFunction), name, isFnPtr}
 					ssize_t methodPtr = (ssize_t)QuickReadInt(state, table, 2);
 					string name = QuickReadString(state, table, 3)!;
+					bool isFnPtr = QuickReadBoolean(state, table, 4);
 
 					if (methodPtr == 0) return state.Error("GCHandle to method was null or not allocated.");
-					GCHandle handle = GCHandle.FromIntPtr(methodPtr);
-					if (!handle.IsAllocated) return state.Error("GCHandle to method was null or not allocated.");
-					if (handle.Target is not LuauCFunction function) return state.Error("GCHandle does not point to a C function.");
 
 					if (isIndex) {
-						state.Push(owner);
-						state.PushCFunction(function, name, 1);
+						if (isFnPtr) {
+							state.Push(owner);
+							state.PushCFunctionPtr((delegate* unmanaged<PLuaState, int>)methodPtr, name, 1);
+						} else {
+							GCHandle handle = GCHandle.FromIntPtr(methodPtr);
+							if (!handle.IsAllocated) return state.Error("GCHandle to method was null or not allocated.");
+							if (handle.Target is not LuauCFunction function) return state.Error("GCHandle does not point to a C function.");
+
+							state.Push(owner);
+							state.PushCFunction(function, name, 1);
+						}
 						return 1;
 					} else {
 						return state.Error(RejectionReasonHelpers.MakeErrorMessage(RejectionReason.MemberNotVariable, owner.FullName, mbrName, isIndex));
@@ -226,12 +233,29 @@ namespace Luau.Implementation.Metatable {
 
 		/// <summary>
 		/// Helper method which allocates a <see cref="GCHandle"/> to the adapter method corresponding to <paramref name="method"/>.
+		/// <para/>
+		/// If the method signature is compatible, this will also handle conversion into a direct C Closure.
 		/// </summary>
 		/// <param name="method"></param>
+		/// <param name="isRawPointer">If true, the returned value is a direct function pointer, not a GCHandle.</param>
 		/// <returns></returns>
-		private static long MakeHandleToMethodOrNil(MethodInfo? method) {
+		private static long MakeHandleToMethodOrNil(MethodInfo? method, out bool isRawPointer) {
+			isRawPointer = false;
 			if (method == null) return 0;
-			LuauCFunction function = MethodAdapter.MakeAdapter(method);
+
+			LuauCFunction? function;
+			if (method.GetCustomAttribute<UnmanagedCallersOnlyAttribute>() != null) {
+				ParameterInfo[] parameters = method.GetParameters();
+				if (parameters.Length == 1 && method.ReturnType == typeof(int) && parameters[0].ParameterType == typeof(PLuaState)) {
+					// See below for why this code pattern is used.
+					isRawPointer = true;
+					return method.MethodHandle.GetFunctionPointer();
+				} else {
+					throw new NotSupportedException($"The provided method is UnmanagedCallersOnly, but does not match the signature required for a direct Luau C Closure (must have one parameter of type {typeof(PLuaState).Name}, and return int).");
+				}
+			} else {
+				function = MethodAdapter.MakeAdapter(method);
+			}
 			return GCHandle.ToIntPtr(GCHandle.Alloc(function));
 		}
 
@@ -291,14 +315,14 @@ namespace Luau.Implementation.Metatable {
 			bool isStatic = (getter ?? setter)!.IsStatic;
 
 			state.NewArray(5);
-			
+
 			state.PushInteger((long)CacheKind.Property);
 			state.RawSetI(-2, 1);
 
-			state.PushInteger(MakeHandleToMethodOrNil(getter));
+			state.PushInteger(MakeHandleToMethodOrNil(getter, out _));
 			state.RawSetI(-2, 2);
 
-			state.PushInteger(MakeHandleToMethodOrNil(setter));
+			state.PushInteger(MakeHandleToMethodOrNil(setter, out _));
 			state.RawSetI(-2, 3);
 
 			state.PushString(key);
@@ -318,7 +342,7 @@ namespace Luau.Implementation.Metatable {
 		/// <param name="method">The method to cache.</param>
 		/// <param name="key">The name that was used to find this method.</param>
 		public static void StoreMethod(LuauState state, TypeWrapper owner, MethodInfo method, string key) {
-			// {kind, method (GCHandle pointer to LuauCFunction), name}
+			// {kind, method (GCHandle pointer to LuauCFunction), name, isRawPointer}
 			Initialize(state, owner);
 
 			state.NewArray(3);
@@ -326,11 +350,14 @@ namespace Luau.Implementation.Metatable {
 			state.PushInteger((long)CacheKind.Closure);
 			state.RawSetI(-2, 1);
 
-			state.PushInteger(MakeHandleToMethodOrNil(method));
+			state.PushInteger(MakeHandleToMethodOrNil(method, out bool isFnPtr));
 			state.RawSetI(-2, 2);
 
 			state.PushString(key);
 			state.RawSetI(-2, 3);
+
+			state.PushBoolean(isFnPtr);
+			state.RawSetI(-2, 4);
 
 			state.RawSetField(-2, key);
 		}

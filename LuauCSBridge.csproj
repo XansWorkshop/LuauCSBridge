@@ -10,7 +10,7 @@
 		<GenerateDocumentationFile>True</GenerateDocumentationFile>
 	</PropertyGroup>
 	<PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|AnyCPU'">
-		<DefineConstants>$(DefineConstants);CONSTRUCTORS_USE_CALL;ENABLE_GODOT_STRINGNAME;USE_SAFE_ALTERNATIVES_FOR_ILVERIFY;GENERATE_DEBUGGING_ASSEMBLY</DefineConstants>
+		<DefineConstants>$(DefineConstants);CONSTRUCTORS_USE_CALL;ENABLE_GODOT_STRINGNAME;GENERATE_DEBUGGING_ASSEMBLY;USE_SAFE_ALTERNATIVES_FOR_ILVERIFY</DefineConstants>
 	</PropertyGroup>
 	<PropertyGroup Condition="'$(Configuration)|$(Platform)'=='DebugRelease|AnyCPU'">
 		<DefineConstants>$(DefineConstants);CONSTRUCTORS_USE_CALL;ENABLE_GODOT_STRINGNAME</DefineConstants>
