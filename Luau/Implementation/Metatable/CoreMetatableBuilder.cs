@@ -120,6 +120,7 @@ namespace Luau.Implementation.Metatable {
 		/// <param name="name"></param>
 		/// <returns></returns>
 		private static int TryIndexingBuiltInMethod(LuauState state, string name) {
+
 			Enum? boxedEnum = null;
 			switch (name) {
 				case nameof(CastTo):
@@ -226,11 +227,12 @@ namespace Luau.Implementation.Metatable {
 					return 1;
 			}
 
-			// If we don't handle it, maybe someone else will.
+			// Give marshals the opportunity to override behavior.
 			foreach (MemberAccessMarshal marshal in LuauState.MemberAccessMarshals) {
 				int retSize = marshal.OnGettingUniversalMembers(state, name);
 				if (retSize >= 0) return retSize;
 			}
+
 			return -1;
 		}
 
@@ -1202,6 +1204,13 @@ namespace Luau.Implementation.Metatable {
 				(Type desiredEnumType, ulong[] valuesAsUInt64) = CommonEnumFilter(state, true);
 				ulong testValue = valuesAsUInt64[0];
 				ulong joinedOtherValues = 0;
+				if (valuesAsUInt64.Length == 1) {
+					// If there are no arguments, we change this method to be a "HasAny", or, checking if its nonzero.
+					state.Pop();
+					state.PushBoolean(testValue != 0);
+					return 1;
+				}
+
 				for (int i = 1; i < valuesAsUInt64.Length; i++) {
 					joinedOtherValues |= valuesAsUInt64[i];
 				}
@@ -1240,6 +1249,13 @@ namespace Luau.Implementation.Metatable {
 				(Type desiredEnumType, ulong[] valuesAsUInt64) = CommonEnumFilter(state, true);
 				ulong testValue = valuesAsUInt64[0];
 				ulong joinedOtherValues = 0;
+				if (valuesAsUInt64.Length == 1) {
+					// If there are no arguments, we change this method to be a "HasNone", or, checking if its zero.
+					state.Pop();
+					state.PushBoolean(testValue == 0);
+					return 1;
+				}
+
 				for (int i = 1; i < valuesAsUInt64.Length; i++) {
 					joinedOtherValues |= valuesAsUInt64[i];
 				}
