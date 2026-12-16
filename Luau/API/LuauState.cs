@@ -236,6 +236,16 @@ namespace Luau.API {
 		private static bool _isRegistryPrepared = false;
 
 		/// <summary>
+		/// The reference number to <c>print()</c> in the global state.
+		/// </summary>
+		private static int globalPrintRef;
+
+		/// <summary>
+		/// The reference number to <c>warn()</c> in the global state.
+		/// </summary>
+		private static int globalWarnRef;
+
+		/// <summary>
 		/// Dictates how <c>require</c> works by providing the code that actually resolves cached programs and
 		/// finds code from the arbitrary arguments passed in. This can be used to override Luau's default behavior.
 		/// <para/>
@@ -381,6 +391,55 @@ namespace Luau.API {
 			Dispose(false);
 		}
 
+		private static void LogCommonPush(LuauState state, int refNum) {
+			if (state != GlobalState) {
+				lock (GlobalState._stateLock) {
+					GlobalState.GetRef(refNum);
+					GlobalState.XMove(state, 1);
+				}
+			} else {
+				state.GetRef(refNum);
+			}
+		}
+
+		/// <summary>
+		/// If <see cref="Current"/> is available, this will print from the current program. Otherwise,
+		/// this will print from the <see cref="GlobalState"/>. In either case, this will output a message
+		/// to the log which looks like this script. It can be useful for logging from functions executed
+		/// by Luau.
+		/// <para/>
+		/// This log is printed from the perspective of the top-most Luau stack frame, meaning the source
+		/// information of this message will <strong>not</strong> be from the [C] function.
+		/// </summary>
+		/// <param name="message">The message to write to the console.</param>
+		public static void Print(string message) {
+			LuauState state = Current ?? GlobalState;
+			lock (state._stateLock) {
+				LogCommonPush(state, globalPrintRef);
+				state.PushString(message);
+				state.Call(1, 0);
+			}
+		}
+
+		/// <summary>
+		/// If <see cref="Current"/> is available, this will warn from the current program. Otherwise,
+		/// this will warn from the <see cref="GlobalState"/>. In either case, this will output a message
+		/// to the log which looks like this script. It can be useful for logging from functions executed
+		/// by Luau.
+		/// <para/>
+		/// This log is printed from the perspective of the top-most Luau stack frame, meaning the source
+		/// information of this message will <strong>not</strong> be from the [C] function.
+		/// </summary>
+		/// <param name="message">The message to write to the console.</param>
+		public static void Warn(string message) {
+			LuauState state = Current ?? GlobalState;
+			lock (state._stateLock) {
+				LogCommonPush(state, globalWarnRef);
+				state.PushString(message);
+				state.Call(1, 0);
+			}
+		}
+
 		#region C#
 
 		/// <summary>
@@ -406,11 +465,15 @@ namespace Luau.API {
 
 			state.PushInteger((int)LogKind.Print);
 			state.PushCFunctionPtr(&_OutputLogCommon, "print (C# Implementation)", 1);
+			state.Dup();
 			state.SetGlobal("print");
+			globalPrintRef = state.Ref();
 
 			state.PushInteger((int)LogKind.Warning);
 			state.PushCFunctionPtr(&_OutputLogCommon, "warn", 1);
+			state.Dup();
 			state.SetGlobal("warn");
+			globalWarnRef = state.Ref();
 
 			state.PushCFunction(static delegate (PLuaState L) {
 				using LuauState state = new LuauState(L);
@@ -1566,8 +1629,8 @@ namespace Luau.API {
 			lock (_stateLock) {
 				destination.EnterLock();
 				try {
-					if (destination.CheckStack(numberOfStackElements)) {
-						throw new LuauStatusException(LuauStatus.ErrorAllocFailed, "Unable to allocate the necessary number of stack slots for the xmove operation.", null);
+					if (!destination.CheckStack(numberOfStackElements)) {
+						throw new LuauStatusException(LuauStatus.ErrorAllocFailed, "Stack overflow! Unable to allocate the necessary number of stack slots for the xmove operation.", null);
 					}
 					NativeBindings.lua_xmove(_state, destination._state, numberOfStackElements);
 				} finally {
@@ -1592,8 +1655,8 @@ namespace Luau.API {
 			lock (_stateLock) {
 				destination.EnterLock();
 				try {
-					if (destination.CheckStack(1)) {
-						throw new LuauStatusException(LuauStatus.ErrorAllocFailed, "Unable to allocate the necessary number of stack slots for the xpush operation.", null);
+					if (!destination.CheckStack(1)) {
+						throw new LuauStatusException(LuauStatus.ErrorAllocFailed, "Stack overflow! Unable to allocate the necessary number of stack slots for the xpush operation.", null);
 					}
 					NativeBindings.lua_xpush(_state, destination._state, index);
 				} finally {
@@ -3581,11 +3644,14 @@ namespace Luau.API {
 		/// The same as calling <see cref="GetDebugInfo(int, LuauDebugInfoKind, LuauDebugInfo?)"/> with its <c>what</c> parameter set to
 		/// <c><see cref="LuauDebugInfoKind.SourceCodeInfo"/> | <see cref="LuauDebugInfoKind.FunctionName"/> | <see cref="LuauDebugInfoKind.LineNumber"/></c>,
 		/// which allows making the header of a log: <c>somefile.luau:12345</c>
+		/// <para/>
+		/// Returns <see langword="null"/> if the desired stack depth is out of range. In such a case, granted <paramref name="existing"/> is passed,
+		/// this will not edit the data which allows it to be reused.
 		/// </summary>
 		/// <param name="stackDepth"></param>
 		/// <param name="existing"></param>
 		/// <returns></returns>
-		public LuauDebugInfo GetDebugInfoForLog(int stackDepth, LuauDebugInfo? existing = null) {
+		public LuauDebugInfo? GetDebugInfoForLog(int stackDepth, LuauDebugInfo? existing = null) {
 			return GetDebugInfo(stackDepth, LuauDebugInfoKind.SourceCodeInfo | LuauDebugInfoKind.FunctionName | LuauDebugInfoKind.LineNumber, existing);
 		}
 
@@ -3593,12 +3659,15 @@ namespace Luau.API {
 		/// Returns complete debugging information about the current Luau stack. C# stack is not included in this measurement.
 		/// The information that is available in the returned <see cref="LuauDebugInfo"/> is determined by <see cref="LuauDebugInfoKind"/>.
 		/// In general, you should request the minimum amount of information that you need, as this reduced strain on the system.
+		/// <para/>
+		/// Returns <see langword="null"/> if the desired stack depth is out of range. In such a case, granted <paramref name="existing"/> is passed,
+		/// this will not edit the data which allows it to be reused.
 		/// </summary>
 		/// <param name="stackDepth">How far down the stack to go to get information.</param>
 		/// <param name="what">Used to select what information should be gathered. You should generally gather only what is strictly necessary.</param>
 		/// <param name="existing">An existing instance of <see cref="LuauDebugInfo"/> to avoid allocating a new one.</param>
 		/// <returns></returns>
-		public LuauDebugInfo GetDebugInfo(int stackDepth, LuauDebugInfoKind what, LuauDebugInfo? existing = null) {
+		public LuauDebugInfo? GetDebugInfo(int stackDepth, LuauDebugInfoKind what, LuauDebugInfo? existing = null) {
 			if (what == LuauDebugInfoKind.None) {
 				// Short circuit:
 				existing ??= new LuauDebugInfo();
@@ -3631,7 +3700,9 @@ namespace Luau.API {
 
 				LuauNativeDebugStruct instance = default;
 				existing ??= new LuauDebugInfo();
-				NativeBindings.lua_getinfo(_state, stackDepth, whatBytes, &instance);
+				if (NativeBindings.lua_getinfo(_state, stackDepth, whatBytes, &instance) == 0) {
+					return null;
+				}
 				existing.FunctionName = Marshal.PtrToStringUTF8((ssize_t)instance.name);
 				existing.CurrentCodeKind = Marshal.PtrToStringUTF8((ssize_t)instance.what);
 				existing.Source = Marshal.PtrToStringUTF8((ssize_t)instance.source);
@@ -3661,7 +3732,8 @@ namespace Luau.API {
 					result.Append($"[{i:D4}] ");
 					result.AppendLine(ToStringRich(i, false));
 				}
-				LuauDebugInfo debugInfo = GetDebugInfoForLog(1);
+				LuauDebugInfo debugInfo = new LuauDebugInfo();
+				GetDebugInfoForLog(1, debugInfo);
 				InvokeLog(this, LogKind.Print, result.ToString(), debugInfo);
 			}
 		}

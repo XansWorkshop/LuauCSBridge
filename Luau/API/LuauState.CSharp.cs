@@ -2079,7 +2079,8 @@ namespace Luau.API {
 				if (exc is SEHException) return; // Prevent recursion
 				string message = exc.Message;
 				try {
-					LuauDebugInfo debugInfo = Current.GetDebugInfoForLog(1);
+					LuauDebugInfo debugInfo = new LuauDebugInfo();
+					Current.GetDebugInfoForLog(1, debugInfo);
 					if (exc is LuauStatusException lse) {
 						//message += "\n" + exc.StackTrace;
 						InvokeLog(Current, LogKind.Error, message, debugInfo);

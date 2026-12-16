@@ -226,7 +226,7 @@ namespace Luau.API.Types {
 			if (_state == null) return false; // A destroyed function is never equal to anything.
 			_state.EnterLock();
 			try {
-				_state.CheckStack(2);
+				if (!_state.CheckStack(2)) throw _state.EError("Stack overflow! Unable to allocate enough space to compare the two functions.");
 				_state.GetRef(_ref);
 				_state.GetRef(other._ref);
 				bool equal = _state.RawEqual(-1, -2);

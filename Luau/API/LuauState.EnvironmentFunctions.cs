@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.Diagnostics;
 using System.Globalization;
 using System.Reflection;
 using System.Runtime.InteropServices;
@@ -25,7 +26,21 @@ namespace Luau.API {
 			state.EnterLock();
 			try {
 				int top = state.GetTop();
-				LuauDebugInfo debugInfo = state.GetDebugInfoForLog(1);
+
+				// This is awful so I'd like a better way to do it:
+				LuauDebugInfo debugInfo = new LuauDebugInfo();
+				state.GetDebugInfoForLog(1, debugInfo);
+				int nextDepth = 2;
+				while (debugInfo.CurrentCodeKind == "C") {
+					if (state.GetDebugInfoForLog(nextDepth++, debugInfo) == null) {
+						// Ran out of stack frames, just grab the frame from C# instead (this may fail too).
+						StackTrace current = new StackTrace(1);
+						debugInfo.CurrentLine = current.GetFrame(0)?.GetFileLineNumber() ?? 0;
+						debugInfo.Source = current.GetFrame(0)?.GetFileName();
+						debugInfo.ShortSource = debugInfo.Source;
+						debugInfo.FunctionName = current.GetFrame(0)?.GetMethod()?.Name;
+					}
+				}
 
 				LogKind kind = (LogKind)state.ToIntegerExplicit(UpvalueIndex(1));
 				StringBuilder sb = new StringBuilder();

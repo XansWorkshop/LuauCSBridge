@@ -30,7 +30,6 @@ namespace Luau.API.Tests {
 
 		[ExposeToLuau]
 		public static void TestStaticMethod() {
-			;
 		}
 
 		/*
@@ -117,8 +116,9 @@ namespace Luau.API.Tests {
 				string type = state.RichTypeNameOf(LuauState.UpvalueIndex(1));
 				string self = state.ToStringRich(1, true);
 				state.SetTop(0);
-				state.PushString($"I have done the thing. The expected call type is: {type}; The instance is: {self}");
-				return 1;
+				LuauState.Print($"I have done the thing. The expected call type is: {type}; The instance is: {self}");
+				LuauState.Warn($"I have done the thing. The expected call type is: {type}; The instance is: {self}");
+				return 0;
 			} finally {
 				state.ExitLock();
 			}

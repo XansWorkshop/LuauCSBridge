@@ -82,18 +82,18 @@ namespace Luau.API {
 				LogKind.Error => "ERROR",
 				_ => "UHHH"
 			};
-			if (programName == null && functionName == null && lineNumber == 0) {
+			if (programName == null && functionName == null && lineNumber <= 0) {
 				return $"[{prefix}] {message}";
 			}
 			if (programName != null) {
 				if (functionName != null) {
-					return $"[{prefix}] {programName}:[function {functionName}]:{lineNumber}: {message}";
+					return $"[{prefix}] {programName}:{functionName}:{lineNumber}: {message}";
 				} else {
 					return $"[{prefix}] {programName}:{lineNumber}: {message}";
 				}
 			} else {
 				if (functionName != null) {
-					return $"[{prefix}] <?>:[function {functionName}]:{lineNumber}: {message}";
+					return $"[{prefix}] <?>:{functionName}:{lineNumber}: {message}";
 				} else {
 					return $"[{prefix}] <?>:{lineNumber}: {message}";
 				}
