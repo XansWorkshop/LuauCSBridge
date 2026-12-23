@@ -114,14 +114,13 @@ namespace Luau.API.Compiler {
 					userdataTypes = USERDATA_NAMES
 				};
 
-				if (!DisabledBuiltins.IsDefault) {
-					options.disabledBuiltins = UnmanagedStringArrayCreator.ToUnmanagedStringArray(DisabledBuiltins);
-				}
+				IEnumerable<string> disabledBuiltins = LuauState.AllowEnvironmentAccess ? [] : ["getfenv", "setfenv"];
+
+				if (!DisabledBuiltins.IsDefault) disabledBuiltins = disabledBuiltins.Concat(DisabledBuiltins);
+				options.disabledBuiltins = UnmanagedStringArrayCreator.ToUnmanagedStringArray(disabledBuiltins);
 
 				IEnumerable<OptimizedLibrary> optimizedLibraries = BUILT_IN_LIBRARIES;
-				if (!OptimizedLibraries.IsDefault) {
-					optimizedLibraries = optimizedLibraries.Concat(OptimizedLibraries);
-				}
+				if (!OptimizedLibraries.IsDefault) optimizedLibraries = optimizedLibraries.Concat(OptimizedLibraries);
 
 				IEnumerable<string> mutableLibraries = OptimizedLibraries.Where(static lib => !lib.MakeReadOnly).Select(static lib => lib.Name);
 				IEnumerable<string> availableLibraries = OptimizedLibraries.Select(static lib => lib.Name);
