@@ -133,7 +133,46 @@ In cases where it is necessary, you can declare a "C Closure" style function. Th
 2. A true, bona-fide unsafe C function using the same syntax as Luau code.
 
 ```cs
-
+// In both cases, the function MUST be declared as:
+[UnmanagedCallersOnly]
+private static unsafe int WhateverName(void* L) {
+	using LuauState state = new LuauState(L); // This state is created as a wrapper around the existing pointer.
+	state.EnterLock();
+	try {
+		// Interact with the state here.
+		return 0; // Or however many things you pushed to the stack to return.
+	} finally {
+		state.ExitLock();
+	}
+}
 ```
 
+In the former case, you would make this function available to Luau via:
+```cs
+unsafe {
+	someState.PushCFunctionPtr(&WhateverName, nameof(WhateverName), 0);
+}
+```
+
+In the latter case, the translator that uses the `MemberAccessMarshal` will see it has the appropriate signature and the method will be exposed normally, just like any other.
+
 # Luau Side
+
+In Luau, you reference C# types by accessing a global table. It is strongly advised that you assign a `const` variable to alias them. This is both for performance and for convenience.
+
+```luau
+-- Get the built-in CustomEvent type, alias it as just "CustomEvent".
+const CustomEvent = Luau.API.Types.CustomEvent
+
+-- To create the object, I call it:
+local myEvent = CustomEvent()
+
+-- Subscribing to an event:
+local subscription = myEvent.Event:Connect(function (...)
+	-- "Event" is the name of the member in C#. :Connect() is exposed on it.
+end)
+subscription:Disconnect() -- Unsubscribe
+
+-- Calling methods (this is true for both static and instance methods, use ':')
+myEvent:Fire(1, 2, 3, 4, 5)
+```
