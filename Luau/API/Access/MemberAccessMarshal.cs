@@ -1,12 +1,15 @@
 using System;
 using System.Collections;
+using System.Collections.Frozen;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Numerics;
 using System.Reflection;
+using System.Runtime.Intrinsics;
 using System.Text;
 
 using Luau.API.Attributes;
+using Luau.API.Compiler;
 using Luau.API.Types;
 using Luau.Implementation.Metatable;
 using Luau.Native;
@@ -28,6 +31,8 @@ namespace Luau.API.Access {
 		/// </summary>
 		public static readonly MemberAccessMarshal INTERNAL_MARSHAL = new ByAttribute([typeof(MemberAccessMarshal).Assembly], true);
 
+		internal readonly TypeFileGenerator _typeFileGenerator = new TypeFileGenerator();
+
 		/// <summary>
 		/// An optional method which allows declaring additional universal members, which are the methods like <c>IsA</c>
 		/// and <c>CastTo</c> that are available on all C# objects.
@@ -40,10 +45,19 @@ namespace Luau.API.Access {
 		/// value on the stack is static by using <see cref="LuauState.TryToObject{T}"/>. If the returned object is a <see cref="Type"/>,
 		/// it's static.
 		/// </summary>
+		/// <remarks>
+		/// Implementors: See <see cref="GetUniversalMembers"/>
+		/// </remarks>
 		/// <param name="state">The <see cref="LuauState"/> that is currently running.</param>
 		/// <param name="key">The name of the member to get.</param>
 		/// <returns></returns>
 		protected internal virtual int OnGettingUniversalMembers(LuauState state, string key) => -1;
+
+		/// <summary>
+		/// The companion method to <see cref="OnGettingUniversalMembers(LuauState, string)"/>, this method returns the list of supported universal members.
+		/// </summary>
+		/// <returns></returns>
+		protected internal virtual ImmutableArray<string> GetUniversalMembers() => [];
 
 		/// <summary>
 		/// Can be used to determine if the provided <paramref name="type"/> provides any members at all. This filters out
@@ -63,6 +77,27 @@ namespace Luau.API.Access {
 		/// <param name="name">The string argument provided to <c>require</c>.</param>
 		/// <returns></returns>
 		public abstract Type? GetTypeByName(string name);
+
+		/// <summary>
+		/// Returns every <see cref="Type"/> that this marshal exposes, which is used to build the type hierarchy.
+		/// </summary>
+		/// <returns></returns>
+		public abstract ImmutableArray<Type> GetExposedTypes();
+
+		/// <summary>
+		/// Used for exporting type information to intellisense of external programs.
+		/// <para/>
+		/// This class is expected to provide a string for each exposed member. The string should be a field
+		/// in a structural type according to Luau's <see href="https://luau.org/types/#structural-type-system">type format</see>.
+		/// <para/>
+		/// For example:<br/>
+		/// <c>yield return $"{nameof(MyMethod)}: &lt;T&gt;(self: {type.Name}, value: T, otherValue: integer) -> boolean")</c><br/>
+		/// <c>yield return $"{nameof(MyProperty)}: integer")</c>
+		/// </summary>
+		/// <param name="type">The type being queried.</param>
+		/// <param name="indexer">The indexer that is exposed, if there is one.</param>
+		/// <returns></returns>
+		public abstract IEnumerable<(MemberInfo member, string? nameOverride)> ExportMembersForTypeDump(Type type, out PropertyInfo? indexer);
 
 		/// <summary>
 		/// Invoked as part of Luau's <c>__call</c> metamethod. In Luau, custom classes are represented as tables (think

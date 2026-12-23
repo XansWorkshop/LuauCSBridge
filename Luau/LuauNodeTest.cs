@@ -17,13 +17,30 @@ namespace Luau {
 
 		public LuauNodeTest() {
 			LuauState.AllowEnvironmentAccess = false;
-			LuauCSBridgeLoader.Initialize(null, []);
+			LuauCSBridgeLoader.Initialize(null, [], null);
+
+			StringBuilder sb = new StringBuilder();
+			StringWriter writer = new StringWriter(sb);
+			TypeFileGenerator generator = new TypeFileGenerator {
+				EnglishifyNames = true
+			};
+			generator.WriteLuauLSPTypeDefs(writer);
+
+			File.WriteAllText(@"F:\Users\Xan\source\godot\luau_cs_bridge\TypeDefs\test.d", sb.ToString());
 
 			LuauState.OnLogAny += Log;
 		}
 
 		private void Log(LuauState state, LuauState.LogKind kind, string message, LuauDebugInfo where) {
 			GD.Print(LuauState.AssembleDefaultLogMessageFormat(kind, where.ProgramName, where.FunctionName, where.CurrentLine, message));
+		}
+
+		void TestingFunction() {
+			throw new Exception("Oh no, I threw an exception!");
+		}
+
+		static void TestingFunction2() {
+			Console.WriteLine("Static again, but named this time.");
 		}
 
 		public override unsafe void _Ready() {
@@ -37,9 +54,37 @@ namespace Luau {
 
 			LuauScript script = new LuauScript(testScript, compilerOptions);
 			LuauState state = script.State;
+			Action test = static delegate {
+				GD.Print("Initial");
+			};
+			test += TestingFunction;
+			test += static delegate {
+				GD.Print("Static again");
+			};
+			test += static delegate {
+				GD.Print("Static again");
+			};
+			test += TestingFunction2;
+			state.Push(test);
+			state.RawSetField(LuauState.LUA_GLOBALSINDEX, "testfunc");
 			try {
 				script.Run();
 			} catch { }
+
+			/*
+			LuauScript script = new LuauScript(testScript, compilerOptions);
+			LuauState state = script.State;
+			state.Push(static delegate (object someValue, int someNumber) {
+
+			});
+
+			int top = state.GetTop();
+			state.PushString("This is the original string.");
+			state.RawSetField(LuauState.LUA_ENVIRONINDEX, "EnvThing");
+			try {
+				script.Run();
+			} catch { }
+			*/
 
 		}
 

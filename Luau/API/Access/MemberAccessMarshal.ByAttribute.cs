@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Frozen;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Reflection;
@@ -27,11 +28,11 @@ namespace Luau.API.Access {
 			public bool RestrictPropertyByVisibility { get; init; }
 
 			private readonly FrozenSet<Assembly> _assemblies;
+			private readonly FrozenDictionary<string, Type> _typesByFullName;
 
 			private readonly RejectionReason _addend = 0;
 
 			private readonly Dictionary<Type, Dictionary<string, (MemberInfo? member, bool allowGet, bool allowSet, RejectionReason rejectionReason)>> _cachedMembers = [];
-			private readonly Dictionary<string, Type> _cachedTypesByName = [];
 			private readonly Dictionary<Type, MethodBase> _cachedConstructors = [];
 			private readonly Dictionary<Type, (PropertyInfo, Type)> _cachedIndexers = [];
 
@@ -42,6 +43,14 @@ namespace Luau.API.Access {
 			public ByAttribute(IEnumerable<Assembly> assemblies) {
 				_assemblies = assemblies.Where(static asm => asm != null).ToFrozenSet();
 				if (_assemblies.Count == 0) throw new ArgumentException("There must be at least one assembly. Null assemblies are not considered.");
+
+				_typesByFullName = _assemblies
+										.SelectMany(asm => asm.GetTypes())
+										.Where(type => type.GetCustomAttribute<ExposeToLuauAttribute>(false) != null)
+										.ToFrozenDictionary(
+											key => key.FullName!,
+											value => value
+										);
 			}
 
 			internal ByAttribute(IEnumerable<Assembly> assemblies, bool hardlockAccess) : this(assemblies) {
@@ -60,8 +69,9 @@ namespace Luau.API.Access {
 
 			/// <inheritdoc/>
 			public override Type? GetTypeByName(string name) {
-				if (_cachedTypesByName.TryGetValue(name, out Type? result)) return result;
+				if (_typesByFullName.TryGetValue(name, out Type? result)) return result;
 
+				/*
 				foreach (Assembly asm in _assemblies) {
 					Type? resolved = asm.GetType(name, false);
 					if (resolved != null && resolved.GetCustomAttribute<ExposeToLuauAttribute>(false) != null) {
@@ -69,7 +79,31 @@ namespace Luau.API.Access {
 						return resolved;
 					}
 				}
+				*/
 				return null;
+			}
+
+			/// <inheritdoc/>
+			public override ImmutableArray<Type> GetExposedTypes() => _typesByFullName.Values;
+
+			/// <inheritdoc/>
+			public override IEnumerable<(MemberInfo, string?)> ExportMembersForTypeDump(Type type, out PropertyInfo? indexer) {
+				List<(MemberInfo, string?)> result = [];
+				indexer = null;
+				foreach (MemberInfo member in type.GetMembers()) {
+					if (member is Type) continue;
+					if (member is ConstructorInfo) continue;
+
+					ExposeToLuauAttribute? attr = member.GetCustomAttribute<ExposeToLuauAttribute>();
+					if (attr != null || (type.IsEnum && member.Name != "value__" && member is FieldInfo)) {
+						if (member is PropertyInfo property && property.GetIndexParameters().Length > 0) {
+							indexer = property;
+							continue;
+						}
+						result.Add((member, attr?.NameOverride));
+					}
+				}
+				return result;
 			}
 
 			/// <inheritdoc/>

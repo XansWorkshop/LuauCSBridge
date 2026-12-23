@@ -1,0 +1,139 @@
+# Getting Started
+
+This goes over both how to implement the Luau API in C#, and how to write Luau scripts.
+
+# C# Side
+
+## Initialize the Bridge
+
+The first thing your program should do is set up the bridge. In Godot, where this library is meant to work, this is best done in a custom scene tree type, or in the constructor of whatever node you use for your main game class if you have that kind of design (n.b. it may be wise to check `Engine.IsEditorHint()` to prevent this from running in the Godot editor).
+
+The basic initializer looks like this:
+```cs
+static void InitializeLuau() {
+	// Recommended: AllowEnvironmentAccess = false
+	// This disables getfenv() and setfenv(), which notably disable Luau's optimizations.
+	// See: https://luau.org/performance/#importing-global-access-chains
+	LuauState.AllowEnvironmentAccess = false;
+
+	// REQUIRE BEHAVIOR:
+	// The Luau/C# bridge doesn't use Luau's stock require() function in favor
+	// of a C# reimplementation of the behavior. This allows you to precisely
+	// control where, when, and how other programs are require()d.
+
+	// To implement this, you must extend LuauRequireBehavior and implement the
+	// abstract class. Without providing this object, require() is not available.
+	LuauRequireBehavior behavior = ...;
+
+
+	// ACCESS MARSHALS:
+	// Access marshals are the core object(s) responsible for telling the Luau/C#
+	// bridge what C# types are actually usable from Luau, and what members those
+	// types have that are exposed to Luau.
+
+	// The recommended behavior is to use the following:
+	MemberAccessMarshal marshal = new MemberAccessMarshal.ByAttribute(typeof(MyTypeHere).Assembly);
+	// ByAttribute allows you to use [ExposeToLuau] on types/methods/fields/properties/events,
+	// and also implements [LuauExtensionType]. It handles the work of exposing and
+	// caching members for you, and covers the overwhelming majority of use cases.
+
+
+	// TYPE EXPOSURE:
+	// The Luau/C# bridge exposes types in the form of global immutable tables
+	// that have the same structure as a C# namespace (see Luau code examples below).
+	// The final argument to the initializer is the name of the "root" namespace.
+	// This is prepended to all types and namespaces when not null, and is mostly
+	// useful if you have types in the global namespace. C# discourages this, however,
+	// and so in most cases it can be null.
+	const string ROOT_NAME = "global";
+	// With this defined, if I expose a type at MyNamespace.Things.SomeType,
+	// I access it in luau as: 
+	// const SomeType = global.MyNamespace.Things.SomeType
+	// If I have a type that is in no namespace, I access it as: 
+	// const TypeWithNoNamespace = global.TypeWithNoNamespace
+
+	// If ROOT_NAME is null instead, I access them as:
+	// const SomeType = MyNamespace.Things.SomeType
+	// -- TypeWithNoNamespace is already in the global variables,
+	// 	  so I can use it right away.
+	
+	LuauCSBridgeLoader.Initialize(behavior, [marshal], ROOT_NAME);
+}
+```
+
+## Exporting Type Definitions (Optional, Extra)
+
+The Luau/C# bridge can also export a `*.d.luau` file for luau-lsp, which is what backs the Luau Language Server plugin for vscode.
+
+To do this, you must run the exporter from C#. After initializing your Luau environment with the code up above, run this:
+
+```cs
+// This example writes the output to the provided StringBuilder:
+StringBuilder sb = new StringBuilder();
+StringWriter writer = new StringWriter(sb);
+TypeFileGenerator generator = new TypeFileGenerator {
+	EnglishifyNames = false // Optional, false by default
+	// EnglishifyNames uses a simple display name for the generated internal types
+	// rather than a random GUID. This is mostly here to help debug the type
+	// generator, and may have collisions, so it's recommended you leave it false.
+};
+// Could also use a StreamWriter to write to a file.
+generator.WriteLuauLSPTypeDefs(writer); 
+```
+
+## Using C# Types
+
+Actually using your C# types is fully automatic. However, certain tools exist for cases where you need manual access to certain information.
+
+### Exchanging Objects between C# / Luau
+
+Perhaps the simplest thing to do, providing C# objects to Luau, or reading them back, is done by a pair of method calls.
+
+```cs
+void Example(LuauState state, object reference) {
+	// The "Push" method is a generic method that handles both CLR types and native Lua(u) types.
+	state.Push<object>(reference); // Pushes as userdata, using the custom object format. 
+	// If the reference is null, it pushes nil instead.
+
+	// Applicable primitives are pushed as their best fit Lua(u) type:
+	state.Push<int>(1); // Pushes as a built-in Luau integer
+	state.Push<float>(1.0f); // Pushes as a built-in Lua number
+	state.Push<System.Numerics.Vector3>(...); // Pushes as a built-in Luau vector
+	// Vector2, Vector3, Vector4, Quaternion, Plane, and Vector128<float> are pushed
+	// as Luau vectors.
+
+	// But perhaps most vitally, it is possible to push methods (MethodInfo, ConstructorInfo)
+	// and delegates (must have a signature compatible with Action<...> or Func<...>,
+	// meaning no in/out/ref parameters, no pointers, no ref structs)
+	state.Push(static delegate (object someValue, int someNumber) {
+		// ...
+	});
+	// Instance delegates and MulticastDelegate are both supported as well.
+
+
+	// "TryToObject" can be used to read values back. Likewise, this
+	// supports both CLR types and primitives.
+	LuauType? type = state.TryToObject<T>(stackIndex, out T? value);
+	if (type == null) {
+		// The value could not be read as and instance or value of T.
+	} else {
+		// type is the type of the value that was on the Luau stack.
+		// The value may be null/default, and you know it's valid
+		// if type != null.
+		// In a case where nil was stored, this will be LuauType.Nil,
+		// or LuauType.None if the stack index was out of range.
+	}
+}
+```
+
+### Custom C-style Closures
+
+In cases where it is necessary, you can declare a "C Closure" style function. These exist in two forms:
+1. An exported function that can be exposed by a `MemberAccessMarshal`.
+2. A true, bona-fide unsafe C function using the same syntax as Luau code.
+
+```cs
+
+```
+
+# Luau Side

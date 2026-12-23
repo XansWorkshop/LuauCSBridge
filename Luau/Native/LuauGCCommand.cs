@@ -28,6 +28,9 @@ namespace Luau.Native {
 		/// <summary>
 		/// Returns the current amount of memory (in kiB) in use by Luau. Has no <c>parameter</c> (pass 0).
 		/// </summary>
+		/// <remarks>
+		/// n.b. kiB is not kB. The former is a unit of 1024 bytes, and the latter is a unit of 1000 bytes.
+		/// </remarks>
 		Count,
 
 		/// <summary>
@@ -46,7 +49,7 @@ namespace Luau.Native {
 		/// If you want to control the step size you must experimentally tune the value of data. The function returns <c>1</c> if the step finished a garbage-collection cycle.
 		/// <para/>
 		/// For crude analogy, consider this to be a kind of "nudge" to the GC, to encourage it to check up on everything and see if it might be a good idea to do something 
-		/// about the current memory landscape.
+		/// about the current memory landscape. In most cases, this is done automatically.
 		/// </summary>
 		Step,
 

@@ -17,11 +17,11 @@ namespace Luau.Native {
 
 		[LibraryImport(LUAU_COMBINED, StringMarshalling = StringMarshalling.Utf8)]
 		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-		internal static partial void* luau_compile(string source, size_t size, LuaCompileOptions* options, out size_t outsize);
+		internal static partial byte* luau_compile(string source, size_t size, LuaCompileOptions* options, out size_t outsize);
 
 		[LibraryImport(LUAU_COMBINED, StringMarshalling = StringMarshalling.Utf8)]
 		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-		internal static partial void* luau_compile(ReadOnlySpan<byte> sourceUTF8, size_t size, void* options, out size_t outsize);
+		internal static partial byte* luau_compile(ReadOnlySpan<byte> sourceUTF8, size_t size, void* options, out size_t outsize);
 
 
 		// when libraryMemberConstantCb is called, these methods can be used to set a value of the opaque lua_CompileConstant struct

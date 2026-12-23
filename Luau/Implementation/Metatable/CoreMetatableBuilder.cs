@@ -34,7 +34,7 @@ namespace Luau.Implementation.Metatable {
 		/// The metatable is pushed onto the provided <paramref name="state"/>'s stack.
 		/// </summary>
 		/// <param name="state"></param>
-		internal static void MakeMasterMetatable(LuauState state) {
+		internal static void PushMasterMetatable(LuauState state) {
 			state.NewTable();
 			int metatable = state.GetTop();
 
@@ -52,7 +52,7 @@ namespace Luau.Implementation.Metatable {
 			state.SetField(metatable, "__call");
 
 			state.PushInteger((long)Operator.Equals);
-			state.PushCFunctionPtr(&UniversalOperatorMetamethod, "__lt", 1);
+			state.PushCFunctionPtr(&UniversalOperatorMetamethod, "__eq", 1);
 			state.SetField(metatable, "__eq");
 
 			state.PushInteger((long)Operator.LessThan);

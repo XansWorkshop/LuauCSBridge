@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Diagnostics;
+using System.Globalization;
 using System.Linq;
 using System.Linq.Expressions;
 using System.Numerics;
@@ -12,6 +13,7 @@ using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics;
 using System.Text;
+using System.Text.RegularExpressions;
 
 using Luau.API.Access;
 using Luau.API.Debugging;
@@ -94,8 +96,8 @@ namespace Luau.API {
 		/// <para/>
 		/// Reads the value at the provided <paramref name="index"/> on the Luau stack as an object reference or struct.
 		/// This returns the <see cref="LuauType"/> of the value that was read, or causes this state to error if the value could not be read
-		/// specifically due to a type mismatch (i.e. the value on the Luau stack could not be interpreted as an instance of <typeparamref name="T"/>,
-		/// or the type was userdata but it could not be cast into an instance of <typeparamref name="T"/>; note that <c>nil</c> is <em>not</em> considered
+		/// specifically due to a type mismatch (i.e. the value on the Luau stack could not be interpreted as an instance of <paramref name="type"/>,
+		/// or the type was userdata but it could not be cast into an instance of <paramref name="type"/>; note that <c>nil</c> is <em>not</em> considered
 		/// invalid, and returns <see cref="LuauType.Nil"/> or <see cref="LuauType.None"/> depending on why the value was nil).
 		/// <para/>
 		/// In addition to managed objects and unmanaged memory stored as <c>userdata</c>, this also supports all primitive types
@@ -122,7 +124,7 @@ namespace Luau.API {
 		/// <param name="result">The resulting object or value that was read.</param>
 		/// <param name="checkedArithmetic">If <see langword="true"/>, conversions to integer types are checked and will raise <see cref="OverflowException"/>.</param>
 		/// <returns></returns>
-		/// <exception cref="OverflowException">If <paramref name="checkedArithmetic"/> is <see langword="true"/> and <typeparamref name="T"/> is an integer type that is unable to represent what is stored in Luau.</exception>
+		/// <exception cref="OverflowException">If <paramref name="checkedArithmetic"/> is <see langword="true"/> and <paramref name="type"/> is an integer type that is unable to represent what is stored in Luau.</exception>
 		public LuauType ToObjectOrLuauError(string parameterName, int index, Type type, out object? result, bool checkedArithmetic = true) {
 			try {
 				LuauType? lType = TryToObject(index, type, out result, checkedArithmetic);
@@ -1636,79 +1638,98 @@ namespace Luau.API {
 		/// the current globals table each time the environment is queried.
 		/// </summary>
 		/// <param name="delegate">The delegate to push to the stack.</param>
-		public LuauCFunction PushCSDelegate(Delegate @delegate) {
+		public void PushCSDelegate(Delegate @delegate) {
 			LuauCFunction cfunc = MethodAdapter.MakeAdapter(@delegate);
 
 			lock (_stateLock) {
-				// Push it as a closure. We also have to support multicast delegates just in case!
-				// From MSDN: "Each delegate in the array represents exactly one method."
-				// ^ https://learn.microsoft.com/en-us/dotnet/api/system.delegate.getinvocationlist?view=net-10.0
-				if (!CheckStack(4)) {
-					Error("Stack overflow! Unable to allocate the stack space to push upvalues for C# delegate.");
-				}
-				Delegate[] invocationList = @delegate.GetInvocationList();
-				PushCFunction(cfunc, cfunc.Method.Name, 0);
-				PushInteger(invocationList.Length);
-				if (!@delegate.Method.IsStatic) {
-					NewArray(invocationList.Length);
-					for (int i = 0; i < invocationList.Length; i++) {
-						Push(invocationList[i].Target);
-						RawSetI(-2, i + 1);
-					}
-				} else {
-					PushNil();
-				}
-				PushCFunctionPtr(&CSClosureInvocationHelper, "CSFunctionClosureInvocationHelper", 3);
+				bool isStatic = @delegate.Method.IsStatic;
+				bool hasSingleTarget = @delegate.HasSingleTarget;
+				if (isStatic && hasSingleTarget) {
+					// For a static, single-target delegate, the method reference is exact. Simple code.
+					PushCFunction(cfunc, cfunc.Method.Name, 0);
 
-				return cfunc;
+				} else {
+					// But otherwise, we need to push as a closure.
+					// From MSDN: "Each delegate in the array represents exactly one method."
+					// ^ https://learn.microsoft.com/en-us/dotnet/api/system.delegate.getinvocationlist?view=net-10.0
+					if (!CheckStack(4)) Error("Stack overflow! Unable to allocate the stack space to push upvalues for a C# delegate.");
+
+					// We need to push each method in the invocation list as well as its targets.
+					Delegate[] invocationList = @delegate.GetInvocationList();
+					NewArray(invocationList.Length); // { function, target, function, target, ... }
+					for (int i = 0; i < invocationList.Length; i++) {
+						Delegate invocation = invocationList[i];
+						LuauCFunction luauFunction = MethodAdapter.MakeAdapter(invocation);
+						object? target = invocation.Target;
+
+						PushCFunction(luauFunction, luauFunction.Method.Name, 0);
+						RawSetI(-2, (i << 1) + 1);
+						Push(target);
+						RawSetI(-2, (i << 1) + 2);
+					}
+
+					PushInteger(invocationList.Length);
+					string name;
+					if (hasSingleTarget) {
+						name = $"{cfunc.Method.Name} (Closure)";
+					} else {
+						name = $"<C# MulticastDelegate Wrapper>";
+					}
+					PushCFunctionPtr(&CSClosureInvocationHelper, name, 2);
+				}
+
 			}
 		}
 
-		/// <summary>
-		/// This is a helper function for the Luau state which, provided with three upvalues (invocation list length, method, invocation list targets?)
-		/// will invoke every method in the invocation list as a closure. This is the main force driving <see cref="PushCSDelegate(Delegate)"/>.
-		/// </summary>
-		/// <param name="L"></param>
-		/// <returns></returns>
 		[UnmanagedCallersOnly]
 		private static int CSClosureInvocationHelper(PLuaState L) {
 			using LuauState state = new LuauState(L);
 			state.EnterLock();
-			int oldTop = state.GetTop();
 			try {
-				// The function is in upvalue slot 1.
-				// The number of closures (invocations) is in slot 2.
-				// Slot 3 is a table containing every target, or nil if the method is static
-				bool isStatic = state.IsNil(UpvalueIndex(3));
-				int amount = (int)state.ToIntegerImplicit(UpvalueIndex(2));
-				int argN = state.GetTop();
-				int extraArg = isStatic ? 0 : 1;
+				int amount = (int)state.ToIntegerExplicit(UpvalueIndex(2));
 				if (amount > 1) {
-					for (int i = 1; i <= amount; i++) {
-						if (!state.CheckStack(argN + 1 + extraArg)) return state.Error("Stack overflow!");
+					int argN = state.GetTop();
+					if (!state.CheckStack(4 + argN)) return state.Error("Stack overflow! Unable to push closure variables.");
+					// In this case, we have to push every argument every time.
+					for (int i = 0; i < amount; i++) {
+						// Function:
+						state.RawGetI(UpvalueIndex(1), (i << 1) + 1);
+						// Target:
+						LuauType type = state.RawGetI(UpvalueIndex(1), (i << 1) + 2);
+						if (type == LuauType.Nil) state.Pop();
 
-						// Push the function, current target, and then duplicate all of the arguments.
-						state.PushValue(UpvalueIndex(1)); // Push function
-						if (!isStatic) state.RawGetI(UpvalueIndex(3), i); // Push target
+						// ... Then re-push every argument:
 						for (int j = 1; j <= argN; j++) {
-							state.PushValue(j); // Push argument j
+							state.PushValue(j);
 						}
 
-						state.Call(argN + extraArg, 0);
+						// Call function, no return value no matter what.
+						// If it errors, let the error propagate.
+						state.Call(argN + (type != LuauType.Nil ? 1 : 0), 0);
 					}
+					return 0;
+
 				} else if (amount == 1) {
-					// Can optimize this one since it's just a single call.
-					state.PushValue(UpvalueIndex(1)); // Push function
-					state.Insert(1); // Move it to the bottom of the stack.
-					if (!isStatic) {
-						state.RawGetI(UpvalueIndex(3), 1); // Push target
-						state.Insert(2); // Move it above the function.
+					// Slight optimization in that there is no need to push every argument again.
+					// This one also might return a value. Multicast cannot do that (except for task).
+					if (!state.CheckStack(4)) return state.Error("Stack overflow! Unable to push closure variables.");
+					state.RawGetI(UpvalueIndex(1), 1);
+					state.Insert(1);
+
+					LuauType type = state.RawGetI(UpvalueIndex(1), 2);
+					if (type == LuauType.Nil) {
+						state.Pop();
+					} else {
+						state.Insert(2);
 					}
-					state.Call(argN + extraArg, 0);
+
+					// Call with everything on the stack, subtract 1 since the function itself is on the stack too.
+					state.Call(state.GetTop() - 1, LUA_MULTRET);
+					return state.GetTop();
 				}
+
 				return 0;
 			} finally {
-				state.SetTop(oldTop);
 				state.ExitLock();
 			}
 		}
@@ -1730,25 +1751,23 @@ namespace Luau.API {
 		/// See also: <see cref="PushCSDelegate(Delegate)"/>
 		/// </summary>
 		/// <param name="method"></param>
-		public LuauCFunction PushCSMethod(MethodInfo method) {
+		public void PushCSMethod(MethodInfo method) {
 			LuauCFunction cfunc = MethodAdapter.MakeAdapter(method);
 			PushCFunction(cfunc, cfunc.Method.Name, 0);
-			return cfunc;
 		}
 
 		/// <inheritdoc cref="PushCSMethod(MethodInfo)"/>
-		public LuauCFunction PushCSConstructor(ConstructorInfo method) {
+		public void PushCSConstructor(ConstructorInfo method) {
 			LuauCFunction cfunc = MethodAdapter.MakeAdapter(method);
 			PushCFunction(cfunc, cfunc.Method.Name, 0);
-			return cfunc;
 		}
 
 		/// <inheritdoc cref="PushCSMethod(MethodInfo)"/>
-		public LuauCFunction PushCSMethod(MethodBase method) {
+		public void PushCSMethod(MethodBase method) {
 			if (method is ConstructorInfo ctor) {
-				return PushCSConstructor(ctor);
+				PushCSConstructor(ctor);
 			} else if (method is MethodInfo mtd) {
-				return PushCSMethod(mtd);
+				PushCSMethod(mtd);
 			}
 			throw new ArgumentException("The method must be either a ConstructorInfo or MethodInfo");
 		}
@@ -2085,13 +2104,44 @@ namespace Luau.API {
 						//message += "\n" + exc.StackTrace;
 						InvokeLog(Current, LogKind.Error, message, debugInfo);
 					} else {
-						// If it is, the message already includes the relevant text. And it's more accurate.
-						//message += "\n" + exc.StackTrace;
+						StackTrace st = new StackTrace(exc, true);
+						StackFrame[] frames = st.GetFrames();
 						string? trace = Current.DebugTrace();
+
+						// This disgusting hack attempts to replace Luau's error lines.
+						// with the actual line from the stack trace made by C#, so we get file and line information.
+
+						// It's expensive and it's shitty, but I'm not *as* concerned with error path performance.
+						// The procedure looks for lines matching: [C] function asdfg MD[0x01234567]
+						// Then it finds that MD on the end, which is the metadata token in hex, attempts to parse as int,
+						// uses that to match a method in the StackFrames, and if found, makes a string which uses C# debug info.
+
+						StringBuilder newTrace = new StringBuilder();
+						Regex functionLineRegex = CFunctionLineRegex();
 						if (!string.IsNullOrWhiteSpace(trace)) {
-							//trace = string.Join('\n', trace.Split('\n').SkipWhile(static seg => seg.StartsWith("[C]")));
-							message += "\n" + trace;
+							Span<Range> ranges = stackalloc Range[256];
+							int count = trace.Split(ranges, '\n');
+							for (int i = 0; i < count; i++) {
+								(int start, int length) = ranges[i].GetOffsetAndLength(trace.Length);
+								Match match = functionLineRegex.Match(trace, start, length);
+								if (match.Success && int.TryParse(match.Groups[1].ValueSpan, NumberStyles.HexNumber, null, out int md)) {
+									StackFrame? frame = frames.FirstOrDefault(frame => frame.GetMethod()?.MetadataToken == md);
+									if (frame != null) {
+										string? file = frame.GetFileName();
+										int lineNumber = frame.GetFileLineNumber();
+										MethodBase method = frame.GetMethod()!;
+										int il = frame.GetILOffset();
+										newTrace.Append($"[C#] method {method.DeclaringType?.FullName}::{method.Name}:{lineNumber} [IL+0x{il:X4}]{(file != null ? $" in {file}" : string.Empty)}");
+										newTrace.AppendLine();
+										continue;
+									}
+								}
+								newTrace.Append(trace[ranges[i]]);
+								newTrace.AppendLine();
+							}
+							message += "\n" + newTrace.ToString();
 						}
+
 						InvokeLog(Current, LogKind.Error, message, debugInfo);
 					}
 				} catch { }
@@ -2136,5 +2186,8 @@ namespace Luau.API {
 			handle->type = UserdataType.None;
 			handle->value = 0;
 		}
+
+		[GeneratedRegex(@"^\[C\] function [\w\.\:\<\>]+ MD\[0x([0-9A-F]+)\]$", RegexOptions.Compiled)]
+		private static partial Regex CFunctionLineRegex();
 	}
 }

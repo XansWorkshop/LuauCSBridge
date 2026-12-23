@@ -68,12 +68,15 @@ namespace Luau.API.Types {
 			ArgumentNullException.ThrowIfNull(@object);
 			if (@object is IGeneratedExtensionType extensionType) {
 				return extensionType.Type.TypeWrapper; // We can reuse this
+
 			} else if (@object is Type literal) {
 				return new TypeWrapper(literal);
+
 			} else if (@object is RuntimeTypeHandle handle) {
 				Type? resolved = Type.GetTypeFromHandle(handle);
 				if (resolved == null) throw new InvalidOperationException("Unable to resolve type from handle.");
 				return new TypeWrapper(resolved);
+
 			} else {
 				return new TypeWrapper(@object.GetType());
 			}

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Formats.Tar;
 using System.IO;
 using System.Runtime.InteropServices;
@@ -15,7 +16,7 @@ using Luau.Native;
 namespace Luau.API {
 
 	/// <summary>
-	/// <strong>NOTICE: You <em>must</em> use <see cref="LuauCSBridgeLoader.Initialize()"/> (or a variation thereof) before this class is usable!</strong>
+	/// <strong>NOTICE: You <em>must</em> use <see cref="LuauCSBridgeLoader.Initialize(string)"/> (or a variation thereof) before this class is usable!</strong>
 	/// <para/>
 	/// Most programs should be loaded through this class. This is a wrapper around a <see cref="LuauState"/> which provides a useful representation of
 	/// a running Luau program to both the C# application and to the Luau script itself.

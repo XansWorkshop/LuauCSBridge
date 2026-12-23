@@ -16,7 +16,7 @@ namespace Luau.API.Compiler {
 	/// Libraries must have unique names. They are accessed via this unique name (think a table in the global scope), and then have string indices
 	/// for specific functions members.
 	/// <para/>
-	/// To implement such libraries, the relevant globals must be defined before compiling the Luau code.
+	/// <strong>NOTICE:</strong> To implement such libraries, the relevant globals must be defined <em>before</em> compiling the Luau code!
 	/// </summary>
 	public abstract class OptimizedLibrary {
 

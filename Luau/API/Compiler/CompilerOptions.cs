@@ -7,6 +7,7 @@ using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text;
 
+using Luau.Implementation.Libraries;
 using Luau.Implementation.Wrapper.TypeManagement;
 using Luau.Native;
 
@@ -25,6 +26,10 @@ namespace Luau.API.Compiler {
 			LuauTypeStorage.NAME_USERDATA_TAG_CSHARP_INSTANCE,
 			LuauTypeStorage.NAME_USERDATA_TAG_TYPE_WRAPPER
 		]);
+
+		private static readonly ImmutableArray<OptimizedLibrary> BUILT_IN_LIBRARIES = [
+			BitLibraries.BIT64_LIBRARY
+		];
 
 		/// <summary>
 		/// The amount of optimization applied to the compiled bytecode.
@@ -112,21 +117,22 @@ namespace Luau.API.Compiler {
 				if (!DisabledBuiltins.IsDefault) {
 					options.disabledBuiltins = UnmanagedStringArrayCreator.ToUnmanagedStringArray(DisabledBuiltins);
 				}
+
+				IEnumerable<OptimizedLibrary> optimizedLibraries = BUILT_IN_LIBRARIES;
 				if (!OptimizedLibraries.IsDefault) {
-					IEnumerable<string> mutableLibraries = OptimizedLibraries.Where(static lib => !lib.MakeReadOnly).Select(static lib => lib.Name);
-					IEnumerable<string> availableLibraries = OptimizedLibraries.Select(static lib => lib.Name);
-
-					if (!MutableGlobals.IsDefault) mutableLibraries = mutableLibraries.Concat(MutableGlobals);
-					options.mutableGlobals = UnmanagedStringArrayCreator.ToUnmanagedStringArray(mutableLibraries);
-					options.librariesWithKnownMembers = UnmanagedStringArrayCreator.ToUnmanagedStringArray(availableLibraries);
-					
-					(size_t getType, size_t prepareConstant) = GetLibraryCallbacks();
-					options.libraryMemberTypeCb = (delegate* unmanaged<byte*, byte*, int>)getType;
-					options.libraryMemberConstantCb = (delegate* unmanaged<byte*, byte*, void**, void>)prepareConstant;
-
-				} else if (!MutableGlobals.IsDefault) {
-					options.mutableGlobals = UnmanagedStringArrayCreator.ToUnmanagedStringArray(MutableGlobals);
+					optimizedLibraries = optimizedLibraries.Concat(OptimizedLibraries);
 				}
+
+				IEnumerable<string> mutableLibraries = OptimizedLibraries.Where(static lib => !lib.MakeReadOnly).Select(static lib => lib.Name);
+				IEnumerable<string> availableLibraries = OptimizedLibraries.Select(static lib => lib.Name);
+
+				if (!MutableGlobals.IsDefault) mutableLibraries = mutableLibraries.Concat(MutableGlobals);
+				options.mutableGlobals = UnmanagedStringArrayCreator.ToUnmanagedStringArray(mutableLibraries);
+				options.librariesWithKnownMembers = UnmanagedStringArrayCreator.ToUnmanagedStringArray(availableLibraries);
+					
+				(size_t getType, size_t prepareConstant) = GetLibraryCallbacks(optimizedLibraries);
+				options.libraryMemberTypeCb = (delegate* unmanaged<byte*, byte*, int>)getType;
+				options.libraryMemberConstantCb = (delegate* unmanaged<byte*, byte*, void**, void>)prepareConstant;
 
 				_cachedCompileOptions = options;
 			}
@@ -135,10 +141,10 @@ namespace Luau.API.Compiler {
 
 		private LuaCompileOptions? _cachedCompileOptions;
 
-		private unsafe (size_t getType, size_t prepareConstant) GetLibraryCallbacks() {
+		private unsafe (size_t getType, size_t prepareConstant) GetLibraryCallbacks(IEnumerable<OptimizedLibrary> optimizedLibraries) {
 			// This needs to be made local and used in a closure so edits made after compilation don't retroactively apply.
 			Dictionary<string, OptimizedLibrary> libraries = [];
-			foreach (OptimizedLibrary library in OptimizedLibraries) {
+			foreach (OptimizedLibrary library in optimizedLibraries) {
 				libraries.Add(library.Name, library);
 			}
 

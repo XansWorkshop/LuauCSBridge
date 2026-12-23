@@ -56,8 +56,8 @@ namespace Luau.API.Compiler {
 		/// </summary>
 		/// <param name="value">The string value to store.</param>
 		public void SetString(string value) {
-			(nuint ptr, nuint length) data = UnmanagedStringCache.GetUnmanagedIntern(value);
-			NativeBindings.luau_set_compile_constant_string(constant, (byte*)data.ptr, data.length);
+			(nuint ptr, nuint length) = UnmanagedStringCache.GetUnmanagedIntern(value);
+			NativeBindings.luau_set_compile_constant_string(constant, (byte*)ptr, length);
 		}
 
 	}

@@ -64,6 +64,7 @@ namespace Luau.API {
 		/// <param name="L"></param>
 		/// <returns></returns>
 		[UnmanagedCallersOnly]
+		[Obsolete("The new system now exposes types through a table.")]
 		private static int _ManagedType(PLuaState L) {
 			using LuauState state = new LuauState(L);
 			state.EnterLock();

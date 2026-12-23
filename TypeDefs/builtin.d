@@ -1,5 +1,6 @@
 type ValidGenericCSTypeNames = "boolean" | "sbyte" | "byte" | "short" | "ushort" | "int" | "uint" | "long" | "integer" | "ulong" | "ssize_t" | "nint" | "size_t" | "nuint" | "float" | "double" | "number" | "string" | "vector" | "table" | "function" | "delegate" | "userdata" | "object" | "buffer" | "thread" | "coroutine"
 type _AmbiguousFunction = (...any) -> (...any)
+type _APIFunction = (api: {[string]: _AmbiguousFunction}) -> _AmbiguousFunction?
 
 -- TODO: When Luau updates and includes integer as it should, remove this. Integer is a built-in type and Luau-LSP doesn't recognize it yet.
 type integer = number
@@ -14,7 +15,7 @@ type _Type = {
 	IsA: (self: Instance, type: Type) -> boolean,
 	IsEnum: (self: Instance) -> boolean,
 	MakeGenericType: (self: Instance, ...(Type & ValidGenericCSTypeNames)) -> Type,
-	Extend: (self: Instance, extender: (api: {[string]: _AmbiguousFunction}) -> _AmbiguousFunction?)
+	Extend: (self: Instance, extender: _APIFunction) -> Type
 }
 export type Type = setmetatable<_Type, _TypeMetatable>
 
@@ -130,4 +131,17 @@ declare bit64: {
 	lshift: (x: numeral, disp: numeral) -> numeral,
 	rrotate: (x: numeral, disp: numeral) -> numeral,
 	rshift: (x: numeral, disp: numeral) -> numeral
+}
+
+declare extern type SubTestType with 
+	thing: number
+end
+
+declare global: global
+type global = {
+	test: number,
+	inner: {
+		get: <T>(self: typeof(global), value: T) -> ()
+	},
+	testy: typeof(global.inner)
 }

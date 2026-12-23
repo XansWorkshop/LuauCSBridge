@@ -2,38 +2,21 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Collections.Immutable;
-using System.ComponentModel;
-using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
-using System.Diagnostics.Contracts;
-using System.Drawing;
-using System.Dynamic;
-using System.IO;
-using System.Linq;
 using System.Numerics;
-using System.Reflection;
-using System.Reflection.Emit;
-using System.Reflection.Metadata;
 using System.Runtime.CompilerServices;
-using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics;
-using System.Security.Cryptography;
-using System.Security.Principal;
 using System.Text;
 using System.Threading;
-using System.Threading.Tasks;
-using System.Xml.Linq;
 
 using Luau.API.Access;
 using Luau.API.Compiler;
 using Luau.API.Debugging;
 using Luau.API.Delegates;
 using Luau.API.Types;
-using Luau.Implementation;
 using Luau.Implementation.Libraries;
 using Luau.Implementation.Metatable;
-using Luau.Implementation.Wrapper;
 using Luau.Implementation.Wrapper.TypeManagement;
 using Luau.Native;
 
@@ -43,7 +26,7 @@ namespace Luau.API {
 	using unsafe USERDATA_DTOR = delegate* unmanaged<void*, void*, void>;
 
 	/// <summary>
-	/// <strong>NOTICE: You <em>must</em> use <see cref="LuauCSBridgeLoader.Initialize()"/> (or a variation thereof) before this class is usable!</strong>
+	/// <strong>NOTICE: You <em>must</em> use <see cref="LuauCSBridgeLoader.Initialize(string)"/> (or a variation thereof) before this class is usable!</strong>
 	/// <para/>
 	/// A wrapper around the C++ <c>lua_State</c> object, with several utilities designed to assist in the function of this state with
 	/// managed code, as well as tracking the existence of this state and its held references for disposal.
@@ -147,6 +130,11 @@ namespace Luau.API {
 		public static readonly bool LUAU_VECTORS_DOUBLE_PRECISION;
 
 		/// <summary>
+		/// Locks the <see cref="LuauState()"/> constructor for safe multithreaded use.
+		/// </summary>
+		private static readonly Lock CONSTRUCTOR_LOCK = new Lock();
+
+		/// <summary>
 		/// The pointer to the C++ Lua state that this represents.
 		/// </summary>
 		private void* _state;
@@ -194,6 +182,8 @@ namespace Luau.API {
 		/// environment is searched next. If it is not found in the environment, the value is considered to be <c>nil</c>. Newly pushed C functions, or newly
 		/// declared Lua functions in a script, will inherit the environment of whatever code was executing <em>when they were created</em>. If no environment is set
 		/// on a new function, it inherits a reference to the global state (see <see cref="LUA_GLOBALSINDEX"/>) as its environment.
+		/// <para/>
+		/// Likewise, if the current code is not inside of a function, it is the same as <see cref="LUA_GLOBALSINDEX"/>, unless replaced.
 		/// </summary>
 		public const int LUA_ENVIRONINDEX = -LUA_MAXCSTACK - 2001;
 
@@ -238,12 +228,17 @@ namespace Luau.API {
 		/// <summary>
 		/// The reference number to <c>print()</c> in the global state.
 		/// </summary>
-		private static int globalPrintRef;
+		private static int _globalPrintRef;
 
 		/// <summary>
 		/// The reference number to <c>warn()</c> in the global state.
 		/// </summary>
-		private static int globalWarnRef;
+		private static int _globalWarnRef;
+
+		/// <summary>
+		/// The name of the global namespace for C# type definitions.
+		/// </summary>
+		internal static string? _globalNamespaceName = null;
 
 		/// <summary>
 		/// Dictates how <c>require</c> works by providing the code that actually resolves cached programs and
@@ -320,23 +315,25 @@ namespace Luau.API {
 		/// </summary>
 		/// <exception cref="InvalidOperationException"></exception>
 		public LuauState() {
-			if (!_quietlyReturnNullCoreState && !_isRegistryPrepared) throw new InvalidOperationException($"The bridge must first be initialized by using Luau.{nameof(LuauCSBridgeLoader)}");
-			if (GlobalStatePrivate == null) {
-				_state = NativeBindings.luaL_newstate();
-			} else {
-				_state = NativeBindings.lua_newthread(GlobalStatePrivate._state);
-			}
-			if (_state == null) throw new InvalidOperationException("Failed to create a new Lua state.");
+			lock (CONSTRUCTOR_LOCK) {
+				if (!_quietlyReturnNullCoreState && !_isRegistryPrepared) throw new InvalidOperationException($"The bridge must first be initialized by using Luau.{nameof(LuauCSBridgeLoader)}");
+				if (GlobalStatePrivate == null) {
+					_state = NativeBindings.luaL_newstate();
+				} else {
+					_state = NativeBindings.lua_newthread(GlobalStatePrivate._state);
+				}
+				if (_state == null) throw new InvalidOperationException("Failed to create a new Lua state.");
 
-			LuauCustomThreadData data = new LuauCustomThreadData();
-			GCHandle handle = GCHandle.Alloc(data);
-			NativeBindings.lua_setthreaddata(_state, (void*)GCHandle.ToIntPtr(handle));
+				LuauCustomThreadData data = new LuauCustomThreadData();
+				GCHandle handle = GCHandle.Alloc(data);
+				NativeBindings.lua_setthreaddata(_state, (void*)GCHandle.ToIntPtr(handle));
 
-			data.InitializeReference();
-			_stateLock = data.StateLock;
+				data.InitializeReference();
+				_stateLock = data.StateLock;
 
-			if (GlobalStatePrivate != null) {
-				SandboxThread();
+				if (GlobalStatePrivate != null) {
+					SandboxThread();
+				}
 			}
 		}
 
@@ -371,7 +368,7 @@ namespace Luau.API {
 		/// <param name="parent">The parent state that owns this one.</param>
 		/// <param name="thread">The pointer to the thread as created by Luau.</param>
 		private LuauState(LuauState parent, void* thread) {
-			if (!_quietlyReturnNullCoreState && !_isRegistryPrepared) throw new InvalidOperationException($"The bridge must first be initialized by using Luau.{nameof(LuauCSBridgeLoader)}");
+			if (!_quietlyReturnNullCoreState && !_isRegistryPrepared) throw new InvalidOperationException($"The bridge must first be initialized by using {nameof(LuauCSBridgeLoader)}");
 			_state = thread;
 
 			LuauCustomThreadData data = new LuauCustomThreadData {
@@ -415,7 +412,7 @@ namespace Luau.API {
 		public static void Print(string message) {
 			LuauState state = Current ?? GlobalState;
 			lock (state._stateLock) {
-				LogCommonPush(state, globalPrintRef);
+				LogCommonPush(state, _globalPrintRef);
 				state.PushString(message);
 				state.Call(1, 0);
 			}
@@ -434,13 +431,14 @@ namespace Luau.API {
 		public static void Warn(string message) {
 			LuauState state = Current ?? GlobalState;
 			lock (state._stateLock) {
-				LogCommonPush(state, globalWarnRef);
+				LogCommonPush(state, _globalWarnRef);
 				state.PushString(message);
 				state.Call(1, 0);
 			}
 		}
 
 		#region C#
+
 
 		/// <summary>
 		/// Called when initializing <see cref="GlobalStatePrivate"/>.
@@ -460,20 +458,17 @@ namespace Luau.API {
 				state.SetGlobal("setfenv");
 			}
 
-			state.PushString("Luau: Conservatory Edition");
-			state.SetGlobal("_VERSION");
-
 			state.PushInteger((int)LogKind.Print);
 			state.PushCFunctionPtr(&_OutputLogCommon, "print (C# Implementation)", 1);
 			state.Dup();
 			state.SetGlobal("print");
-			globalPrintRef = state.Ref();
+			_globalPrintRef = state.Ref();
 
 			state.PushInteger((int)LogKind.Warning);
 			state.PushCFunctionPtr(&_OutputLogCommon, "warn", 1);
 			state.Dup();
 			state.SetGlobal("warn");
-			globalWarnRef = state.Ref();
+			_globalWarnRef = state.Ref();
 
 			state.PushCFunction(static delegate (PLuaState L) {
 				using LuauState state = new LuauState(L);
@@ -500,8 +495,8 @@ namespace Luau.API {
 			state.PushCFunctionPtr(&_DeferredRequire, "deferredRequire", 1);
 			state.SetGlobal("deferredRequire");
 
-			state.PushCFunctionPtr(&_ManagedType, "ManagedType", 0);
-			state.SetGlobal("ManagedType");
+			//state.PushCFunctionPtr(&_ManagedType, "ManagedType", 0);
+			//state.SetGlobal("ManagedType");
 
 			state.PushCFunctionPtr(&_ToInteger, "tointeger", 0);
 			state.SetGlobal("tointeger");
@@ -521,31 +516,45 @@ namespace Luau.API {
 		/// This method is responsible for ensuring the registry values exist for C# type interoperability.
 		/// It must be called by the <see cref="LuauCSBridgeLoader"/>.
 		/// </summary>
-		internal static void InitializeCSharpInterop() {
+		/// <param name="globalNamespaceName">The name of the root namespace where all types are held.</param>
+		internal static void InitializeCSharpInterop(string? globalNamespaceName) {
 			if (_isRegistryPrepared) throw new InvalidOperationException($"Attempt to call {nameof(InitializeCSharpInterop)} twice.");
-			_isRegistryPrepared = true;
+			if (globalNamespaceName != null && globalNamespaceName.Contains('\0')) throw new ArgumentException("Null characters aren't allowed in the global namespace name.", nameof(globalNamespaceName));
 
-			GlobalStatePrivate.EnterLock();
+			_isRegistryPrepared = true;
+			_globalNamespaceName = globalNamespaceName;
+
+			LuauState state = GlobalStatePrivate;
+			state.EnterLock();
 			try {
-				CoreMetatableBuilder.MakeMasterMetatable(GlobalStatePrivate);
-				int masterMetatable = GlobalStatePrivate.GetTop();
+				CoreMetatableBuilder.PushMasterMetatable(state);
+				int masterMetatable = state.GetTop();
 
 				// Duplicate the metatable twice so we can assign it as the shared userdata metatable:
-				GlobalStatePrivate.Dup();
-				GlobalStatePrivate.Dup();
-				GlobalStatePrivate.SetGlobalSharedUserdataMetatable(LuauTypeStorage.USERDATA_TAG_CSHARP_INSTANCE);
-				GlobalStatePrivate.SetGlobalSharedUserdataMetatable(LuauTypeStorage.USERDATA_TAG_TYPE_WRAPPER);
+				state.Dup();
+				state.Dup();
+				state.SetGlobalSharedUserdataMetatable(LuauTypeStorage.USERDATA_TAG_CSHARP_INSTANCE);
+				state.SetGlobalSharedUserdataMetatable(LuauTypeStorage.USERDATA_TAG_TYPE_WRAPPER);
 
 				// Only one is left on the stack. These don't pop:
-				GlobalStatePrivate.SetGlobalSharedUserdataDtor(LuauTypeStorage.USERDATA_TAG_CSHARP_INSTANCE, &SharedUserdataDestructor);
-				GlobalStatePrivate.SetGlobalSharedUserdataDtor(LuauTypeStorage.USERDATA_TAG_TYPE_WRAPPER, &SharedUserdataDestructor);
+				state.SetGlobalSharedUserdataDtor(LuauTypeStorage.USERDATA_TAG_CSHARP_INSTANCE, &SharedUserdataDestructor);
+				state.SetGlobalSharedUserdataDtor(LuauTypeStorage.USERDATA_TAG_TYPE_WRAPPER, &SharedUserdataDestructor);
 
 				// TODO: Store the metatable somewhere? Registry?
-				GlobalStatePrivate.Pop();
+				state.Pop();
 
-				GlobalStatePrivate.SandboxCore();
+				// Now assign the globals:
+				if (globalNamespaceName != null) {
+					state.NewTable();
+					PushNamespaceTable(state, -1);
+					state.SetGlobal(globalNamespaceName);
+				} else {
+					PushNamespaceTable(state, LUA_GLOBALSINDEX);
+				}
+				
+				state.SandboxCore();
 			} finally {
-				GlobalStatePrivate.ExitLock();
+				state.ExitLock();
 			}
 		}
 
@@ -568,12 +577,20 @@ namespace Luau.API {
 				compilerOptionsPtr = &compilerOptions;
 			}
 
-			void* bytecode = NativeBindings.luau_compile(sourceCode, (size_t)Encoding.UTF8.GetByteCount(sourceCode), compilerOptionsPtr, out size_t programSize);
-			if (bytecode == null) {
+			byte* bytecode = NativeBindings.luau_compile(sourceCode, (size_t)Encoding.UTF8.GetByteCount(sourceCode), compilerOptionsPtr, out size_t programSize);
+			if (bytecode == null || programSize == 0) {
 				throw new InvalidProgramException("Failed to compile Lua source code.");
 			}
+
+			ReadOnlySpan<byte> bytecodeSpan = new ReadOnlySpan<byte>(bytecode, checked((int)programSize));
+			if (bytecodeSpan[0] == 0) {
+				// Luau: 0 means the rest of the bytecode is the error message
+				string errorMessage = Encoding.UTF8.GetString(bytecodeSpan[1..]);
+				throw new InvalidProgramException(errorMessage);
+			}
+
 			byte[] buffer = new byte[programSize];
-			Buffer.MemoryCopy(bytecode, Unsafe.AsPointer(ref MemoryMarshal.GetArrayDataReference(buffer)), buffer.Length, checked((long)programSize));
+			bytecodeSpan.CopyTo(buffer);
 			NativeMemory.Free(bytecode);
 			return buffer.ToImmutableArray();
 		}
@@ -655,7 +672,7 @@ namespace Luau.API {
 					compilerOptionsPtr = &compilerOptions;
 				}
 
-				void* bytecode = NativeBindings.luau_compile(sourceCode, (size_t)Encoding.UTF8.GetByteCount(sourceCode), compilerOptionsPtr, out size_t programSize);
+				byte* bytecode = NativeBindings.luau_compile(sourceCode, (size_t)Encoding.UTF8.GetByteCount(sourceCode), compilerOptionsPtr, out size_t programSize);
 				if (bytecode == null) {
 					throw new InvalidProgramException("Failed to compile Lua source code.");
 				}
@@ -663,7 +680,7 @@ namespace Luau.API {
 					throw new InvalidOperationException("Cannot load when already loaded! Please dispose this VM and create a new one");
 				}
 
-				scoped ReadOnlySpan<byte> bytecodeBuffer = new ReadOnlySpan<byte>((byte*)bytecode, checked((int)programSize));
+				scoped ReadOnlySpan<byte> bytecodeBuffer = new ReadOnlySpan<byte>(bytecode, checked((int)programSize));
 				LuauStatus loadResult = (LuauStatus)NativeBindings.luau_load(_state, programName, bytecodeBuffer, (size_t)bytecodeBuffer.Length, 0);
 				if (loadResult != LuauStatus.OK) {
 					throw new LuauStatusException(loadResult, ToStringImplicit(-1), null);
@@ -678,8 +695,9 @@ namespace Luau.API {
 		#region Configuration and Sandboxing
 
 		/// <summary>
-		/// When set to true, this declares to Luau that the provided table at <paramref name="index"/> is "safe", in that
-		/// it is recursively immutable. Typically, the index should be <see cref="LUA_GLOBALSINDEX"/> or <see cref="LUA_ENVIRONINDEX"/>.
+		/// When set to true, this declares to Luau that the provided table at <paramref name="index"/> is "safe". Here, safe means "safe to make
+		/// assumptions about for the sake of optimization and caching". Typically, the index should be <see cref="LUA_GLOBALSINDEX"/> or 
+		/// <see cref="LUA_ENVIRONINDEX"/>.
 		/// </summary>
 		/// <param name="index"></param>
 		/// <param name="enabled"></param>
@@ -699,7 +717,7 @@ namespace Luau.API {
 		/// </summary>
 		private void SandboxCore() {
 			// Future Xan: This is luaL_sandbox manually implemented.
-			// The only difference is your custom metatable hider, and newindex.
+			// The only difference is your custom metatable hider.
 			lock (_stateLock) {
 				PushNil();
 				while (Next(LUA_GLOBALSINDEX)) {
@@ -711,7 +729,7 @@ namespace Luau.API {
 
 				// Prevent string smuggling
 				// This is a common trick used as a workaround to global states being sandboxed.
-				// Since string can have a metatable, people found out you can just shove data into that metatable and bam, free globals table
+				// Since string can have a metatable, people found out you can just shove data into that metatable and bam, free shared table
 				// since there's only one string metatable in existence.
 				PushString(string.Empty);
 				if (GetMetatable(-1)) {
@@ -743,7 +761,7 @@ namespace Luau.API {
 		/// </summary>
 		private void SandboxThread() {
 			// Future Xan: This is luaL_sandboxthread manually implemented.
-			// The only difference is your custom metatable hider, and newindex.
+			// The only difference is your custom metatable hider.
 			lock (_stateLock) {
 				if (!GetTableReadOnly(LUA_GLOBALSINDEX)) {
 					throw new NotSupportedException("It is not possible to sandbox a LuauState unless its top-most parent has also been sandboxed.");
@@ -1549,7 +1567,7 @@ namespace Luau.API {
 		public void Insert(int index) {
 			lock (_stateLock) {
 				if (IsPseudoIndex(index)) {
-					throw new NotSupportedException($"{nameof(Insert)} cannot be called with a pseudo-index ({nameof(LUA_ENVIRONINDEX)}, {nameof(LUA_GLOBALSINDEX)}, or {nameof(LUA_REGISTRYINDEX)}).");
+					throw new NotSupportedException($"{nameof(Insert)} cannot be called with a pseudo-index ({nameof(LUA_ENVIRONINDEX)}, {nameof(LUA_GLOBALSINDEX)}, {nameof(LUA_REGISTRYINDEX)}).");
 				}
 				NativeBindings.lua_insert(_state, index);
 			}
@@ -1611,7 +1629,7 @@ namespace Luau.API {
 		}
 
 		/// <summary>
-		/// Exchange values between different threads <em>of the same global state</em>. 
+		/// Exchange values between different threads <em>of the same ancestor state</em>. 
 		/// This function pops <paramref name="numberOfStackElements"/> values from this state's stack, 
 		/// and pushes them onto the stack of the <paramref name="destination"/> state.
 		/// <para/>
@@ -1666,7 +1684,7 @@ namespace Luau.API {
 		}
 
 		/// <summary>
-		/// Swap values between different threads <em>of the same global state</em>. This functions like <see cref="Swap"/>,
+		/// Swap values between different threads <em>of the same ancestor state</em>. This functions like <see cref="Swap"/>,
 		/// but it also swaps between two states.
 		/// <para/>
 		/// This locks both this state and the destination state.
@@ -3247,14 +3265,19 @@ namespace Luau.API {
 		/// calling <see cref="CloneTable(int)"/> on its result, and then using <see cref="SetFunctionEnvironment(int)"/>
 		/// to replace the environment with the clone.
 		/// <para/>
-		/// The cloned environment is pushed onto the stack by this function so it can be edited.
+		/// The <strong>original</strong> environment is pushed onto the stack by this function, so that it can be remembered.
+		/// Pushes <see langword="nil"/> if the value at the provided <paramref name="index"/> is not a function.
 		/// </summary>
-		/// <param name="index"></param>
+		/// <param name="index">The index of the function on the stack.</param>
 		public void ForkFunctionEnvironment(int index) {
 			lock (_stateLock) {
+				if (!CheckStack(2)) {
+					Error("Stack overflow! Unable to allocate space to duplicate and replace environment.");
+					return;
+				}
 				GetFunctionEnvironment(index);
 				if (IsNil(-1)) {
-					Pop();
+					// Don't pop;
 					return;
 				}
 				CloneTable(-1);
@@ -3268,9 +3291,10 @@ namespace Luau.API {
 		/// This is <c>getfenv()</c> with the added restriction that it <strong>cannot be used on threads.</strong>
 		/// <para/>
 		/// Pushes the environment of the function at the provided <paramref name="index"/> onto the stack.
-		/// The environment is where all non-local variables are located <em>when reading</em>. 
+		/// <strong>When customized,</strong> the environment is where all non-local variables are located <em>when reading</em>. 
 		/// If a variable is not present in the environment, it is nil. Setting it will not modify the environment, instead it will
-		/// still modify the globals table just like normal.
+		/// still modify the globals table just like normal. This is untrue for the default environment, however, as in this case
+		/// the environment <em>is</em> the globals table, by reference.
 		/// <para/>
 		/// Most functions have the globals table as their environment (by reference, so edits to the globals table are visible).
 		/// See <see cref="PushCFunction(LuauCFunction, string, int)"/> for more information; but basically, when a function is
@@ -3304,38 +3328,6 @@ namespace Luau.API {
 					return false;
 				}
 				return NativeBindings.lua_setfenv(_state, index) != 0;
-			}
-		}
-
-		/// <summary>
-		/// This is an alias to calling <see cref="PushValue"/> with an argument of <see cref="LUA_ENVIRONINDEX"/>, which is the same as using
-		/// <see cref="GetFunctionEnvironment(int)"/> on the function that is currently being executed right now.
-		/// <para/>
-		/// Pushes the environment of the function that is currently being executed onto the Luau stack.
-		/// The environment is where all non-local variables are located <em>when reading</em>.
-		/// <para/>
-		/// Most functions have the globals table as their environment (by reference, so edits to the globals table are visible).
-		/// See <see cref="PushCFunction(LuauCFunction, string, int)"/> for more information; but basically, when a function is
-		/// <em>pushed</em> (not called!), it will inherit the environment of the executing code, or the globals table if no
-		/// environment override is set.
-		/// </summary>
-		public void GetExecutingFunctionEnvironment() => PushValue(LUA_ENVIRONINDEX);
-
-		/// <summary>
-		/// This is an alias to calling <see cref="Replace"/> with an argument of <see cref="LUA_ENVIRONINDEX"/>, which is the same as using 
-		/// <see cref="GetFunctionEnvironment(int)"/> on the function that is currently being executed right now.
-		/// <para/>
-		/// Replaces the environment of the function that is currently being executed with the value on the top of the Luau stack.
-		/// This <em>always</em> pops the value off of the stack (even if it fails due to an incorrect type).
-		/// <para/>
-		/// The environment is where all non-local variables are located <em>when reading</em>.
-		/// Returns <see langword="true"/> if the environment was changed.
-		/// </summary>
-		public bool SetExecutingFunctionEnvironment() {
-			lock (_stateLock) {
-				AssertIsTable("<stack index -1>", -1, false);
-				Replace(LUA_ENVIRONINDEX);
-				return true; // To mimic the return value of setfenv() this will just always return true.
 			}
 		}
 
@@ -3816,6 +3808,9 @@ namespace Luau.API {
 		/// <para/>
 		/// This is a custom value stored in the registry and is equal to <see cref="RawGetP(int, void*)"/>
 		/// with the arguments <c><see cref="LUA_REGISTRYINDEX"/>, <see cref="_state"/></c>.
+		/// <para/>
+		/// It is intended to be used to store arbitrary Luau values with this state that are automatically
+		/// disposed with the state.
 		/// </summary>
 		public void PushPrivateStorage() {
 			lock (_stateLock) { 
