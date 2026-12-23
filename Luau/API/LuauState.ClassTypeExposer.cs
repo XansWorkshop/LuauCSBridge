@@ -11,8 +11,6 @@ using Luau.API.Access;
 using Luau.API.Attributes;
 using Luau.Implementation.Wrapper.TypeManagement;
 
-using static Godot.TextServer;
-
 namespace Luau.API {
 	partial class LuauState {
 
