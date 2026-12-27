@@ -7,6 +7,7 @@ using System.Text;
 
 using Luau.API;
 using Luau.API.Access;
+using Luau.API.Attributes;
 using Luau.API.Delegates;
 using Luau.API.Types;
 using Luau.Implementation.Wrapper;
@@ -154,7 +155,14 @@ namespace Luau.Implementation.Metatable {
 						state.Push(field.GetValue(@this));
 						return 1;
 					} else {
-						state.ToObjectOrLuauError("value", 3, field.FieldType, out object? value);
+						state.ToObjectOrLuauError(
+							"value", 3, 
+							field.FieldType, 
+							out object? value, 
+							checkedArithmetic: true, 
+							allowNil: field.GetCustomAttribute<AllowNilAttribute>() != null, 
+							errorFormatType: "Invalid type for property '{0}' (expected {1}, got {2})."
+						);
 						field.SetValue(@this, value);
 						return 0;
 					}
