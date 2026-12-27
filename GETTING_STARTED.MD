@@ -36,6 +36,12 @@ static void InitializeLuau() {
 	// ByAttribute allows you to use [ExposeToLuau] on types/methods/fields/properties/events,
 	// and also implements [LuauExtensionType]. It handles the work of exposing and
 	// caching members for you, and covers the overwhelming majority of use cases.
+	// You should only make a custom implementation if you need custom behavior.
+
+	// AS A NOTE: These "stack", in that you can have more than one at once. In this case,
+	// only one marshal has to report a member as available for it to be usable in Luau, so you
+	// can make dedicated marshals that handle a tiny portion of your program and layer it on top
+	// of other marshals.
 
 
 	// TYPE EXPOSURE:
@@ -113,29 +119,31 @@ void Example(LuauState state, object reference) {
 
 	// "TryToObject" can be used to read values back. Likewise, this
 	// supports both CLR types and primitives.
+	// By default, checked arithmetic is performed, so reading as something like `byte`
+	// will fail if the value is <0 or >255.
 	LuauType? type = state.TryToObject<T>(stackIndex, out T? value);
 	if (type == null) {
 		// The value could not be read as and instance or value of T.
+		// This is the same as a type mismatch.
 	} else {
-		// type is the type of the value that was on the Luau stack.
-		// The value may be null/default, and you know it's valid
-		// if type != null.
-		// In a case where nil was stored, this will be LuauType.Nil,
-		// or LuauType.None if the stack index was out of range.
+		// When not null, it stores the type of the value that was on the Luau stack.
+		// The value may be null/default though!
+
+		// In a case where nil was stored, this will be LuauType.Nil.
+		// Likewise, if the index is out of range (above the top of the stack),
+		// you'll get a type of LuauType.None.
 	}
 }
 ```
 
 ### Custom C-style Closures
 
-In cases where it is necessary, you can declare a "C Closure" style function. These exist in two forms:
-1. An exported function that can be exposed by a `MemberAccessMarshal`.
-2. A true, bona-fide unsafe C function using the same syntax as Luau code.
+In cases where it is necessary, you can declare a "C Closure" style function.
 
 ```cs
-// In both cases, the function MUST be declared as:
+// The function MUST be declared with this signature:
 [UnmanagedCallersOnly]
-private static unsafe int WhateverName(void* L) {
+private static unsafe int WhateverNameYouWant(void* L) {
 	using LuauState state = new LuauState(L); // This state is created as a wrapper around the existing pointer.
 	state.EnterLock();
 	try {
@@ -147,14 +155,14 @@ private static unsafe int WhateverName(void* L) {
 }
 ```
 
-In the former case, you would make this function available to Luau via:
+You can make this function available to Luau manually via:
 ```cs
 unsafe {
 	someState.PushCFunctionPtr(&WhateverName, nameof(WhateverName), 0);
 }
 ```
 
-In the latter case, the translator that uses the `MemberAccessMarshal` will see it has the appropriate signature and the method will be exposed normally, just like any other.
+Alternatively, you can expose the method via a `MemberAccessMarshal`. In such a case, granted the signature matches (has `[UnmanagedCallersOnly]`, accepts `void*`, returns `int`), the function will be exposed just like normal, except no automatic parameter conversion is done. You receive the pure Luau state in its most basic form, and the burden of reading values from its stack falls on you.
 
 # Luau Side
 

@@ -62,6 +62,7 @@ When provided with either a constructed generic type, or a generic type definiti
 The parameters can either be other `Type`s, or for built-in system types, their primitive name. This method is used internally to map type names:
 
 ```cs
+// These are the allowed "primitive names".
 private static Type? GetBuiltInType(string? name) {
 	return name switch {
 		"boolean" => typeof(bool),
@@ -101,11 +102,11 @@ local instance = SomeType("ctor", "args", "here", 123)
 
 ### Metamethod: `Type:__iter`
 
-**Supported on Enum types only.** On enums, iterating the type itself will return three values:
+**Supported on Enum types only.** On enums, iterating the type itself will return three values per iteration:
 
 ```luau
 for ordinal, name, value in EnumType do
-	-- ordinal is the order that the value was defined in the C# type.
+	-- ordinal is the order that the value was defined in the C# type, and is zero-based.
 	-- name is the name of the value in C#
 	-- value is the literal `Enum` instance.
 end
@@ -125,7 +126,7 @@ Functions like C# `is` in that it returns true if the instance's type is equal t
 
 Returns `true` if this instance is an Enum, which means the Enum methods can be used on it.
 
-### Function: `Instance Object:CastTo(type: Type, [checkedArithmetic: boolean? = false])`
+### Function: `Object Object:CastTo(type: Type, [checkedArithmetic: boolean? = false])`
 
 Attempts to perform a cast from this instance into the provided `Type`, using C#-defined cast operators if the types are not directly compatible. By default, this will use both `implicit operator` and `explicit operator`, but if `checkedArithmetic` is set to `true`, this will try to find an `explicit operator checked` when possible before falling back to `implicit operator`s.
 
@@ -133,15 +134,15 @@ Raises an error if no conversion is available, or if the conversion is ambiguous
 
 ### Function: `(boolean, Object?) Object:TryCastTo(type: Type, [checkedArithmetic: boolean? = false])`
 
-The same as `CastTo` directly above, but this will not error in the event of failure. Instead, this returns a boolean indicating `success`, and if `true`, the second return value `Instance` will be the casted type. Otherwise, it will be `nil`.
+The same as `CastTo` directly above, but this will not error in the event of failure. Instead, this returns a boolean indicating `success`, and if `true`, the second return value `Object` will be the casted type. Otherwise, it will be `nil`.
 
 ### Function: `Type Object:GetType()`
 
-Returns the `Type` of this `Instance`.
+Returns the `Type` of this `Object`.
 
 ### Function: `table Object:ToTable()`
 
-If this `Instance` is a C# `IEnumerable`, this will extract its values and pack them into an array-like `table`. This table has its `__len` metamethod implemented, so any trailing `nil` values will be included; the length of the resulting table is **guaranteed** to be equal to the length of the enumerable.
+If this `Object` is a C# `IEnumerable`, this will extract its values and pack them into an array-like `table`. This table has its `__len` metamethod implemented, so any trailing `nil` values will be included; the length of the resulting table is **guaranteed** to be equal to the length of the enumerable.
 
 ### Metamethods
 
@@ -159,7 +160,7 @@ All metamethods are implemented, except for `__len`, but not all are supported. 
 
 ## Type: `Enum` (extends `Instance`)
 
-Enums are basically "named numbers" with an associated type. They can exist in two forms, integral, or flags. Flags can be combined together to form new combinations of values, integrals always represent a single value.
+Enums are basically "named numbers" with an associated type. They can exist in two forms: integral, or flags. Flags can be combined together to form new combinations of values, integrals always represent a single value.
 
 ### Property: `string? Name`
 
@@ -183,7 +184,7 @@ Only functions if the enum is a Flags type enum.
 
 ### Function: `Enum Enum:Without(...Enum)`
 
-The same as a logical AND NOT operator. Implemented as `this & ~(value1 | value2 | ... | valueN)`. Returns only the flag(s) of the enum this is called on, which are **not** among those that were provided as arguments. Any flags which are not in the arguments are allowed to stay and are part of the return value.
+The same as a logical AND NOT operator. Implemented as `this & ~(value1 | value2 | ... | valueN)`. Returns only the flag(s) of the enum this is called on, which are **not** among those that were provided as arguments. Any flags which are not in the arguments but are in the original value are allowed to stay and be part of the return value.
 
 Only functions if the enum is a Flags type enum.
 
@@ -207,7 +208,7 @@ Only functions if the enum is a Flags type enum.
 
 ***
 
-## Type: `EventHandle` (extends `Instance`)
+## Type: `EventHandle` (extends `Object`)
 
 Returned when accessing an `event` from a C# type.
 
@@ -217,13 +218,13 @@ Associates the provided Luau function to the C# event such that when it is fired
 
 ***
 
-## Type: `EventConnection` (extends `Instance`)
+## Type: `EventConnection` (extends `Object`)
 
 Returned when calling `:Connect()` on an `EventHandle`. Represents a subscription to an event.
 
 ### Property: `boolean IsConnected`
 
-If `true`, this represents a live event connection. If `false`, this object is garbage and represents no event.
+If `true`, this represents a live event connection. If `false`, this object is garbage because it was disconnected.
 
 ### Function: `void EventConnection:Disconnect()`
 
@@ -231,15 +232,15 @@ Disconnects this event handler, preventing it from being invoked when the event 
 
 ***
 
-## Type: `CustomEvent` (extends `Instance`)
+## Type: `CustomEvent` (extends `Object`)
 
 Used for custom `EventHandle` implementations.
 
 ### Constructor: `(CustomEvent, function?) CustomEvent([boolean isPrivate = false])`
 
-Create a new `CustomEvent`. If `isPrivate` is true, this constructor returns a second value, which is a function that accepts any number of arguments. This returned function is how you fire a private event. See `Fire` below for more information.
+Create a new `CustomEvent`. If `isPrivate` is true, this constructor returns a second value, which is a function that accepts any number of arguments exactly like `:Fire(...)`. This returned function is how you fire a private event. See `Fire` below for more information.
 
-If `isPrivate` is left to its default value of `false`, the `Fire` method works normally, but anyone can call it. The intent is that if this is not desirable, you keep the function for yourself so that you can safely pass your `CustomEvent` to other scripts and functions.
+The intent of the `isPrivate` parameter is to allow your `CustomEvent` to be passed to other scripts without allowing them to fire it. Alternatively, you can just pass `CustomEvent.Event` itself to other scripts, which is probably what you want.
 
 ### Property: `boolean CanUseFireMethod`
 

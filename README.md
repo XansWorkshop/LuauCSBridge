@@ -13,9 +13,9 @@ The Luau-C# Bridge offers several key features that set it head and shoulders ab
 
 ## Easy, Safe, Controllable API Exposure
 
-API Exposure is done through a class `MemberAccessMarshal`. This type is responsible for correlating member names into their concrete references, which in turn allows Luau to use them. This system is cached for performance on the Luau end, so the C# layer only needs to be crossed once to load a method into the system.
+API Exposure is done through a class `MemberAccessMarshal`. This type is responsible for correlating member names into their concrete references, which in turn allows Luau to use them. This system is cached for performance on the Luau end, so the C# layer only needs to be crossed once to load a method into the system. Once that's done, the reference is stored within Luau's registry.
 
-A default implementation of this exists for convenience wherein types and members are decorated with the `[ExposeToLuau]` attribute. This is the recommended method.
+A default implementation of this exists for convenience (`MemberAccessMarshal.ByAttribute`) wherein types and members are decorated with the `[ExposeToLuau]` attribute. This is the recommended method.
 
 ### Sandboxing By Default
 
@@ -36,20 +36,26 @@ Probably the coolest feature of this system. The Luau-C# Bridge features a full 
 	* Also supports enumeration like tables, granted it implements the `__iter` metamethod.
 
 There's also some helper types:
-* `LuauIterator` is an `IEnumerator`-like implementation which uses `MoveNext()`, but instead of having a `Current` property, it has a `PushValues` method which allows pushing the last result into the Luau stack.
-* `LuauEnumerator` is the same thing, but a proper enumerator. Its `Current` property is `ReadOnlySpan<object>` storing the value(s) returned by the Luau iterator on its last call.
+* `LuauIterator` is an `IEnumerator`-like implementation which uses `MoveNext()`, but instead of having a `Current` property, it has a `PushValues` method which allows pushing the last result onto the Luau stack.
+* `LuauEnumerator` is the same thing, but is a proper C# enumerator. Its `Current` property is `ReadOnlySpan<object>` storing the value(s) returned by the Luau iterator on its last call.
 
 ## Automatic Method Adapters
 
 ### Supported Method Types (Adapters)
 
-The bridge automatically converts values on the Luau stack to their equivalent C# type, and converts C# references/values to their equivalent Luau type as well. (see [Supported C# Types](#supported-c-types) below for the conversions and supported arguments).
+The bridge automatically converts values on the Luau stack to their equivalent C# type, and converts C# references/values to their equivalent Luau type when going the other way (see [Supported C# Types](#supported-c-types) below for the conversions and supported arguments).
 
-With this feature, the bridge is also able to dynamically generate **adapter methods**, `DynamicMethod`-based methods that are compiled on the fly specifically for a desired C# method. The adapter system supports:
+With this feature, the bridge is also able to dynamically generate **adapter methods**. These are `DynamicMethod`-based methods that are compiled on the fly specifically for a desired C# method, and which allow sending that method into Luau as a `function` that can be called in Luau. The adapter system supports:
 * `MethodInfo` (both static and instance methods)
-* `ConstructorInfo`
+* `ConstructorInfo` (which is pushed as a method that calls the constructor)
 * `Delegate` (including closures, where variables are captured)
 * `MulticastDelegate` (including closures, where variables are captured)
+
+## Property and Field Adapters
+
+The system can also expose both static and instance properties and fields. Both can be made read-only or write-only by choosing when to return them in the `MemberAccessMarshal`.
+
+For performance, `const` fields and `static readonly` fields have their values cached in Luau when read, so that future reads pull the value directly from the registry rather than requiring conversion. As a consequence, changing the latter via reflection will not be recognized by Luau, and in Luau it will continue to read the original value. For similar reasons, attempting to mutate a `static readonly` field will raise an error even if the marshal returns it when a member setter is requested.
 
 ### Supported C# Types
 
@@ -63,29 +69,34 @@ Any C# type is technically supported, but some have special handling to make the
 	* Bool is pushed as Luau's `boolean` type (obviously).
 * `string` and, when enabled, `Godot.StringName` (for Luau's `string` type).
 * `byte[]`, `ImmutableArray<byte>`, and `IEnumerable<byte>` (for Luau's `buffer` type).
-* `Vector2`, `Vector3`, `Vector4`, `Vector128<float>`, `Quaternion`, `Plane` (for Luau's `vector` type).
+* `Vector2`, `Vector3`, `Vector4`, `Vector128<float>`, `Quaternion`, and `Plane` (for Luau's `vector` type).
+	* n.b. the Godot counterparts to these are **not** supported; these are the `System.Numerics` variations. In *Godot: Conservatory Edition*, the C# native types are used instead of `Godot.VectorN`. 
+	* For quick conversion in Godot environments, you can use `Unsafe.As<Godot.VectorN, System.Numerics.VectorN>(...)` since the structure is the same.
 * `StrongFunctionReference` (pushes the represented `function` onto the stack).
 * `StrongTableReference` (pushes the represented `table` onto the stack).
 * `StrongUserdataReference` (pushes the represented `userdata` (or light userdata) onto the stack).
 * `LuauState` (this represents `thread` values in Lua, so you can push a custom `LuauState` to serve as a coroutine, for example).
-* `Delegate` types, granted they are compatible with `StrongFunctionReference` (no `ref`/`in`/`out` parameters, no `ref struct` parameters, no more than 16 parameters, all types must be supported).
+* `Delegate` instances, granted they are compatible with `StrongFunctionReference` (no `ref`/`in`/`out` parameters, no `ref struct` parameters, no more than 16 parameters, all types must be supported).
+	* Closures (non-`static` delegates) are supported, as well as `MulticastDelegate` instances.
 * `KeyValuePair<TKey, TValue>` is supported primarily for the return values below, and cannot be created in Luau.
 
-**Note:** If a C# type is not marked as explicitly allowed by one or more `MemberAccessMarshal`s, attempting to use any members of that type will raise an error. As such, this does mean it is possible to pass any object into Luau, but the object will be unusable if it's not marked as allowed.
+**Note:** If a C# type is not marked as explicitly allowed by one or more `MemberAccessMarshal`s, attempting to use any members of that type will raise an error. As such, this does mean it is possible to pass any object into Luau, but the object will be unusable and completely opaque unless allowed by a marshal. This means it is safe to pass "token objects" or other opaque structs into Luau for use.
 
 ## Parameter Conversion
 
-The system **does not** support overloading methods. However, it **does** support methods with default parameters. In cases where `nil` should be allowed, the `[AllowNil]` attribute can be added to parameters, otherwise `nil` values passed into a method (or values that are forgotten) will raise an error, unless they have a default value, in which case the default value will be assumed.
+The system **does not** support overloading methods. However, it **does** support methods with default parameters. When a parameter value is passed as `nil` or is simply omitted from the function call, parameters will be substituted for their default value when calling the equivalent C# method.
 
-**Generic method parameters are not supported unless a constructed generic method is pushed to the Luau stack.** There is interest in making "erased generic" methods work, wherein the type parameter `T` is assumed to be its constraint (i.e. if I have `where T : Enum` then it just assumes `T = Enum`. This is the same technique Java uses in type erasure of its generics).
+If no default value is defined for a parameter in C#, `nil` is considered an error case, **even for (nullable) reference types**. To bypass this, you can place the `[AllowNil]` attribute on applicable parameters. This attribute can also be placed on properties and fields to allow them to be set to `nil`. In all cases, a `nil` value is thus interpreted as `default(T)` for the parameter, property, or field type.
+
+**Generic method parameters are not supported unless a constructed generic method is pushed to the Luau stack.** There is interest in making "erased generic" methods work, wherein the type parameter `T` is assumed to be its constraint (i.e. if I have `where T : Enum` then it just assumes `T = Enum`. This is the same technique Java uses).
 
 ### Luau-Specific Types
 
-C# methods can also accept some special parameters. `StrongFunctionReference`, `StrongTableReference`, and `StrongUserdataReference` can be used to accept callbacks, tables, and userdatas (though `object` is recommended here) from Luau. `LuauState` can also be used to accept coroutines as an argument.
+C# methods can also accept some special parameters. `StrongFunctionReference`, `StrongTableReference`, and `StrongUserdataReference` can be used to accept callbacks, tables, and userdatas (though `object` is recommended here) from Luau. `LuauState` can be used to accept coroutines as an argument.
 
 ### VarArgs
 
-A C# method can have its final parameter set to `params T?[] whateverNameHere` to accept varargs, optionally restricting the type if `T` is not `object` from Luau. In this case, all remaining method arguments that are available from the Luau stack are included in this array.
+A C# method can have its final parameter set to `params T?[] whateverNameHere` to accept varargs, optionally restricting the type if `T` is not `object`, from Luau. In this case, all remaining method arguments that are available from the Luau stack are included in this array. If the type of a passed parameter is not matched, it will raise an error in Luau just as if an invalid type had been passed.
 
 ## Return Value Conversion
 
@@ -105,17 +116,13 @@ print(amount, term) -- 5	"pebbles"
 
 ### Arrays and `IEnumerable`
 
-Methods can also return any `Array` or `ImmutableArray<T>`. In these cases, the return value will be interpreted into an array-like `table`. Nested arrays and recursive arrays are supported and will be accurately interpreted.
+Methods can also return any `Array` or `ImmutableArray<T>`. In these cases, the return value will be interpreted into an array-like `table`. Nested and recursive arrays are also supported by this system, and cyclic references are handled appropriately.
 
-In cases where it is unclear what the return value should be, the system offers the `[ReturnAsTable]` attribute, which instructs the system that if the method's return type is `IEnumerable`, it should turn it into a table, rather than returning the literal object.
-
-## Property and Field Adapters
-
-The system can expose both static and instance properties and fields. Properties can choose to artificially limit their getter/setter as well.
+In cases where it is unclear what the return value should be, the system offers the `[ReturnAsTable]` attribute, which instructs the system that if the method's return type is an instance of `IEnumerable`, it should turn it into a table, rather than returning the object reference or value.
 
 ## Event Adapters
 
-The system also supports the exposure of `EventInfo`, through an intermediary type called `EventHandle`, allowing events to be subscribed to and unsubscribed from in Luau. The event API is based heavily upon Roblox's implementation of `RBXScriptSignal`, with an almost exact API.
+The system also supports the exposure of `EventInfo`, through an intermediary type called `EventHandle`, allowing events to be subscribed to and unsubscribed from in Luau. The event API is based heavily upon Roblox's implementation of `RBXScriptSignal`, with an almost exact mimic of the API.
 
 ```luau
 -- Subscribe to the event
@@ -126,9 +133,9 @@ end)
 connection:Disconnect() -- Unsubscribe from the event
 ```
 
-Like Roblox's implementation, events **cannot** be fired from Luau by default. The object which declares the event will have to declare a separate method that is exposed to Luau to fire the event.
-
-Also like Roblox, an analogue to their `BindableEvent` Instance exists, called `CustomEvent`. Its API is also nearly identical, but with a vital difference, in that events can be constructed "privately":
+In addition, an analogue to Roblox's `BindableEvent` Instance exists, called `CustomEvent`. It has some differences to Roblox's implementation:
+1. `CustomEvent` does not destroy metatable information when passing a table over an event.
+2. `CustomEvent` can be "privately constructed", which disables its `Fire` method. Instead, in such a case, its constructor returns a second value which is a private `fire` function.
 
 ```luau
 const CustomEvent = ManagedClass "Luau.API.Types.CustomEvent"
@@ -152,11 +159,12 @@ fire(1, 2, 3) -- This raises the event.
 
 ## Iterator Support
 
-Types that implement `IEnumerable` automatically implement Luau's `__iter` metamethod, allowing iteration to be performed.
+Types that implement `IEnumerable` automatically implement Luau's `__iter` metamethod, allowing iteration of the C# to be performed from within Luau.
 
 ```luau
 for ordinal, value in someInstance do
-
+	-- `ordinal` is the iteration number, and is zero-based (starts at 0, not 1).
+	-- `value` is the same as `Current` in the `IEnumerable`.
 end
 ```
 
@@ -164,7 +172,17 @@ end
 
 Any supported arithmetic operators between two Luau-supported types are exposed in their equivalent metamethods. Unlike the limitations in methods, **overloading *is* supported by operators** so matching the best suited operator between two types is possible.
 
-Additionally, the supplemental API allows casting types. Applicable cast operators are used to achieve this. Note that at this time, **implicit casts into arithmetic operators are not supported.** To use an operator between two types, there must be an explicit or inherited match.
+As a note, Luau only implements *some* operators, vitally:
+* Lua does not have `!=` overloading, and will instead process `a != b` as `!(a == b)` (via `__eq`), using `operator ==` in all cases. `operator !=` is never used by Luau.
+* Luau does not have `>` or `>=` overloading, and will instead process...
+  * `a > b` as `b < a` (via `__lt`)
+  * `a >= b` and `b <= a` (via `__le`)...
+  	* ... unless `<=` is not available, in which case `!(b > a)` is used instead.
+	* For proper function of custom numeric types compliant with IEEE 754, `<=` should be implemented so that the `NaN != NaN` contract is maintained.
+
+For `^` and `..` in Luau (pow and concat), `IPowMetamethod` and `IConcatMetamethod` interfaces are available in C# and must be implemented.
+
+Additionally, the supplemental API allows casting. Applicable cast operators are used to achieve this. Note that at this time, **implicit casts into arithmetic operators are not supported.** To use an operator between two types, there must be an explicit or inherited match of the types. Casting is exposed through the `:CastTo()` and `:TryCastTo()` methods.
 
 ## Supplemental / Built-In API
 
@@ -175,19 +193,23 @@ The system offers several custom API members, and improvements over base Luau.
 
 ### Loading C# Types
 
-The `ManagedClass` global function is used to import types from their full name. Like shown in the script examples above, it accepts a string, and returns a type, best assigned to a `const`.
+C# types are exposed through a table hierarchy exposed globally. Traditionally, `global` is used as a default namespace so that types that have no C# namespace are available under `global` in Luau.
 
-Typically, first party scripts avoid using parenthesis for this function `ManagedClass "Type.FullName"`.
+They are "imported" by referencing them. It is strongly recommended to store the reference in a `const` variable, like so:
+
+```luau
+const CustomEvent = global.Luau.API.Types.CustomEvent
+```
 
 ### Logging Events
 
-The `LuauState` type offers four events: `OnLogAny` (to accept all log messages), or `OnLogPrint`, `OnLogWarning`, and `OnLogError` to intercept specific messages.
+In C#, the `LuauState` type offers four events: `OnLogAny` (to accept all log messages), or `OnLogPrint`, `OnLogWarning`, and `OnLogError` to intercept specific messages.
 
 Log messages are still put into `stdout` like Luau implements by default, but for C# and embedding into engines like Godot, it can be useful to explicitly handle these messages yourself.
 
 ### `warn()`
 
-As mentioned above, `OnLogWarning` is an event. An accompanying `warn` function exists, which works like `print`.
+As mentioned above, `OnLogWarning` is an event. An accompanying `warn` function exists, which works exactly like `print`.
 
 ### Improved `tostring`
 
@@ -196,11 +218,13 @@ As mentioned above, `OnLogWarning` is an event. An accompanying `warn` function 
 	* `C# Method :: NameHere @ 0xDEADBEEF69420666`
 	* `Lua Function :: NameHere @ 0xDEADBEEF69420666` 
 	* `Lua Function :: <anonymous function> @ 0xDEADBEEF69420666`
-* Userdatas call C#'s `ToString` method, but if it's not a C# userdata, it is `userdata @ 0xDEADBEEF69420666`
-* Light Userdatas output their memory address: `0xDEADBEEF69420666`
+* Userdatas include their address: `userdata @ 0xDEADBEEF69420666`
+	* If `__tostring` is available, it will be used.
+* Light Userdatas output their memory address with full formatting: `0xDEADBEEF69420666`
 * Buffers include their length and address: `byte[12345] @ 0xDEADBEEF69420666`
 * Tables include their address: `table @ 0xDEADBEEF69420666`
-* Threads include a name, if they belong to a script: `LuauState :: Name Here`
+	* If `__tostring` is available, it will be used.
+* Threads include a name, if they belong to a `LuauScript` instance in C#: `LuauState :: Name Here`
 * Coroutines include their address: `coroutine @ 0xDEADBEEF69420666`
 
 ### `tointeger`
