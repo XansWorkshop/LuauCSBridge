@@ -226,8 +226,14 @@ namespace Luau.Implementation.Wrapper {
 					if (parameter.ParameterType.IsConstructedGenericType && parameter.ParameterType.GetGenericTypeDefinition() == typeof(Nullable<>)) {
 						parameterFlags[i] |= ParameterFlags.IsNullable;
 					}
-					if (parameter is not ThisParameterInfo && parameter.GetCustomAttribute<AllowNilAttribute>() != null) {
-						parameterFlags[i] |= ParameterFlags.HasAllowNilAttribute;
+					if (parameter is not ThisParameterInfo) {
+						bool canBeNil = parameter.GetCustomAttribute<AllowNilAttribute>() != null;
+						if (!canBeNil && methodOrCtor is MethodInfo actualMethod && GetPropertyOrEvent(actualMethod) is PropertyInfo property) {
+							canBeNil = property.GetCustomAttribute<AllowNilAttribute>() != null;
+						}
+						if (parameter.GetCustomAttribute<AllowNilAttribute>() != null) {
+							parameterFlags[i] |= ParameterFlags.HasAllowNilAttribute;
+						}
 					}
 				}
 
@@ -545,6 +551,24 @@ namespace Luau.Implementation.Wrapper {
 
 		private static readonly MethodInfo GET_METHOD_FROM_HANDLE = typeof(MethodBase).GetMethod(nameof(MethodBase.GetMethodFromHandle), BindingFlags.Public | BindingFlags.Static, [typeof(RuntimeMethodHandle)])!;
 		#endregion
+
+		/// <summary>
+		/// Provided with an <paramref name="accessor"/> method, this will return the <see cref="EventInfo"/> or <see cref="PropertyInfo"/>
+		/// it belongs to, or <see langword="null"/> if it does not belong to any event or property.
+		/// </summary>
+		/// <returns></returns>
+		private static MemberInfo? GetPropertyOrEvent(MethodBase accessor) {
+			ArgumentNullException.ThrowIfNull(accessor);
+			if (accessor.ReflectedType == null) return null;
+			foreach (MemberInfo candidate in accessor.ReflectedType.GetMembers(BindingFlags.Public | BindingFlags.NonPublic | (accessor.IsStatic ? BindingFlags.Static : BindingFlags.Instance))) {
+				if (candidate is PropertyInfo property) {
+					if (property.GetMethod == accessor || property.SetMethod == accessor) return candidate;
+				} else if (candidate is EventInfo @event) {
+					if (@event.AddMethod == accessor || @event.RemoveMethod == accessor || @event.RaiseMethod == accessor) return candidate;
+				}
+			}
+			return null;
+		}
 
 		[Flags]
 		private enum ParameterFlags {

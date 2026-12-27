@@ -11,8 +11,9 @@ namespace Luau.API.Attributes {
 	/// attribute to nullable values either.
 	/// <para/>
 	/// When <strong>not</strong> present on a parameter, reference and value type parameters will raise a Luau error ("expected (type), got nil")
-	/// if <c>nil</c> or no value is passed.
+	/// if <c>nil</c> or no value is passed. The same is true for properties, wherein this attribute affects the parameter of the setter. On indexers,
+	/// the attribute should be added to the indexer arguments directly, however if it is on the property then <em>all</em> parameters can be nil.
 	/// </summary>
-	[AttributeUsage(AttributeTargets.Parameter, AllowMultiple = false, Inherited = false)]
+	[AttributeUsage(AttributeTargets.Parameter | AttributeTargets.Property, AllowMultiple = false, Inherited = false)]
 	public sealed class AllowNilAttribute : Attribute { }
 }
