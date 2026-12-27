@@ -14,6 +14,6 @@ namespace Luau.API.Attributes {
 	/// if <c>nil</c> or no value is passed. The same is true for properties, wherein this attribute affects the parameter of the setter. On indexers,
 	/// the attribute should be added to the indexer arguments directly, however if it is on the property then <em>all</em> parameters can be nil.
 	/// </summary>
-	[AttributeUsage(AttributeTargets.Parameter | AttributeTargets.Property, AllowMultiple = false, Inherited = false)]
+	[AttributeUsage(AttributeTargets.Parameter | AttributeTargets.Property | AttributeTargets.Field, AllowMultiple = false, Inherited = false)]
 	public sealed class AllowNilAttribute : Attribute { }
 }
