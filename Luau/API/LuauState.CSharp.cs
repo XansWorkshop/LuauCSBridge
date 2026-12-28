@@ -45,8 +45,11 @@ namespace Luau.API {
 		/// Reads the value at the provided <paramref name="index"/> on the Luau stack as an object reference or struct.
 		/// This returns the <see cref="LuauType"/> of the value that was read, or causes this state to error if the value could not be read
 		/// specifically due to a type mismatch (i.e. the value on the Luau stack could not be interpreted as an instance of <typeparamref name="T"/>,
-		/// or the type was userdata but it could not be cast into an instance of <typeparamref name="T"/>; note that <c>nil</c> is <em>not</em> considered
-		/// invalid, and returns <see cref="LuauType.Nil"/> or <see cref="LuauType.None"/> depending on why the value was nil).
+		/// or the type was userdata but it could not be cast into an instance of <typeparamref name="T"/>.
+		/// <para/>
+		/// When the value on the Luau stack is <see cref="LuauType.Nil"/> or <see cref="LuauType.None"/>, the value provided by reference to the 
+		/// <paramref name="result"/> parameter is left unchanged. The intent is that its default value is set ahead of time before calling this method. 
+		/// However, if <paramref name="allowNil"/> is <see langword="false"/>, a <see langword="nil"/> value will raise an exception instead.
 		/// <para/>
 		/// In addition to managed objects and unmanaged memory stored as <c>userdata</c>, this also supports all primitive types
 		/// (<see cref="bool"/>, <see cref="sbyte"/>, <see cref="byte"/>, <see cref="short"/>, <see cref="ushort"/>, <see cref="int"/>, <see cref="uint"/>,
@@ -69,10 +72,10 @@ namespace Luau.API {
 		/// <typeparam name="T"></typeparam>
 		/// <param name="parameterName">The name of the parameter this is from, for the error message.</param>
 		/// <param name="index">The index of the object to read on the Luau stack.</param>
-		/// <param name="result">The resulting object or value that was read.</param>
+		/// <param name="result">The resulting object or value that was read. This should be a reference to an existing value, wherein the existing value is the default value.</param>
 		/// <param name="checkedArithmetic">If <see langword="true"/>, conversions to integer types are checked and will raise <see cref="OverflowException"/>.</param>
 		/// <param name="allowNil">If <see langword="true"/>, <see langword="nil"/> is considered an acceptable return value and is returned as <see langword="default"/>.</param>
-		/// <param name="errorFormatType">The error message format for when the type mismatches. <c>{0}</c> is the name of the parameter. <c>{1}</c> is the name of the expected type (<paramref name="type"/>'s name). <c>{2}</c> is the name of the Luau type stored, using <see cref="RichTypeNameOf(int)"/>.</param>
+		/// <param name="errorFormatType">The error message format for when the type mismatches. <c>{0}</c> is the name of the parameter. <c>{1}</c> is the name of the expected type (<typeparamref name="T"/>'s name). <c>{2}</c> is the name of the Luau type stored, using <see cref="RichTypeNameOf(int)"/>.</param>
 		/// <param name="errorFormatOverflow">The error message format for when an integer overflow occurs. <c>{0}</c> is the name of the parameter. <c>{1}</c> is the numeric literal that was stored. <c>{2}</c> is the C# type that it tried to be stored within.</param>
 		/// <returns></returns>
 		/// <exception cref="OverflowException">If <paramref name="checkedArithmetic"/> is <see langword="true"/> and <typeparamref name="T"/> is an integer type that is unable to represent what is stored in Luau.</exception>
