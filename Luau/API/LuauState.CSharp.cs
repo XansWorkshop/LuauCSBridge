@@ -71,22 +71,26 @@ namespace Luau.API {
 		/// <param name="index">The index of the object to read on the Luau stack.</param>
 		/// <param name="result">The resulting object or value that was read.</param>
 		/// <param name="checkedArithmetic">If <see langword="true"/>, conversions to integer types are checked and will raise <see cref="OverflowException"/>.</param>
+		/// <param name="allowNil">If <see langword="true"/>, <see langword="nil"/> is considered an acceptable return value and is returned as <see langword="default"/>.</param>
+		/// <param name="errorFormatType">The error message format for when the type mismatches. <c>{0}</c> is the name of the parameter. <c>{1}</c> is the name of the expected type (<paramref name="type"/>'s name). <c>{2}</c> is the name of the Luau type stored, using <see cref="RichTypeNameOf(int)"/>.</param>
+		/// <param name="errorFormatOverflow">The error message format for when an integer overflow occurs. <c>{0}</c> is the name of the parameter. <c>{1}</c> is the numeric literal that was stored. <c>{2}</c> is the C# type that it tried to be stored within.</param>
 		/// <returns></returns>
 		/// <exception cref="OverflowException">If <paramref name="checkedArithmetic"/> is <see langword="true"/> and <typeparamref name="T"/> is an integer type that is unable to represent what is stored in Luau.</exception>
-		public LuauType ToObjectOrLuauError<T>(string parameterName, int index, ref T? result, bool checkedArithmetic = true) {
+		public LuauType ToObjectOrLuauError<T>(string parameterName, int index, ref T? result, bool checkedArithmetic = true, bool allowNil = true, string errorFormatType = "Invalid type for parameter '{0}' (expected {1}, got {2}).", string errorFormatOverflow = "Value for parameter '{0}' is out of range ({1} cannot be stored in a value of type {2}).") {
 			try {
-				LuauType? type = TryToObject(index, out T? resultStorage, checkedArithmetic);
-				if (type == null) {
-					throw EError($"Invalid type for parameter '{parameterName}' (expected {typeof(T).Name}, got {RichTypeNameOf(index)}).");
+				LuauType? lType = TryToObject(index, out result, checkedArithmetic);
+				if (lType == null || (!allowNil && lType is LuauType.Nil or LuauType.None)) {
+					throw EError(string.Format(errorFormatType, parameterName, typeof(T).Name, RichTypeNameOf(index)));
 				}
-				if (type.Value is LuauType.Nil or LuauType.None && !EqualityComparer<T>.Default.Equals(result, default)) {
-					// A default parameter was provided.
-					return type.Value;
-				}
-				result = resultStorage;
-				return type.Value;
+				return lType.Value;
 			} catch (OverflowException) {
-				throw EError($"Invalid value for parameter '{parameterName}' ({ToNumberImplicit(index):R} exceeds the limits of type {typeof(T)}).");
+				if (TypeOf(index) == LuauType.Integer) {
+					throw EError(string.Format(errorFormatOverflow, parameterName, ToIntegerExplicit(index), typeof(T).Name));
+				} else if (TypeOf(index) == LuauType.Number) {
+					throw EError(string.Format(errorFormatOverflow, parameterName, ToNumberExplicit(index).ToString("R"), typeof(T).Name));
+				} else {
+					throw EError(string.Format(errorFormatOverflow, parameterName, ToStringRich(index, true), typeof(T).Name));
+				}
 			}
 		}
 
