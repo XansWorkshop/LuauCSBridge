@@ -1,4 +1,5 @@
 using System;
+using System.Buffers;
 using System.Collections;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -8,7 +9,9 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics;
 using System.Text;
+using System.Text.Unicode;
 using System.Threading;
+using System.Xml.Linq;
 
 using Luau.API.Access;
 using Luau.API.Compiler;
@@ -217,11 +220,9 @@ namespace Luau.API {
 		private bool _isLoaded;
 
 		/// <summary>
-		/// Determines if the state has executed its code completely.
+		/// A shared <see cref="byte"/>[] buffer used for string conversions.
 		/// </summary>
-		public bool HasExecuted => _hasExecuted;
-
-		private bool _hasExecuted;
+		private byte[] _stringBuffer = new byte[16384];
 
 		private static bool _isRegistryPrepared = false;
 
@@ -713,7 +714,7 @@ namespace Luau.API {
 		/// <para/>
 		/// This should only really be used on <see cref="GlobalStatePrivate"/>.
 		/// <para/>
-		/// <strong>Once called, all child state are required to use <see cref="SandboxThread"/>, otherwise it is impossible to set globals in them.</strong>
+		/// <strong>Once called, all child states are required to use <see cref="SandboxThread"/>, otherwise it is impossible to set globals in them.</strong>
 		/// </summary>
 		private void SandboxCore() {
 			// Future Xan: This is luaL_sandbox manually implemented.
@@ -864,8 +865,9 @@ namespace Luau.API {
 			lock (_stateLock) {
 				// At this point the stack has [function, arg1, arg2, ..., argN]
 				int errfuncSlot = GetTop() - (argumentCount + 1);
+				GCHandle handle = default;
 				if (catchCallback != null) {
-					GCHandle handle = GCHandle.Alloc(catchCallback);
+					handle = GCHandle.Alloc(catchCallback);
 					NativeBindings.lua_pushlightuserdatatagged(_state, (void*)GCHandle.ToIntPtr(handle), 0);
 					NativeBindings.lua_pushcclosurek(
 						_state,
@@ -890,6 +892,7 @@ namespace Luau.API {
 				LuauStatus result = (LuauStatus)NativeBindings.lua_pcall(_state, argumentCount, returnValueCount, catchCallback != null ? errfuncSlot : 0);
 				if (catchCallback != null) {
 					NativeBindings.lua_remove(_state, errfuncSlot); // Remove it now that we are done with it.
+					if (handle.IsAllocated) handle.Free();
 				}
 				return result;
 			}
@@ -1235,10 +1238,8 @@ namespace Luau.API {
 		/// <param name="value"></param>
 		public void PushString(ReadOnlySpan<char> value) {
 			lock (_stateLock) {
-				int byteCount = Encoding.UTF8.GetByteCount(value);
-				Span<byte> dest = byteCount < 1024 ? stackalloc byte[byteCount] : new byte[byteCount];
-				Encoding.UTF8.GetBytes(value, dest);
-				NativeBindings.lua_pushstring(_state, dest);
+				Span<byte> utf8 = GetUtf8Chars(value);
+				NativeBindings.lua_pushstring(_state, utf8);
 			}
 		}
 
@@ -1805,20 +1806,16 @@ namespace Luau.API {
 		/// <inheritdoc cref="GetField(int, string)"/>
 		public LuauType GetField(int index, ReadOnlySpan<char> name) {
 			lock (_stateLock) {
-				int byteCount = Encoding.UTF8.GetByteCount(name);
-				Span<byte> dest = byteCount < 1024 ? stackalloc byte[byteCount] : new byte[byteCount];
-				Encoding.UTF8.GetBytes(name, dest);
-				return (LuauType)NativeBindings.lua_getfield(_state, index, dest);
+				Span<byte> utf8 = GetUtf8Chars(name);
+				return (LuauType)NativeBindings.lua_getfield(_state, index, utf8);
 			}
 		}
 
 		/// <inheritdoc cref="SetField(int, string)"/>
 		public void SetField(int index, ReadOnlySpan<char> name) {
 			lock (_stateLock) {
-				int byteCount = Encoding.UTF8.GetByteCount(name);
-				Span<byte> dest = byteCount < 1024 ? stackalloc byte[byteCount] : new byte[byteCount];
-				Encoding.UTF8.GetBytes(name, dest);
-				NativeBindings.lua_setfield(_state, index, dest);
+				Span<byte> utf8 = GetUtf8Chars(name);
+				NativeBindings.lua_setfield(_state, index, utf8);
 			}
 		}
 
@@ -1891,20 +1888,16 @@ namespace Luau.API {
 		/// <inheritdoc cref="RawGetField(int, string)"/>
 		public LuauType RawGetField(int index, ReadOnlySpan<char> name) {
 			lock (_stateLock) {
-				int byteCount = Encoding.UTF8.GetByteCount(name);
-				Span<byte> dest = byteCount < 1024 ? stackalloc byte[byteCount] : new byte[byteCount];
-				Encoding.UTF8.GetBytes(name, dest);
-				return (LuauType)NativeBindings.lua_rawgetfield(_state, index, dest);
+				Span<byte> utf8 = GetUtf8Chars(name);
+				return (LuauType)NativeBindings.lua_rawgetfield(_state, index, utf8);
 			}
 		}
 
 		/// <inheritdoc cref="RawSetField(int, string)"/>
 		public void RawSetField(int index, ReadOnlySpan<char> name) {
 			lock (_stateLock) {
-				int byteCount = Encoding.UTF8.GetByteCount(name);
-				Span<byte> dest = byteCount < 1024 ? stackalloc byte[byteCount] : new byte[byteCount];
-				Encoding.UTF8.GetBytes(name, dest);
-				NativeBindings.lua_rawsetfield(_state, index, dest);
+				Span<byte> utf8 = GetUtf8Chars(name);
+				NativeBindings.lua_rawsetfield(_state, index, utf8);
 			}
 		}
 
@@ -3145,10 +3138,8 @@ namespace Luau.API {
 		/// <inheritdoc cref="GetMetatableField(int, string)"/>
 		public bool GetMetatableField(int index, ReadOnlySpan<char> name) {
 			lock (_stateLock) {
-				int byteCount = Encoding.UTF8.GetByteCount(name);
-				Span<byte> dest = byteCount < 1024 ? stackalloc byte[byteCount] : new byte[byteCount];
-				Encoding.UTF8.GetBytes(name, dest);
-				return NativeBindings.luaL_getmetafield(_state, index, dest) != 0;
+				Span<byte> utf8 = GetUtf8Chars(name);
+				return NativeBindings.luaL_getmetafield(_state, index, utf8) != 0;
 			}
 		}
 
@@ -3172,10 +3163,8 @@ namespace Luau.API {
 		/// <inheritdoc cref="CallMetamethod(int, string)"/>
 		public bool CallMetamethod(int index, ReadOnlySpan<char> name) {
 			lock (_stateLock) {
-				int byteCount = Encoding.UTF8.GetByteCount(name);
-				Span<byte> dest = byteCount < 1024 ? stackalloc byte[byteCount] : new byte[byteCount];
-				Encoding.UTF8.GetBytes(name, dest);
-				return NativeBindings.luaL_callmeta(_state, index, dest) != 0;
+				Span<byte> utf8 = GetUtf8Chars(name);
+				return NativeBindings.luaL_callmeta(_state, index, utf8) != 0;
 			}
 		}
 
@@ -3518,7 +3507,6 @@ namespace Luau.API {
 				_current = this;
 				try {
 					LuauStatus status = (LuauStatus)NativeBindings.lua_resume(_state, from?._state, narg);
-					_hasExecuted = true;
 					if (status != (int)LuauStatus.OK) {
 						string? error = ToStringImplicit(-1);
 						Pop();
@@ -3750,10 +3738,8 @@ namespace Luau.API {
 		[DoesNotReturn]
 		public int Error(ReadOnlySpan<char> message) {
 			lock (_stateLock) {
-				int byteCount = Encoding.UTF8.GetByteCount(message);
-				Span<byte> dest = byteCount < 1024 ? stackalloc byte[byteCount] : new byte[byteCount];
-				Encoding.UTF8.GetBytes(message, dest);
-				return NativeBindings.luaL_errorL(_state, dest);
+				Span<byte> utf8 = GetUtf8Chars(message);
+				return NativeBindings.luaL_errorL(_state, utf8);
 			}
 		}
 
@@ -3827,6 +3813,24 @@ namespace Luau.API {
 		#endregion
 
 		#region Core
+
+		/// <summary>
+		/// <strong>Requires the lock to be held!</strong>
+		/// <para/>
+		/// Receives a <see cref="ReadOnlySpan{T}"/> of <see cref="char"/> and converts it into a byte span.
+		/// The backing buffer used for the byte span is shared, hence the locking requirement.
+		/// </summary>
+		/// <param name="chars">The chars of the string to convert to UTF8.</param>
+		/// <param name="lastCheckWasHalfMax">Used as a fallback for the "small guess" buffer size when resizing the internal buffer. Leave this as false when calling.</param>
+		/// <returns></returns>
+		/// <exception cref="InvalidOperationException"></exception>
+		private Span<byte> GetUtf8Chars(ReadOnlySpan<char> chars, bool lastCheckWasHalfMax = false) {
+			int bytesWritten;
+			while (Utf8.FromUtf16(chars, _stringBuffer, out _, out bytesWritten) == OperationStatus.DestinationTooSmall) {
+				Array.Resize(ref _stringBuffer, _stringBuffer.Length + 16384);
+			}
+			return _stringBuffer.AsSpan(0, bytesWritten);
+		}
 
 		/// <summary>
 		/// Locks this <see cref="LuauState"/> to prevent multithreaded access. Typically intended to be used
