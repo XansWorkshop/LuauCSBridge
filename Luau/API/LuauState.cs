@@ -3826,8 +3826,15 @@ namespace Luau.API {
 		/// <exception cref="InvalidOperationException"></exception>
 		private Span<byte> GetUtf8Chars(ReadOnlySpan<char> chars, bool lastCheckWasHalfMax = false) {
 			int bytesWritten;
-			while (Utf8.FromUtf16(chars, _stringBuffer, out _, out bytesWritten) == OperationStatus.DestinationTooSmall) {
-				Array.Resize(ref _stringBuffer, _stringBuffer.Length + 16384);
+			while (true) {
+				OperationStatus status = Utf8.FromUtf16(chars, _stringBuffer, out _, out bytesWritten);
+				if (status == OperationStatus.DestinationTooSmall) {
+					Array.Resize(ref _stringBuffer, checked(_stringBuffer.Length * 2));
+				} else if (status == OperationStatus.InvalidData) {
+					throw new ArgumentException("The provided string is malformed.");
+				} else {
+					break;
+				}
 			}
 			return _stringBuffer.AsSpan(0, bytesWritten);
 		}
