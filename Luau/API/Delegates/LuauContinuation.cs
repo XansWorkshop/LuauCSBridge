@@ -14,5 +14,5 @@ namespace Luau.API.Delegates {
 	/// <param name="status"></param>
 	/// <returns></returns>
 	[UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-	public unsafe delegate int LuauContinuation(void* L, LuauStatus status);
+	public unsafe delegate int LuauContinuation(lua_State* L, LuauStatus status);
 }

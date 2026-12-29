@@ -342,7 +342,7 @@ namespace Luau.API.Types {
 		}
 
 		[UnmanagedCallersOnly]
-		private static unsafe void LuauIteratorDispose(void* L, void* userdata) {
+		private static unsafe void LuauIteratorDispose(lua_State* L, void* userdata) {
 			ssize_t* valueAtUserdata = (ssize_t*)userdata;
 			GCHandle handle = GCHandle.FromIntPtr(*valueAtUserdata);
 			if (handle.IsAllocated) handle.Free();

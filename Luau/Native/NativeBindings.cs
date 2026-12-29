@@ -3,12 +3,12 @@ using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
+using Luau.API;
 using Luau.API.Delegates;
 
 namespace Luau.Native {
-	using unsafe USERDATA_DTOR = delegate* unmanaged<void*, void*, void>;
-
 	using unsafe lua_CompileConstant = void*;
+	using unsafe USERDATA_DTOR = delegate* unmanaged<lua_State*, void*, void>;
 
 	internal unsafe partial class NativeBindings {
 		private const string LUAU_COMBINED = "Include/LuauNative";
@@ -60,235 +60,235 @@ namespace Luau.Native {
 
 		[LibraryImport(LUAU_COMBINED, StringMarshalling = StringMarshalling.Utf8)]
 		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-		internal static partial int luau_load(void* L, string name, ReadOnlySpan<byte> bytecode, size_t size, int env);
+		internal static partial int luau_load(lua_State* L, string name, ReadOnlySpan<byte> bytecode, size_t size, int env);
 
 		[LibraryImport(LUAU_COMBINED)]
 		[UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-		internal static partial void* luaL_newstate();
-
-		[LibraryImport(LUAU_COMBINED)]
-		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-		internal static partial void lua_setsafeenv(void* L, int index, int value);
-
-		[LibraryImport(LUAU_COMBINED)]
-		[UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-		internal static partial void lua_close(void* L);
-
-		[LibraryImport(LUAU_COMBINED)]
-		[UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-		internal static partial void luaL_openlibs(void* L);
-
-		[LibraryImport(LUAU_COMBINED, StringMarshalling = StringMarshalling.Utf8)]
-		[UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-		internal static partial int luaL_loadstring(void* L, string code);
-
-		[LibraryImport(LUAU_COMBINED)]
-		[UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-		internal static partial int lua_pcall(void* L, int nargs, int nresults, int errfunc);
-
-		[LibraryImport(LUAU_COMBINED)]
-		[UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-		internal static partial void lua_call(void* L, int nargs, int nresults);
-
-		[LibraryImport(LUAU_COMBINED)]
-		[UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-		internal static partial byte* lua_tolstring(void* L, int index, out size_t len);
-
-		[LibraryImport(LUAU_COMBINED)]
-		[UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-		internal static partial int lua_rawgeti(void* L, int index, int i);
+		internal static partial lua_State* luaL_newstate();
 
 		[LibraryImport(LUAU_COMBINED)]
 		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-		internal static partial void lua_rawseti(void* L, int index, int i);
+		internal static partial void lua_setsafeenv(lua_State* L, int index, int value);
 
 		[LibraryImport(LUAU_COMBINED)]
 		[UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-		internal static partial int lua_gettop(void* L);
+		internal static partial void lua_close(lua_State* L);
 
 		[LibraryImport(LUAU_COMBINED)]
 		[UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-		internal static partial void lua_settop(void* L, int index);
+		internal static partial void luaL_openlibs(lua_State* L);
+
+		[LibraryImport(LUAU_COMBINED, StringMarshalling = StringMarshalling.Utf8)]
+		[UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+		internal static partial int luaL_loadstring(lua_State* L, string code);
 
 		[LibraryImport(LUAU_COMBINED)]
 		[UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-		internal static partial void lua_pushvalue(void* L, int index);
+		internal static partial int lua_pcall(lua_State* L, int nargs, int nresults, int errfunc);
+
+		[LibraryImport(LUAU_COMBINED)]
+		[UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+		internal static partial void lua_call(lua_State* L, int nargs, int nresults);
+
+		[LibraryImport(LUAU_COMBINED)]
+		[UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+		internal static partial byte* lua_tolstring(lua_State* L, int index, out size_t len);
+
+		[LibraryImport(LUAU_COMBINED)]
+		[UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+		internal static partial int lua_rawgeti(lua_State* L, int index, int i);
 
 		[LibraryImport(LUAU_COMBINED)]
 		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-		internal static partial void* lua_pushlstring(void* L, [In] byte[] charsUTF8, size_t len);
+		internal static partial void lua_rawseti(lua_State* L, int index, int i);
 
 		[LibraryImport(LUAU_COMBINED)]
 		[UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-		internal static partial void lua_insert(void* L, int index);
+		internal static partial int lua_gettop(lua_State* L);
 
 		[LibraryImport(LUAU_COMBINED)]
 		[UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-		internal static partial int lua_type(void* L, int index);
+		internal static partial void lua_settop(lua_State* L, int index);
 
 		[LibraryImport(LUAU_COMBINED)]
 		[UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-		internal static partial void* lua_typename(void* L, int tp);
+		internal static partial void lua_pushvalue(lua_State* L, int index);
+
+		[LibraryImport(LUAU_COMBINED)]
+		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+		internal static partial lua_State* lua_pushlstring(lua_State* L, [In] byte[] charsUTF8, size_t len);
 
 		[LibraryImport(LUAU_COMBINED)]
 		[UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-		internal static partial int lua_iscfunction(void* L, int index);
+		internal static partial void lua_insert(lua_State* L, int index);
 
 		[LibraryImport(LUAU_COMBINED)]
 		[UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-		internal static partial int lua_isLfunction(void* L, int index);
+		internal static partial int lua_type(lua_State* L, int index);
 
 		[LibraryImport(LUAU_COMBINED)]
 		[UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-		internal static partial double lua_tonumber(void* L, int index);
+		internal static partial lua_State* lua_typename(lua_State* L, int tp);
 
 		[LibraryImport(LUAU_COMBINED)]
 		[UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-		internal static partial int lua_toboolean(void* L, int index);
+		internal static partial int lua_iscfunction(lua_State* L, int index);
 
 		[LibraryImport(LUAU_COMBINED)]
 		[UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-		internal static partial void* lua_touserdata(void* L, int index);
+		internal static partial int lua_isLfunction(lua_State* L, int index);
 
 		[LibraryImport(LUAU_COMBINED)]
 		[UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-		internal static partial void* lua_tolightuserdata(void* L, int index);
+		internal static partial double lua_tonumber(lua_State* L, int index);
 
 		[LibraryImport(LUAU_COMBINED)]
 		[UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-		internal static partial void* lua_touserdatatagged(void* L, int index, int tag);
+		internal static partial int lua_toboolean(lua_State* L, int index);
 
 		[LibraryImport(LUAU_COMBINED)]
 		[UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-		internal static partial void* lua_tolightuserdatatagged(void* L, int index, int tag);
+		internal static partial lua_State* lua_touserdata(lua_State* L, int index);
 
 		[LibraryImport(LUAU_COMBINED)]
 		[UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-		internal static partial int lua_userdatatag(void* L, int index);
+		internal static partial lua_State* lua_tolightuserdata(lua_State* L, int index);
 
 		[LibraryImport(LUAU_COMBINED)]
 		[UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-		internal static partial int lua_lightuserdatatag(void* L, int index);
+		internal static partial lua_State* lua_touserdatatagged(lua_State* L, int index, int tag);
 
 		[LibraryImport(LUAU_COMBINED)]
 		[UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-		internal static partial void lua_pushnil(void* L);
+		internal static partial lua_State* lua_tolightuserdatatagged(lua_State* L, int index, int tag);
 
 		[LibraryImport(LUAU_COMBINED)]
 		[UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-		internal static partial void lua_pushnumber(void* L, double n);
+		internal static partial int lua_userdatatag(lua_State* L, int index);
+
+		[LibraryImport(LUAU_COMBINED)]
+		[UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+		internal static partial int lua_lightuserdatatag(lua_State* L, int index);
+
+		[LibraryImport(LUAU_COMBINED)]
+		[UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+		internal static partial void lua_pushnil(lua_State* L);
+
+		[LibraryImport(LUAU_COMBINED)]
+		[UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+		internal static partial void lua_pushnumber(lua_State* L, double n);
 
 		[LibraryImport(LUAU_COMBINED, StringMarshalling = StringMarshalling.Utf8)]
 		[UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-		internal static partial void lua_pushstring(void* L, string str);
+		internal static partial void lua_pushstring(lua_State* L, string str);
 
 		[LibraryImport(LUAU_COMBINED, StringMarshalling = StringMarshalling.Utf8)]
 		[UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-		internal static partial void lua_pushstring(void* L, ReadOnlySpan<byte> strUTF8);
+		internal static partial void lua_pushstring(lua_State* L, ReadOnlySpan<byte> strUTF8);
 
 		[LibraryImport(LUAU_COMBINED)]
 		[UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-		internal static partial void lua_pushboolean(void* L, int b);
+		internal static partial void lua_pushboolean(lua_State* L, int b);
 
 		[LibraryImport(LUAU_COMBINED, StringMarshalling = StringMarshalling.Utf8)]
 		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-		internal static partial void lua_pushcclosurek(void* L, LuauCFunction function, string debugname, int parameterCount, LuauContinuation? continuation);
+		internal static partial void lua_pushcclosurek(lua_State* L, LuauCFunction function, string debugname, int parameterCount, LuauContinuation? continuation);
 
 		[LibraryImport(LUAU_COMBINED, EntryPoint = "lua_pushcclosurek", StringMarshalling = StringMarshalling.Utf8)]
 		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-		internal static partial void lua_pushcclosurek_unmanaged(void* L, delegate* unmanaged<PLuaState, int> function, string debugname, int parameterCount, LuauContinuation? continuation);
+		internal static partial void lua_pushcclosurek_unmanaged(lua_State* L, delegate* unmanaged<PLuaState, int> function, string debugname, int parameterCount, LuauContinuation? continuation);
 
 		[LibraryImport(LUAU_COMBINED, StringMarshalling = StringMarshalling.Utf8)]
 		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-		internal static partial void lua_pushcclosurek(void* L, LuauCFunction function, ReadOnlySpan<byte> debugnameUTF8, int parameterCount, LuauContinuation? continuation);
+		internal static partial void lua_pushcclosurek(lua_State* L, LuauCFunction function, ReadOnlySpan<byte> debugnameUTF8, int parameterCount, LuauContinuation? continuation);
 
 		[LibraryImport(LUAU_COMBINED, EntryPoint = "lua_pushcclosurek", StringMarshalling = StringMarshalling.Utf8)]
 		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-		internal static partial void lua_pushcclosurek_unmanaged(void* L, delegate* unmanaged<PLuaState, int> function, ReadOnlySpan<byte> debugnameUTF8, int parameterCount, LuauContinuation? continuation);
+		internal static partial void lua_pushcclosurek_unmanaged(lua_State* L, delegate* unmanaged<PLuaState, int> function, ReadOnlySpan<byte> debugnameUTF8, int parameterCount, LuauContinuation? continuation);
 
 		[LibraryImport(LUAU_COMBINED)]
 		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-		internal static partial void lua_pushlightuserdatatagged(void* L, void* p, int tag);
+		internal static partial void lua_pushlightuserdatatagged(lua_State* L, void* p, int tag);
 
 		[LibraryImport(LUAU_COMBINED, StringMarshalling = StringMarshalling.Utf8)]
 		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-		internal static partial void lua_setlightuserdataname(void* L, int tag, string? name);
+		internal static partial void lua_setlightuserdataname(lua_State* L, int tag, string? name);
 
 		[LibraryImport(LUAU_COMBINED, StringMarshalling = StringMarshalling.Utf8)]
 		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-		internal static partial string? lua_getlightuserdataname(void* L, int tag);
+		internal static partial string? lua_getlightuserdataname(lua_State* L, int tag);
 
 		[LibraryImport(LUAU_COMBINED, StringMarshalling = StringMarshalling.Utf8)]
 		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-		internal static partial void lua_setlightuserdataname(void* L, int tag, ReadOnlySpan<byte> nameUTF8);
+		internal static partial void lua_setlightuserdataname(lua_State* L, int tag, ReadOnlySpan<byte> nameUTF8);
 
 		[LibraryImport(LUAU_COMBINED)]
 		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-		internal static partial void* lua_newuserdatatagged(void* L, size_t size, int tag);
+		internal static partial lua_State* lua_newuserdatatagged(lua_State* L, size_t size, int tag);
 
 		[LibraryImport(LUAU_COMBINED)]
 		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-		internal static partial void* lua_newuserdatataggedwithmetatable(void* L, size_t size, int tag);
+		internal static partial lua_State* lua_newuserdatataggedwithmetatable(lua_State* L, size_t size, int tag);
 
 		[LibraryImport(LUAU_COMBINED)]
 		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-		internal static partial void* lua_getuserdatametatable(void* L, int tag);
+		internal static partial lua_State* lua_getuserdatametatable(lua_State* L, int tag);
 
 		[LibraryImport(LUAU_COMBINED)]
 		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-		internal static partial void* lua_setuserdatametatable(void* L, int tag);
+		internal static partial lua_State* lua_setuserdatametatable(lua_State* L, int tag);
 
 		[LibraryImport(LUAU_COMBINED)]
 		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-		internal static partial void* lua_newuserdatadtor(void* L, size_t size, USERDATA_DTOR dtor);
+		internal static partial lua_State* lua_newuserdatadtor(lua_State* L, size_t size, USERDATA_DTOR dtor);
 
 		[LibraryImport(LUAU_COMBINED)]
 		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-		internal static partial void* lua_setuserdatadtor(void* L, int tag, USERDATA_DTOR dtor);
+		internal static partial lua_State* lua_setuserdatadtor(lua_State* L, int tag, USERDATA_DTOR dtor);
 
 		[LibraryImport(LUAU_COMBINED)]
 		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-		internal static partial USERDATA_DTOR lua_getuserdatadtor(void* L, int tag);
+		internal static partial USERDATA_DTOR lua_getuserdatadtor(lua_State* L, int tag);
 
 		[LibraryImport(LUAU_COMBINED)]
 		[UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-		internal static partial void* lua_newuserdata(void* L, size_t size);
+		internal static partial lua_State* lua_newuserdata(lua_State* L, size_t size);
 
 		[LibraryImport(LUAU_COMBINED, StringMarshalling = StringMarshalling.Utf8)]
 		[UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-		internal static partial void lua_setfield(void* L, int index, string name);
+		internal static partial void lua_setfield(lua_State* L, int index, string name);
 
 		[LibraryImport(LUAU_COMBINED, StringMarshalling = StringMarshalling.Utf8)]
 		[UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-		internal static partial int lua_getfield(void* L, int index, string name);
+		internal static partial int lua_getfield(lua_State* L, int index, string name);
 
 		[LibraryImport(LUAU_COMBINED, StringMarshalling = StringMarshalling.Utf8)]
 		[UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-		internal static partial void lua_setfield(void* L, int index, ReadOnlySpan<byte> nameUTF8);
+		internal static partial void lua_setfield(lua_State* L, int index, ReadOnlySpan<byte> nameUTF8);
 
 		[LibraryImport(LUAU_COMBINED, StringMarshalling = StringMarshalling.Utf8)]
 		[UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-		internal static partial int lua_getfield(void* L, int index, ReadOnlySpan<byte> nameUTF8);
+		internal static partial int lua_getfield(lua_State* L, int index, ReadOnlySpan<byte> nameUTF8);
 
 		[LibraryImport(LUAU_COMBINED)]
 		[UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-		internal static partial void lua_createtable(void* L, int narr, int nrec);
+		internal static partial void lua_createtable(lua_State* L, int narr, int nrec);
 
 		[LibraryImport(LUAU_COMBINED)]
 		[UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-		internal static partial void lua_settable(void* L, int index);
+		internal static partial void lua_settable(lua_State* L, int index);
 
 		[LibraryImport(LUAU_COMBINED)]
 		[UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-		internal static partial int lua_gettable(void* L, int index);
+		internal static partial int lua_gettable(lua_State* L, int index);
 
 		[LibraryImport(LUAU_COMBINED)]
 		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-		internal static partial int lua_getmetatable(void* L, int index);
+		internal static partial int lua_getmetatable(lua_State* L, int index);
 
 		[LibraryImport(LUAU_COMBINED)]
 		[UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-		internal static partial void* lua_newthread(void* L);
+		internal static partial lua_State* lua_newthread(lua_State* L);
 
 		[LibraryImport(LUAU_COMBINED)]
 		[UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
@@ -300,239 +300,239 @@ namespace Luau.Native {
 
 		[LibraryImport(LUAU_COMBINED)]
 		[UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-		internal static partial int lua_resume(void* L, int narg);
+		internal static partial int lua_resume(lua_State* L, int narg);
 
 		[LibraryImport(LUAU_COMBINED)]
 		[UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-		internal static partial int lua_resume(void* L, void* from, int narg);
+		internal static partial int lua_resume(lua_State* L, void* from, int narg);
 
 		[LibraryImport(LUAU_COMBINED)]
 		[UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-		internal static partial int lua_yield(void* L, int nresults);
+		internal static partial int lua_yield(lua_State* L, int nresults);
 
 		[LibraryImport(LUAU_COMBINED)]
 		[UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-		internal static partial int lua_status(void* L);
+		internal static partial int lua_status(lua_State* L);
 
 		[LibraryImport(LUAU_COMBINED)]
 		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-		internal static partial int lua_setmetatable(void* L, int objIndex);
+		internal static partial int lua_setmetatable(lua_State* L, int objIndex);
 
 		[LibraryImport(LUAU_COMBINED)]
 		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-		internal static partial int lua_ref(void* L, int index);
+		internal static partial int lua_ref(lua_State* L, int index);
 
 		[LibraryImport(LUAU_COMBINED)]
 		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-		internal static partial void lua_unref(void* L, int reference);
+		internal static partial void lua_unref(lua_State* L, int reference);
 
 		[LibraryImport(LUAU_COMBINED, StringMarshalling = StringMarshalling.Utf8)]
 		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
 		[DoesNotReturn]
-		internal static partial int luaL_errorL(void* L, string message);
+		internal static partial int luaL_errorL(lua_State* L, string message);
 
 		[LibraryImport(LUAU_COMBINED, StringMarshalling = StringMarshalling.Utf8)]
 		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
 		[DoesNotReturn]
-		internal static partial int luaL_errorL(void* L, ReadOnlySpan<byte> messageUTF8);
+		internal static partial int luaL_errorL(lua_State* L, ReadOnlySpan<byte> messageUTF8);
 
 		[LibraryImport(LUAU_COMBINED, StringMarshalling = StringMarshalling.Utf8)]
 		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-		internal static partial int luaL_getmetafield(void* L, int index, string name);
+		internal static partial int luaL_getmetafield(lua_State* L, int index, string name);
 
 		[LibraryImport(LUAU_COMBINED, StringMarshalling = StringMarshalling.Utf8)]
 		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-		internal static partial int luaL_callmeta(void* L, int index, string name);
+		internal static partial int luaL_callmeta(lua_State* L, int index, string name);
 
 		[LibraryImport(LUAU_COMBINED, StringMarshalling = StringMarshalling.Utf8)]
 		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-		internal static partial int luaL_newmetatable(void* L, ReadOnlySpan<byte> nameUTF8);
+		internal static partial int luaL_newmetatable(lua_State* L, ReadOnlySpan<byte> nameUTF8);
 
 		[LibraryImport(LUAU_COMBINED, StringMarshalling = StringMarshalling.Utf8)]
 		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-		internal static partial int luaL_getmetafield(void* L, int index, ReadOnlySpan<byte> nameUTF8);
+		internal static partial int luaL_getmetafield(lua_State* L, int index, ReadOnlySpan<byte> nameUTF8);
 
 		[LibraryImport(LUAU_COMBINED, StringMarshalling = StringMarshalling.Utf8)]
 		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-		internal static partial int luaL_callmeta(void* L, int index, ReadOnlySpan<byte> nameUTF8);
+		internal static partial int luaL_callmeta(lua_State* L, int index, ReadOnlySpan<byte> nameUTF8);
 
 		[LibraryImport(LUAU_COMBINED)]
 		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-		internal static partial void* luaL_tolstring(void* L, int index, out size_t len);
+		internal static partial lua_State* luaL_tolstring(lua_State* L, int index, out size_t len);
 
 		[LibraryImport(LUAU_COMBINED)]
 		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-		internal static partial void lua_rawset(void* L, int index);
+		internal static partial void lua_rawset(lua_State* L, int index);
 
 		[LibraryImport(LUAU_COMBINED)]
 		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-		internal static partial int lua_rawget(void* L, int index);
+		internal static partial int lua_rawget(lua_State* L, int index);
 
 		[LibraryImport(LUAU_COMBINED, StringMarshalling = StringMarshalling.Utf8)]
 		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-		internal static partial void lua_rawsetfield(void* L, int index, string key);
+		internal static partial void lua_rawsetfield(lua_State* L, int index, string key);
 
 		[LibraryImport(LUAU_COMBINED, StringMarshalling = StringMarshalling.Utf8)]
 		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-		internal static partial int lua_rawgetfield(void* L, int index, string key);
+		internal static partial int lua_rawgetfield(lua_State* L, int index, string key);
 
 		[LibraryImport(LUAU_COMBINED, StringMarshalling = StringMarshalling.Utf8)]
 		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-		internal static partial void lua_rawsetfield(void* L, int index, ReadOnlySpan<byte> keyUTF8);
+		internal static partial void lua_rawsetfield(lua_State* L, int index, ReadOnlySpan<byte> keyUTF8);
 
 		[LibraryImport(LUAU_COMBINED, StringMarshalling = StringMarshalling.Utf8)]
 		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-		internal static partial int lua_rawgetfield(void* L, int index, ReadOnlySpan<byte> keyUTF8);
+		internal static partial int lua_rawgetfield(lua_State* L, int index, ReadOnlySpan<byte> keyUTF8);
 
 		[LibraryImport(LUAU_COMBINED)]
 		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-		internal static partial void* lua_topointer(void* L, int index);
+		internal static partial lua_State* lua_topointer(lua_State* L, int index);
 
 		[LibraryImport(LUAU_COMBINED)]
 		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-		internal static partial int lua_objlen(void* L, int index);
+		internal static partial int lua_objlen(lua_State* L, int index);
 
 		[LibraryImport(LUAU_COMBINED)]
 		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-		internal static partial int lua_next(void* L, int index);
+		internal static partial int lua_next(lua_State* L, int index);
 
 		[LibraryImport(LUAU_COMBINED)]
 		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-		internal static partial void lua_pushinteger64(void* L, long n);
+		internal static partial void lua_pushinteger64(lua_State* L, long n);
 
 		[LibraryImport(LUAU_COMBINED)]
 		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-		internal static partial long lua_tointeger64(void* L, int index, out int isNum);
+		internal static partial long lua_tointeger64(lua_State* L, int index, out int isNum);
 
 		[LibraryImport(LUAU_COMBINED)]
 		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-		internal static partial double lua_tonumberx(void* L, int index, out int isnum);
+		internal static partial double lua_tonumberx(lua_State* L, int index, out int isnum);
 
 		[LibraryImport(LUAU_COMBINED)]
 		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-		internal static partial int lua_gc(void* L, int what, int data);
+		internal static partial int lua_gc(lua_State* L, int what, int data);
 
 		[LibraryImport(LUAU_COMBINED)]
 		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-		internal static partial void* lua_tothread(void* L, int index);
+		internal static partial lua_State* lua_tothread(lua_State* L, int index);
 
 		[LibraryImport(LUAU_COMBINED)]
 		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-		internal static partial void lua_rawsetptagged(void* L, int index, void* p, int tag);
+		internal static partial void lua_rawsetptagged(lua_State* L, int index, void* p, int tag);
 
 		[LibraryImport(LUAU_COMBINED)]
 		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-		internal static partial int lua_rawgetptagged(void* L, int index, void* p, int tag);
+		internal static partial int lua_rawgetptagged(lua_State* L, int index, void* p, int tag);
 
 		[LibraryImport(LUAU_COMBINED)]
 		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-		internal static partial int lua_setfenv(void* L, int index);
+		internal static partial int lua_setfenv(lua_State* L, int index);
 
 		[LibraryImport(LUAU_COMBINED)]
 		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-		internal static partial void lua_getfenv(void* L, int index);
+		internal static partial void lua_getfenv(lua_State* L, int index);
 
 		[LibraryImport(LUAU_COMBINED)]
 		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-		internal static partial int lua_pushthread(void* L);
+		internal static partial int lua_pushthread(lua_State* L);
 
 		[LibraryImport(LUAU_COMBINED)]
 		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-		internal static partial void* lua_debugtrace(void* L);
+		internal static partial lua_State* lua_debugtrace(lua_State* L);
 
 		[LibraryImport(LUAU_COMBINED)]
 		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-		internal static partial void luaL_sandbox(void* L);
+		internal static partial void luaL_sandbox(lua_State* L);
 
 		[LibraryImport(LUAU_COMBINED)]
 		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-		internal static partial void luaL_sandboxthread(void* L);
+		internal static partial void luaL_sandboxthread(lua_State* L);
 
 		[LibraryImport(LUAU_COMBINED)]
 		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-		internal static partial void lua_replace(void* L, int index);
+		internal static partial void lua_replace(lua_State* L, int index);
 
 		[LibraryImport(LUAU_COMBINED)]
 		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-		internal static partial void lua_remove(void* L, int index);
+		internal static partial void lua_remove(lua_State* L, int index);
 
 		[LibraryImport(LUAU_COMBINED)]
 		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-		internal static partial void* lua_getthreaddata(void* L);
+		internal static partial lua_State* lua_getthreaddata(lua_State* L);
 
 		[LibraryImport(LUAU_COMBINED)]
 		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-		internal static partial void lua_setthreaddata(void* L, void* data);
+		internal static partial void lua_setthreaddata(lua_State* L, void* data);
 
 		[LibraryImport(LUAU_COMBINED)]
 		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-		internal static partial void* lua_newbuffer(void* L, size_t size);
+		internal static partial lua_State* lua_newbuffer(lua_State* L, size_t size);
 
 		[LibraryImport(LUAU_COMBINED)]
 		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-		internal static partial void* lua_tobuffer(void* L, int index, out size_t len);
+		internal static partial lua_State* lua_tobuffer(lua_State* L, int index, out size_t len);
 
 		[LibraryImport(LUAU_COMBINED)]
 		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-		internal static partial int lua_checkstack(void* L, int size);
+		internal static partial int lua_checkstack(lua_State* L, int size);
 
 		[LibraryImport(LUAU_COMBINED)]
 		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-		internal static partial void lua_setreadonly(void* L, int index, int isReadOnly);
+		internal static partial void lua_setreadonly(lua_State* L, int index, int isReadOnly);
 
 		[LibraryImport(LUAU_COMBINED)]
 		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-		internal static partial int lua_getreadonly(void* L, int index);
+		internal static partial int lua_getreadonly(lua_State* L, int index);
 
 		[LibraryImport(LUAU_COMBINED)]
 		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-		internal static partial void luaL_where(void* L, int index);
+		internal static partial void luaL_where(lua_State* L, int index);
 
 		[LibraryImport(LUAU_COMBINED)]
 		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-		internal static partial void lua_pushvector(void* L, real_t x, real_t y, real_t z, real_t w);
+		internal static partial void lua_pushvector(lua_State* L, real_t x, real_t y, real_t z, real_t w);
 
 		[LibraryImport(LUAU_COMBINED)]
 		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-		internal static partial real_t* lua_tovector(void* L, int index);
+		internal static partial real_t* lua_tovector(lua_State* L, int index);
 
 		[LibraryImport(LUAU_COMBINED)]
 		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-		internal static partial int lua_rawequal(void* L, int a, int b);
+		internal static partial int lua_rawequal(lua_State* L, int a, int b);
 
 		[LibraryImport(LUAU_COMBINED)]
 		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-		internal static partial int lua_equal(void* L, int a, int b);
+		internal static partial int lua_equal(lua_State* L, int a, int b);
 
 		[LibraryImport(LUAU_COMBINED)]
 		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-		internal static partial int lua_lessthan(void* L, int a, int b);
+		internal static partial int lua_lessthan(lua_State* L, int a, int b);
 
 		[LibraryImport(LUAU_COMBINED, StringMarshalling = StringMarshalling.Utf8)]
 		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-		internal static partial int lua_getinfo(void* L, int level, string what, LuauNativeDebugStruct* ar);
+		internal static partial int lua_getinfo(lua_State* L, int level, string what, LuauNativeDebugStruct* ar);
 
 		[LibraryImport(LUAU_COMBINED)]
 		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-		internal static partial int lua_getinfo(void* L, int level, ReadOnlySpan<byte> what, LuauNativeDebugStruct* ar);
+		internal static partial int lua_getinfo(lua_State* L, int level, ReadOnlySpan<byte> what, LuauNativeDebugStruct* ar);
 
 		[LibraryImport(LUAU_COMBINED)]
 		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-		internal static partial void lua_clonetable(void* L, int index);
+		internal static partial void lua_clonetable(lua_State* L, int index);
 
 		[LibraryImport(LUAU_COMBINED)]
 		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-		internal static partial void lua_cleartable(void* L, int index);
+		internal static partial void lua_cleartable(lua_State* L, int index);
 
 		[LibraryImport(LUAU_COMBINED)]
 		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-		internal static partial void lua_clonefunction(void* L, int index);
+		internal static partial void lua_clonefunction(lua_State* L, int index);
 
 		// Xan's API
 
 		[LibraryImport(LUAU_COMBINED, StringMarshalling = StringMarshalling.Utf8)]
 		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-		internal static partial int xan_getFunctionName(void* L, int index, byte* result, int maxLength);
+		internal static partial int xan_getFunctionName(lua_State* L, int index, byte* result, int maxLength);
 
 		[LibraryImport(LUAU_COMBINED)]
 		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
@@ -540,7 +540,7 @@ namespace Luau.Native {
 
 		[LibraryImport(LUAU_COMBINED)]
 		[UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-		internal static partial int xan_lessequal(void* L, int a, int b);
+		internal static partial int xan_lessequal(lua_State* L, int a, int b);
 
 	}
 

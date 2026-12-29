@@ -2174,7 +2174,7 @@ namespace Luau.API {
 		/// <param name="L">The luau state</param>
 		/// <param name="userdataMemoryBlock">The pointer to userdata.</param>
 		[UnmanagedCallersOnly]
-		private static void SharedUserdataDestructor(void* L, void* userdataMemoryBlock) {
+		private static void SharedUserdataDestructor(lua_State* L, void* userdataMemoryBlock) {
 			UserdataHandle* handle = (UserdataHandle*)userdataMemoryBlock;
 			if (handle->type == UserdataType.UnmanagedMemory) {
 				// Free the unmanaged memory block.

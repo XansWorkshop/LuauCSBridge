@@ -10,7 +10,7 @@ global using real_t = float;
 #if USE_SAFE_ALTERNATIVES_FOR_ILVERIFY
 global using PLuaState = nuint;
 #else
-global using unsafe PLuaState = void*;
+global using unsafe PLuaState = Luau.API.lua_State*;
 #endif
 
 #if GENERATE_DEBUGGING_ASSEMBLY

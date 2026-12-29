@@ -26,7 +26,15 @@ using Luau.Native;
 namespace Luau.API {
 
 	using Range = System.Range;
-	using unsafe USERDATA_DTOR = delegate* unmanaged<void*, void*, void>;
+	using unsafe USERDATA_DTOR = delegate* unmanaged<lua_State*, void*, void>;
+
+#pragma warning disable IDE1006
+	/// <summary>
+	/// A dummy struct which bears the name of <c>lua_State</c> with the intent of providing a strong type to pointers
+	/// representing this object in C++. This is opaque and provides no functionality.
+	/// </summary>
+	public readonly struct lua_State { }
+#pragma warning restore IDE1006
 
 	/// <summary>
 	/// <strong>NOTICE: You <em>must</em> use <see cref="LuauCSBridgeLoader.Initialize(string)"/> (or a variation thereof) before this class is usable!</strong>
@@ -140,7 +148,7 @@ namespace Luau.API {
 		/// <summary>
 		/// The pointer to the C++ Lua state that this represents.
 		/// </summary>
-		private void* _state;
+		private lua_State* _state;
 
 		/// <summary>
 		/// Used in call/pcall and some other stuff to determine how many return values from a function should be pushed onto the stack.
@@ -344,7 +352,7 @@ namespace Luau.API {
 		/// <param name="state">The pointer to the <c>PLuaState</c> this represents.</param>
 		/// <exception cref="ArgumentNullException">The state is null.</exception>
 		/// <exception cref="InvalidOperationException">The state is dead (not running or yielding).</exception>
-		public LuauState(void* state) {
+		public LuauState(lua_State* state) {
 			if (!_quietlyReturnNullCoreState && !_isRegistryPrepared) throw new InvalidOperationException($"The bridge must first be initialized by using Luau.{nameof(LuauCSBridgeLoader)}");
 			ArgumentNullException.ThrowIfNull(state);
 			_state = state;
@@ -361,14 +369,14 @@ namespace Luau.API {
 		/// <param name="state">The pointer to the <c>PLuaState</c> this represents.</param>
 		/// <exception cref="ArgumentNullException">The state is null.</exception>
 		/// <exception cref="InvalidOperationException">The state is dead (not running or yielding).</exception>
-		public LuauState(size_t state) : this((void*)state) { }
+		public LuauState(size_t state) : this((lua_State*)state) { }
 
 		/// <summary>
 		/// Create a Luau state from an existing pointer, and its parent.
 		/// </summary>
 		/// <param name="parent">The parent state that owns this one.</param>
 		/// <param name="thread">The pointer to the thread as created by Luau.</param>
-		private LuauState(LuauState parent, void* thread) {
+		private LuauState(LuauState parent, lua_State* thread) {
 			if (!_quietlyReturnNullCoreState && !_isRegistryPrepared) throw new InvalidOperationException($"The bridge must first be initialized by using {nameof(LuauCSBridgeLoader)}");
 			_state = thread;
 
@@ -989,7 +997,7 @@ namespace Luau.API {
 					throw new InvalidOperationException("Stack limit exceeded. A new thread could not be allocated.");
 				}
 
-				void* state = NativeBindings.lua_newthread(_state);
+				lua_State* state = NativeBindings.lua_newthread(_state);
 				if (sandbox) NativeBindings.luaL_sandboxthread(state);
 				return new LuauState(this, state);
 			}
@@ -2880,7 +2888,7 @@ namespace Luau.API {
 		/// <param name="index"></param>
 		/// <returns></returns>
 		public LuauState? ToThread(int index) {
-			void* state = NativeBindings.lua_tothread(_state, index);
+			lua_State* state = NativeBindings.lua_tothread(_state, index);
 			if (state == null) return null;
 			if (state == _state) return this;
 			return new LuauState(state);
