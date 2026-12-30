@@ -3,6 +3,7 @@ using System.Buffers;
 using System.Collections;
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
 using System.Runtime.CompilerServices;
@@ -566,6 +567,14 @@ namespace Luau.API {
 				state.ExitLock();
 			}
 		}
+
+		/// <summary>
+		/// Returns <see cref="Current"/>, or if it is not set, raises an <see cref="InvalidOperationException"/>
+		/// with the message <c>"Cannot execute outside of a Luau context."</c>
+		/// </summary>
+		/// <returns></returns>
+		[StackTraceHidden]
+		public static LuauState GetCurrentOrThrow() => Current ?? throw new InvalidOperationException("Cannot execute outside of a Luau context.");
 
 		#endregion
 
